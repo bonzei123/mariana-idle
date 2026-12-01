@@ -18,14 +18,47 @@ const ICONS: Record<TabId, typeof Leaf> = {
   expansion: Building2,
 }
 
-export function Sidebar() {
+export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
   const activeTab = useGameStore((s) => s.activeTab)
   const setTab = useGameStore((s) => s.setTab)
   const mitglieder = useGameStore((s) => s.mitglieder)
 
+  if (variant === 'bottom') {
+    return (
+      <nav className="grid grid-cols-6 gap-1">
+        {TABS.map((tab) => {
+          const locked = mitglieder < tab.unlockAtMitglieder
+          const Icon = ICONS[tab.id]
+          const active = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              disabled={locked}
+              onClick={() => setTab(tab.id)}
+              className={`flex flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-[9px] ${
+                active
+                  ? 'bg-emerald-900/60 text-emerald-100'
+                  : locked
+                    ? 'text-emerald-900'
+                    : 'text-emerald-200/70'
+              }`}
+              title={locked ? `Ab ${tab.unlockAtMitglieder}` : tab.label}
+            >
+              <Icon size={16} />
+              <span className="font-display font-semibold truncate max-w-full">
+                {tab.label.split(' ')[0]}
+              </span>
+            </button>
+          )
+        })}
+      </nav>
+    )
+  }
+
   return (
-    <nav className="card flex flex-row gap-1 overflow-x-auto p-2 md:w-52 md:flex-col md:overflow-visible md:p-3">
-      <div className="mb-1 hidden px-2 font-display text-[10px] uppercase tracking-[0.2em] text-emerald-500/70 md:block">
+    <nav className="card flex w-48 flex-col gap-1 p-3 xl:w-52">
+      <div className="mb-1 px-2 font-display text-[10px] uppercase tracking-[0.2em] text-emerald-500/70">
         Abteilungen
       </div>
       {TABS.map((tab) => {
@@ -38,9 +71,9 @@ export function Sidebar() {
             type="button"
             disabled={locked}
             onClick={() => setTab(tab.id)}
-            className={`flex min-w-[7.5rem] items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition md:min-w-0 ${
+            className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition ${
               active
-                ? 'bg-emerald-900/50 text-emerald-100 border border-emerald-700/60'
+                ? 'border border-emerald-700/60 bg-emerald-900/50 text-emerald-100'
                 : locked
                   ? 'text-emerald-900'
                   : 'text-emerald-200/70 hover:bg-[#122019] hover:text-emerald-100'
@@ -50,9 +83,7 @@ export function Sidebar() {
             <Icon size={16} className={active ? 'text-emerald-400' : ''} />
             <span className="font-display font-semibold truncate">{tab.label}</span>
             {locked && (
-              <span className="ml-auto hidden text-[9px] text-emerald-800 md:inline">
-                {tab.unlockAtMitglieder}+
-              </span>
+              <span className="ml-auto text-[9px] text-emerald-800">{tab.unlockAtMitglieder}+</span>
             )}
           </button>
         )

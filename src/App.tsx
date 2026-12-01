@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Header } from './components/Header'
 import { Sidebar } from './components/Sidebar'
 import { LiveTicker } from './components/LiveTicker'
@@ -18,6 +18,7 @@ export default function App() {
   const init = useGameStore((s) => s.init)
   const tick = useGameStore((s) => s.tick)
   const activeTab = useGameStore((s) => s.activeTab)
+  const [tickerOpen, setTickerOpen] = useState(false)
 
   useEffect(() => {
     init()
@@ -33,11 +34,13 @@ export default function App() {
   }, [init, tick])
 
   return (
-    <div className="app-shell flex h-[100svh] flex-col gap-2 p-2 md:gap-3 md:p-3">
+    <div className="app-shell flex min-h-[100svh] flex-col gap-2 p-2 pb-20 md:h-[100svh] md:gap-3 md:overflow-hidden md:p-3 md:pb-3">
       <Header />
-      <div className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row md:gap-3">
-        <Sidebar />
-        <main className="scrollbar-thin min-h-0 flex-1 overflow-y-auto">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-row md:gap-3">
+        <div className="hidden md:block md:shrink-0">
+          <Sidebar variant="side" />
+        </div>
+        <main className="scrollbar-thin min-h-0 min-w-0 flex-1 overflow-y-auto">
           {activeTab === 'vorstand' && <VorstandTab />}
           {activeTab === 'anbau' && <AnbauTab />}
           {activeTab === 'ernte' && <ErnteTab />}
@@ -45,8 +48,32 @@ export default function App() {
           {activeTab === 'shady' && <ShadyTab />}
           {activeTab === 'expansion' && <ExpansionTab />}
         </main>
-        <LiveTicker />
+        <div className="hidden min-h-0 shrink-0 lg:flex lg:w-72 xl:w-80">
+          <LiveTicker />
+        </div>
       </div>
+
+      {/* Mobile: ticker toggle panel */}
+      <div className="lg:hidden">
+        <button
+          type="button"
+          className="btn btn-ghost w-full text-xs"
+          onClick={() => setTickerOpen((v) => !v)}
+        >
+          {tickerOpen ? 'Ticker schließen' : 'Stammtisch & Konto-Log öffnen'}
+        </button>
+        {tickerOpen && (
+          <div className="mt-2 max-h-56">
+            <LiveTicker compact />
+          </div>
+        )}
+      </div>
+
+      {/* Mobile bottom nav */}
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-emerald-900/60 bg-[#070d0a]/95 p-2 backdrop-blur md:hidden">
+        <Sidebar variant="bottom" />
+      </div>
+
       <OfflineModal />
       <CrisisModal />
       <PrestigeModal />

@@ -27,7 +27,14 @@ body {
   font-family: var(--font-mono);
   background: #070d0a;
   color: #d1fae5;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+@media (min-width: 768px) {
+  body {
+    overflow: hidden;
+  }
 }
 
 h1,
@@ -246,8 +253,3 @@ h3,
   padding: 0.55rem 0.7rem;
 }
 
-@media (max-width: 900px) {
-  body {
-    overflow: auto;
-  }
-}

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import {
   AUTOSAVE_MS,
+  AUTO_OFFICE,
   CLICK_ACTIONS,
   CRISES,
   GROW_ROOMS,
@@ -550,6 +551,24 @@ function settleMonth(state: GameState): GameState {
 
   s.vereinKasse += fee
   s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
+
+  // Büro-Automation (ersetzt manuelles Stammtisch/Satzung-Klicken)
+  if (hasShady(s, 'auto_stammtisch')) {
+    s.vertrauen = clamp(s.vertrauen + AUTO_OFFICE.stammtischTrustPerMonth, 0, 100)
+    s.log = pushLog(
+      s,
+      `Auto-Stammtisch: Vertrauen +${AUTO_OFFICE.stammtischTrustPerMonth.toFixed(0)} %`,
+      'info',
+    )
+  }
+  if (hasShady(s, 'auto_satzung')) {
+    s.strukturPunkte += AUTO_OFFICE.satzungStrukturPerMonth
+    s.log = pushLog(
+      s,
+      `Notar-Bot: +${AUTO_OFFICE.satzungStrukturPerMonth} Struktur-Punkte`,
+      'info',
+    )
+  }
 
   // Wages & rent from club
   let expenses = 0

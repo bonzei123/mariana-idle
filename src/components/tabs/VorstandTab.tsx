@@ -23,6 +23,9 @@ export function VorstandTab() {
   const clearFloating = useGameStore((s) => s.clearFloating)
   const clickPulse = useGameStore((s) => s.clickPulse)
   const cooldowns = useGameStore((s) => s.cooldowns)
+  const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const autoStammtisch = shadyOwned.includes('auto_stammtisch')
+  const autoSatzung = shadyOwned.includes('auto_satzung')
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -142,12 +145,16 @@ export function VorstandTab() {
           desc={CLICK_ACTIONS.stammtisch.description}
           cooldown={cd('stammtisch', CLICK_ACTIONS.stammtisch.cooldownMs)}
           onClick={() => clickStammtisch()}
+          automated={autoStammtisch}
+          autoHint="Auto-Stammtisch-Skript aktiv (Firmengeflecht)"
         />
         <ActionCard
           title={CLICK_ACTIONS.satzung.label}
           desc={`${CLICK_ACTIONS.satzung.description} (aktuell: ${strukturPunkte} SP)`}
           cooldown={cd('satzung', CLICK_ACTIONS.satzung.cooldownMs)}
           onClick={() => clickSatzung()}
+          automated={autoSatzung}
+          autoHint="Notar-Bot aktiv (Firmengeflecht)"
         />
       </div>
 
@@ -191,27 +198,41 @@ function ActionCard({
   desc,
   cooldown,
   onClick,
+  automated = false,
+  autoHint,
 }: {
   title: string
   desc: string
   cooldown: number
   onClick: () => void
+  automated?: boolean
+  autoHint?: string
 }) {
   const busy = cooldown > 0
   return (
-    <div className="card flex flex-col p-3">
-      <h3 className="font-display text-sm font-bold text-emerald-100">{title}</h3>
+    <div className="card flex min-w-0 flex-col p-3">
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="font-display text-sm font-bold text-emerald-100">{title}</h3>
+        {automated && (
+          <span className="shrink-0 rounded border border-sky-700/50 px-1.5 py-0.5 text-[9px] text-sky-300">
+            AUTO
+          </span>
+        )}
+      </div>
       <p className="mt-1 flex-1 text-xs text-emerald-200/55">{desc}</p>
+      {automated && autoHint && (
+        <p className="mt-1 text-[10px] text-sky-400/80">{autoHint}</p>
+      )}
       <div className="progress-track mt-3">
         <div className="progress-fill" style={{ width: `${(1 - cooldown) * 100}%` }} />
       </div>
       <button
         type="button"
         className="btn btn-primary mt-2 w-full text-sm"
-        disabled={busy}
+        disabled={busy || automated}
         onClick={onClick}
       >
-        {busy ? 'Abklingen…' : 'Ausführen'}
+        {automated ? 'Läuft automatisch' : busy ? 'Abklingen…' : 'Ausführen'}
       </button>
     </div>
   )

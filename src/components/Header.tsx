@@ -16,25 +16,27 @@ function Meter({
 }: {
   label: string
   value: number
-  kind: 'trust' | 'heat'
+  kind: 'trust' | 'heat' | 'goal'
 }) {
   const fill =
-    kind === 'trust'
-      ? value > 50
-        ? 'progress-fill'
-        : value > 25
-          ? 'progress-fill warn'
-          : 'progress-fill danger'
-      : value > 70
-        ? 'progress-fill danger'
-        : value > 40
-          ? 'progress-fill warn'
-          : 'progress-fill'
+    kind === 'goal'
+      ? 'progress-fill warn'
+      : kind === 'trust'
+        ? value > 50
+          ? 'progress-fill'
+          : value > 25
+            ? 'progress-fill warn'
+            : 'progress-fill danger'
+        : value > 70
+          ? 'progress-fill danger'
+          : value > 40
+            ? 'progress-fill warn'
+            : 'progress-fill'
   return (
-    <div className="min-w-[120px] flex-1">
-      <div className="mb-1 flex justify-between text-[10px] uppercase tracking-wider text-emerald-200/60">
-        <span>{label}</span>
-        <span>{value.toFixed(0)}%</span>
+    <div className="min-w-0">
+      <div className="mb-1 flex justify-between gap-2 text-[10px] uppercase tracking-wider text-emerald-200/60">
+        <span className="truncate">{label}</span>
+        <span className="shrink-0">{value.toFixed(0)}%</span>
       </div>
       <div className="progress-track">
         <div className={fill} style={{ width: `${Math.min(100, value)}%` }} />
@@ -85,21 +87,37 @@ export function Header() {
   }
 
   return (
-    <header className="card flex flex-col gap-3 p-3 md:flex-row md:items-center md:gap-4 md:p-4">
-      <div className="flex items-center gap-3 shrink-0">
-        <CannabisLeaf size={36} />
-        <div>
-          <div className="font-display text-lg font-extrabold leading-tight text-emerald-100 md:text-xl">
-            {UI_COPY.title}
+    <header className="card shrink-0 space-y-3 p-3 md:p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <CannabisLeaf size={32} />
+          <div className="min-w-0">
+            <div className="font-display text-base font-extrabold leading-tight text-emerald-100 sm:text-lg md:text-xl">
+              {UI_COPY.title}
+            </div>
+            <div className="text-xs text-emerald-400/70">{UI_COPY.subtitle}</div>
+            {victoryReached && (
+              <div className="text-[10px] font-display font-bold text-amber-400">1 Mrd. erreicht</div>
+            )}
           </div>
-          <div className="text-xs text-emerald-400/70">{UI_COPY.subtitle}</div>
-          {victoryReached && (
-            <div className="text-[10px] font-display font-bold text-amber-400">1 Mrd. erreicht</div>
-          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className="btn btn-ghost text-xs" onClick={() => save()}>
+            Speichern
+          </button>
+          <button type="button" className="btn btn-ghost text-xs" onClick={onExport}>
+            Export
+          </button>
+          <button type="button" className="btn btn-ghost text-xs" onClick={onImport}>
+            Import
+          </button>
+          <button type="button" className="btn btn-gold text-xs" onClick={() => openPrestige()}>
+            Absetzen
+          </button>
         </div>
       </div>
 
-      <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         <Stat
           label="Zweig / CSC"
           value={`${zweigvereine.length}/${MAX_ZWEIGVEREINE} · ${cscs.length}/${MAX_CSC}`}
@@ -109,42 +127,16 @@ export function Header() {
         <Stat label={UI_COPY.privatLabel} value={formatEuro(privatVermoegen)} accent="gold" />
         <Stat label={UI_COPY.vorratLabel} value={formatGrams(cannabisVorrat)} />
         <Stat
-          label={UI_COPY.goalLabel}
-          value={`${goalPct.toFixed(1)}% / 1 Mrd`}
+          label={finanzhaiLevel > 0 ? `Ziel · Hai ${finanzhaiLevel}` : UI_COPY.goalLabel}
+          value={`${goalPct.toFixed(1)}%`}
           accent="gold"
         />
-        {finanzhaiLevel > 0 && (
-          <Stat label="Finanzhai" value={`Lv. ${finanzhaiLevel}`} accent="gold" />
-        )}
       </div>
 
-      <div className="flex w-full flex-col gap-2 md:w-56 lg:w-64">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Meter label={UI_COPY.vertrauenLabel} value={vertrauen} kind="trust" />
         <Meter label={UI_COPY.verdachtLabel} value={verdacht} kind="heat" />
-        <div>
-          <div className="mb-1 flex justify-between text-[10px] uppercase tracking-wider text-amber-200/60">
-            <span>Ziel 1 Mrd</span>
-            <span>{goalPct.toFixed(0)}%</span>
-          </div>
-          <div className="progress-track">
-            <div className="progress-fill warn" style={{ width: `${goalPct}%` }} />
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5 shrink-0">
-        <button type="button" className="btn btn-ghost text-xs" onClick={() => save()}>
-          Speichern
-        </button>
-        <button type="button" className="btn btn-ghost text-xs" onClick={onExport}>
-          Export
-        </button>
-        <button type="button" className="btn btn-ghost text-xs" onClick={onImport}>
-          Import
-        </button>
-        <button type="button" className="btn btn-gold text-xs" onClick={() => openPrestige()}>
-          Absetzen
-        </button>
+        <Meter label="Ziel 1 Mrd" value={goalPct} kind="goal" />
       </div>
     </header>
   )
@@ -162,9 +154,9 @@ function Stat({
   const color =
     accent === 'gold' ? 'text-amber-400' : accent === 'emerald' ? 'text-emerald-300' : 'text-emerald-100'
   return (
-    <div className="rounded-lg border border-emerald-900/40 bg-[#0a1210] px-2 py-1.5">
-      <div className="text-[9px] uppercase tracking-wider text-emerald-200/50">{label}</div>
-      <div className={`font-display text-sm font-bold truncate ${color}`}>{value}</div>
+    <div className="min-w-0 rounded-lg border border-emerald-900/40 bg-[#0a1210] px-2 py-1.5">
+      <div className="truncate text-[9px] uppercase tracking-wider text-emerald-200/50">{label}</div>
+      <div className={`font-display truncate text-sm font-bold ${color}`}>{value}</div>
     </div>
   )
 }

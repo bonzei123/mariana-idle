@@ -138,21 +138,29 @@ export const CLICK_ACTIONS = {
   werbung: {
     id: 'werbung',
     label: 'Mitglieder-Werbung & Token-Verkauf',
-    description: 'Wirbt zahlende Mitglieder an – Ernte optional, Beitragspflicht sofort.',
+    description: 'Sofort neue zahlende Mitglieder + Token in die Vereinskasse (auch per Knospen-Klick).',
     cooldownMs: 800,
   },
   stammtisch: {
     id: 'stammtisch',
     label: 'Video-Stammtisch-Beschwichtigung',
-    description: 'Leere Versprechungen regenerieren Vertrauen. Kamera an, Substanz aus.',
+    description:
+      'Zweck: Mitglieder-Vertrauen hochhalten. Ohne Stammtisch sinkt Vertrauen und Leute treten aus. Später automatisierbar.',
     cooldownMs: 2_500,
   },
   satzung: {
     id: 'satzung',
     label: 'Satzungs-Trickserei',
-    description: 'Generiert Struktur-Punkte für neue Zweigvereine und Strohmann-Konstrukte.',
+    description:
+      'Zweck: Struktur-Punkte für Zweigvereine & neue CSCs. Ohne SP keine Expansion. Später automatisierbar.',
     cooldownMs: 1_800,
   },
+} as const
+
+/** Automations-Raten (pro Spielmonat), wenn Upgrades gekauft. */
+export const AUTO_OFFICE = {
+  stammtischTrustPerMonth: 3.5,
+  satzungStrukturPerMonth: 2,
 } as const
 
 export interface MilestoneDef {
@@ -421,6 +429,24 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     name: 'Stammtisch-Rhetorik-Training',
     description: 'Vertrauensverlust halbiert. Leere Versprechen wirken länger.',
     cost: 35_000,
+    requires: ['autoverlaengerung'],
+    shadyPoints: 2,
+  },
+  {
+    id: 'auto_stammtisch',
+    path: 'b',
+    name: 'Auto-Stammtisch-Skript',
+    description: 'Automatisiert die Video-Beschwichtigung: +Vertrauen jeden Monat, ohne Klicken.',
+    cost: 55_000,
+    requires: ['rhetorik'],
+    shadyPoints: 2,
+  },
+  {
+    id: 'auto_satzung',
+    path: 'b',
+    name: 'Notar-Bot & Satzungs-Makro',
+    description: 'Automatisiert Satzungs-Trickserei: +Struktur-Punkte jeden Monat.',
+    cost: 65_000,
     requires: ['autoverlaengerung'],
     shadyPoints: 2,
   },
