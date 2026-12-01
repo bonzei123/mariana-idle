@@ -42,6 +42,29 @@ import {
   rollNpcStats,
   type NpcRole,
 } from '../data/npcConfig'
+import {
+  BLACKBOX_RATES,
+  PR_RATES,
+  QUALITY_RATES,
+  RIVAL_RATES,
+  type RivalClub,
+  type SeasonId,
+  loadWeekly,
+  saveWeekly,
+} from '../data/systemsConfig'
+import {
+  applyQualityAfterHarvest,
+  blackboxActive,
+  decayPrBarometer,
+  effectiveCrisisCountdownSec,
+  getSeason,
+  milestoneGrowBonus,
+  milestoneIncomeBonus,
+  milestoneSiphonBonus,
+  milestoneVerdachtMult,
+  rollNextSeason,
+  spawnRival,
+} from './systemsLogic'
 
 export interface LogEntry {
   id: number
@@ -146,6 +169,16 @@ export interface GameState {
   clickPulse: number
   trimmedBuffer: number
   runId: number
+  /** Neue Systeme */
+  seasonId: SeasonId
+  seasonMonthsLeft: number
+  prBarometer: number
+  chargeQuality: number
+  rivals: RivalClub[]
+  blackboxMonthsLeft: number
+  weeklyPrivatStart: number
+  tutorialStartAt: number
+  tutorialDismissed: string[]
 }
 
 interface GameActions {
@@ -164,10 +197,15 @@ interface GameActions {
   foundBranch: () => void
   hireStrohmann: (branchId: string) => void
   foundCsc: () => void
+  upgradeToFranchise: (zweigId: string) => void
   setCscManager: (cscId: string, manager: CscManager, npcId?: string) => void
   scoutMembers: () => void
   assignNpc: (npcId: string, role: NpcRole) => void
   unassignNpc: (npcId: string) => void
+  doPrPress: () => void
+  activateBlackbox: () => void
+  fightRival: (rivalId: string) => void
+  dismissTutorialTip: (id: string) => void
   resolveCrisis: (choiceId: string) => void
   dismissOffline: () => void
   openPrestige: () => void
@@ -252,6 +290,15 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     clickPulse: 0,
     trimmedBuffer: 0,
     runId: 1,
+    seasonId: 'normal',
+    seasonMonthsLeft: 4,
+    prBarometer: 0,
+    chargeQuality: QUALITY_RATES.start,
+    rivals: [],
+    blackboxMonthsLeft: 0,
+    weeklyPrivatStart: START.privatVermoegen,
+    tutorialStartAt: now,
+    tutorialDismissed: [],
     ...overrides,
   }
 }
@@ -274,6 +321,8 @@ function contributionMultiplier(state: GameState): number {
   if (hasShady(state, 'autoverlaengerung')) m *= 1.15
   if (hasShady(state, 'warteliste')) m *= 1.1
   if (hasShady(state, 'communityapp')) m *= 1.08
+  m *= 1 + milestoneIncomeBonus(state)
+  m *= getSeason(state).memberIncomeMult
   return m * finanzhaiMult(state)
 }
 
@@ -286,6 +335,8 @@ function siphonRate(state: GameState): number {
   if (hasShady(state, 'konzernbilanz')) rate += 0.05
   if (hasShady(state, 'schattenbuch')) rate += 0.03
   if (hasShady(state, 'malta_siphon')) rate += RATES.maltaSiphonBonus
+  rate += milestoneSiphonBonus(state)
+  if (blackboxActive(state)) rate += BLACKBOX_RATES.siphonBonus
   const strohmannCount = state.zweigvereine.filter((z) => z.hasStrohmann).length
   rate += strohmannCount * RATES.strohmannSiphonRate * (hasShady(state, 'strohmann_skill') ? 1 : 0.5)
 
@@ -327,6 +378,15 @@ function migrateSave(raw: unknown): GameState | null {
     prestigeOpen: false,
     victoryReached: data.victoryReached ?? false,
     activeCrisis: data.activeCrisis ?? null,
+    seasonId: data.seasonId ?? 'normal',
+    seasonMonthsLeft: data.seasonMonthsLeft ?? 4,
+    prBarometer: data.prBarometer ?? 0,
+    chargeQuality: data.chargeQuality ?? QUALITY_RATES.start,
+    rivals: data.rivals ?? [],
+    blackboxMonthsLeft: data.blackboxMonthsLeft ?? 0,
+    weeklyPrivatStart: data.weeklyPrivatStart ?? data.privatVermoegen ?? 0,
+    tutorialStartAt: data.tutorialStartAt ?? Date.now(),
+    tutorialDismissed: data.tutorialDismissed ?? [],
   }
   // ensure all room defs exist
   const roomMap = new Map(merged.rooms.map((r) => [r.id, r]))
@@ -408,7 +468,8 @@ function applyDelta(state: GameState, dtMs: number): GameState {
     1 +
     s.staff.grower * 0.08 +
     anbauNpcs.length * 0.06 +
-    (anbauNpcs.length ? anbauBonus * 0.35 : 0)
+    (anbauNpcs.length ? anbauBonus * 0.35 : 0) +
+    milestoneGrowBonus(s)
   const strainMap = Object.fromEntries(STRAINS.map((x) => [x.id, x])) as Record<StrainId, (typeof STRAINS)[0]>
 
   for (const room of s.rooms) {
@@ -426,19 +487,30 @@ function applyDelta(state: GameState, dtMs: number): GameState {
       room.progress -= cycles
       let yieldG = strain.yieldPerCycle * cycles * def.tents * 0.35 * finanzhaiMult(s)
       // mold check proportional
+      let molded = false
       if (room.saveOnVent && Math.random() < RATES.moldBaseChancePerMonth * RATES.moldSavedVentMultiplier * monthFrac * cycles) {
         const lossFrac =
           RATES.moldLossFractionMin +
           Math.random() * (RATES.moldLossFractionMax - RATES.moldLossFractionMin)
         const lost = yieldG * lossFrac
         yieldG -= lost
+        molded = true
         const trustHit = hasShady(s, 'schimmel') ? 2 : 6
         s.vertrauen = clamp(s.vertrauen - trustHit, 0, 100)
         s.log = pushLog(s, LOG_TEMPLATES.mold(lost), 'warn')
       }
+      s.chargeQuality = applyQualityAfterHarvest(s.chargeQuality, {
+        mold: molded,
+        saveOnVent: room.saveOnVent,
+        good: !molded && yieldG > 0,
+      })
       s.cannabisVorrat += yieldG
       if (cycles > 0 && yieldG > 0) {
-        s.log = pushLog(s, LOG_TEMPLATES.harvest(yieldG, def.name), 'info')
+        s.log = pushLog(
+          s,
+          `${LOG_TEMPLATES.harvest(yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
+          'info',
+        )
       }
       if (strain.id === 'goettinger') {
         s.vertrauen = clamp(s.vertrauen + 0.3 * cycles, 0, 100)
@@ -464,11 +536,13 @@ function applyDelta(state: GameState, dtMs: number): GameState {
   s.cannabisVorrat -= canTrim
   s.trimmedBuffer += canTrim
 
+  const season = getSeason(s)
   const distCap =
     (RATES.distributionCapacityBase +
       s.staff.ausgabe * RATES.distributionCapacityBase * 0.1 +
       ausgabeNpcs.length * RATES.distributionCapacityBase * 0.12 * (0.4 + ausgabeStat / 150)) *
-    monthFrac
+    monthFrac *
+    season.demandMult
   const distributed = Math.min(s.trimmedBuffer, distCap)
   s.trimmedBuffer -= distributed
 
@@ -479,11 +553,12 @@ function applyDelta(state: GameState, dtMs: number): GameState {
   }
 
   // Continuous soft drain of trust
-  const trustDecay = hasShady(s, 'rhetorik')
+  let trustDecay = hasShady(s, 'rhetorik')
     ? RATES.vertrauenDecayPerMonth * 0.5
     : RATES.vertrauenDecayPerMonth
+  trustDecay *= season.trustDecayMult
   // low distribution relative to members hurts trust
-  const demand = s.mitglieder * 0.5 * monthFrac // g expected
+  const demand = s.mitglieder * 0.5 * monthFrac * season.demandMult
   if (distributed < demand * 0.3) {
     s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.5, 0, 100)
   } else {
@@ -495,6 +570,8 @@ function applyDelta(state: GameState, dtMs: number): GameState {
   if (hasShady(s, 'kontovollmacht')) verdachtIdle *= 0.7
   if (s.mitglieder > 2000) verdachtIdle *= 1.4
   verdachtIdle += s.shadyLevel * 0.05
+  verdachtIdle *= season.verdachtMult * milestoneVerdachtMult(s)
+  if (s.prBarometer >= PR_RATES.shieldAt) verdachtIdle *= PR_RATES.shieldVerdachtMult
   s.verdacht = clamp(s.verdacht + verdachtIdle * monthFrac, 0, 100)
 
   // Lawyer effects
@@ -741,6 +818,90 @@ function settleMonth(state: GameState): GameState {
     s.mitglieder + Math.floor(newBranchMembers * 0.15 + newCscMembers * 0.2),
   )
 
+  // Charge quality → trust
+  if (s.chargeQuality >= 75) {
+    s.vertrauen = clamp(s.vertrauen + QUALITY_RATES.trustFromGoodPerMonth, 0, 100)
+  } else if (s.chargeQuality < 40) {
+    s.vertrauen = clamp(s.vertrauen - QUALITY_RATES.trustFromBadPerMonth, 0, 100)
+  }
+
+  // PR barometer decay
+  s.prBarometer = decayPrBarometer(s.prBarometer)
+
+  // Season rotation
+  s.seasonMonthsLeft -= 1
+  if (s.seasonMonthsLeft <= 0) {
+    const next = rollNextSeason(s.seasonId)
+    s.seasonId = next.id
+    s.seasonMonthsLeft = next.months
+    const def = getSeason(s)
+    s.log = pushLog(s, `Saisonwechsel: ${def.name} – ${def.description}`, 'info')
+  }
+
+  // Rival clubs
+  if (s.mitglieder >= RIVAL_RATES.unlockAtMitglieder) {
+    if (s.rivals.length < RIVAL_RATES.maxRivals && Math.random() < 0.25) {
+      const rival = spawnRival(s.rivals)
+      if (rival) {
+        s.rivals = [...s.rivals, rival]
+        s.log = pushLog(s, `Rivalen-CSC ${rival.name} (${rival.cityHint}) macht Mitglieder abspenstig.`, 'warn')
+      }
+    }
+    if (s.rivals.length > 0 && Math.random() < RIVAL_RATES.stealChancePerMonth) {
+      const thief = s.rivals[Math.floor(Math.random() * s.rivals.length)]
+      const stolen =
+        RIVAL_RATES.stealMembersMin +
+        Math.floor(Math.random() * (RIVAL_RATES.stealMembersMax - RIVAL_RATES.stealMembersMin + 1)) *
+          thief.power
+      const lost = Math.min(s.mitglieder - 12, stolen)
+      if (lost > 0) {
+        s.mitglieder -= lost
+        s.log = pushLog(s, `${thief.name} wirbt ${lost} Mitglieder ab.`, 'warn')
+      }
+    }
+  }
+
+  // Blackbox countdown
+  if (s.blackboxMonthsLeft > 0) {
+    s.blackboxMonthsLeft -= 1
+    if (s.blackboxMonthsLeft === 0) {
+      s.log = pushLog(s, 'Blackbox-Fenster geschlossen. Siphon-Bonus weg, Timer wieder normal.', 'shady')
+    }
+  }
+
+  // Auto-Scout
+  if (hasShady(s, 'auto_scout') && s.npcs.length < RATES.npcMaxRoster && s.mitglieder >= RATES.scoutMinMitglieder) {
+    const room = RATES.npcMaxRoster - s.npcs.length
+    const batch = Math.min(room, 1)
+    const found = []
+    for (let i = 0; i < batch; i++) {
+      const stats = rollNpcStats()
+      found.push({
+        id: `npc-auto-${Date.now()}-${i}`,
+        name: randomNpcName(),
+        ...stats,
+        role: 'idle' as NpcRole,
+        assignedCscId: null,
+      })
+    }
+    if (found.length) {
+      s.npcs = [...s.npcs, ...found]
+      s.log = pushLog(s, `HR-Scanner: ${found.map((f) => f.name).join(', ')}`, 'info')
+    }
+  }
+
+  // Weekly highscore (Privat-Delta dieser ISO-Woche)
+  const week = loadWeekly()
+  const delta = Math.max(0, s.privatVermoegen - (s.weeklyPrivatStart || 0))
+  if (delta > week.bestPrivatDelta || s.privatVermoegen > week.bestPrivatEnd) {
+    saveWeekly({
+      week: week.week,
+      bestPrivatDelta: Math.max(week.bestPrivatDelta, delta),
+      bestPrivatEnd: Math.max(week.bestPrivatEnd, s.privatVermoegen),
+      runs: week.runs,
+    })
+  }
+
   // Victory check
   if (!s.victoryReached && s.privatVermoegen >= GOAL_PRIVAT) {
     s.victoryReached = true
@@ -795,7 +956,9 @@ export const useGameStore = create<Store>((set, get) => ({
     // Crisis spawn
     if (!s.activeCrisis && now - s.lastCrisisCheck > RATES.crisisCheckEveryMs) {
       s.lastCrisisCheck = now
-      if (s.mitglieder >= 40 && Math.random() < RATES.crisisChance) {
+      let chance = RATES.crisisChance
+      if (s.chargeQuality < 40) chance += QUALITY_RATES.crisisBiasIfBad
+      if (s.mitglieder >= 40 && Math.random() < chance) {
         const pool = CRISES.filter((c) => {
           if (c.id === 'labor' && !s.rooms.some((r) => r.unlocked && r.saveOnVent)) return false
           if (c.id === 'durchsuchung' && s.verdacht < 35) return false
@@ -803,10 +966,11 @@ export const useGameStore = create<Store>((set, get) => ({
         })
         const crisis = pool[Math.floor(Math.random() * pool.length)]
         if (crisis) {
+          const secs = effectiveCrisisCountdownSec(crisis.countdownSec, s)
           s.activeCrisis = {
             id: crisis.id,
             startedAt: now,
-            endsAt: now + crisis.countdownSec * 1000,
+            endsAt: now + secs * 1000,
           }
           s.log = pushLog(s, LOG_TEMPLATES.crisis(crisis.title), 'crisis')
         }
@@ -1065,6 +1229,40 @@ export const useGameStore = create<Store>((set, get) => ({
     })
   },
 
+  upgradeToFranchise: (zweigId) => {
+    const s = get()
+    if (!hasShady(s, 'csc_franchise')) return
+    const branch = s.zweigvereine.find((z) => z.id === zweigId)
+    if (!branch) return
+    const cost = RATES.franchiseUpgradeCost
+    if (s.vereinKasse < cost && s.privatVermoegen < cost) return
+    if (s.strukturPunkte < RATES.franchiseUpgradeStruktur) return
+
+    let kasse = s.vereinKasse
+    let privat = s.privatVermoegen
+    if (kasse >= cost) kasse -= cost
+    else privat -= cost
+
+    const club: CscClub = {
+      id: `csc-up-${branch.id}`,
+      cityId: branch.cityId,
+      name: branch.name,
+      region: branch.region,
+      members: branch.members,
+      manager: 'none',
+      managerNpcId: null,
+    }
+
+    set({
+      vereinKasse: kasse,
+      privatVermoegen: privat,
+      strukturPunkte: s.strukturPunkte - RATES.franchiseUpgradeStruktur,
+      zweigvereine: s.zweigvereine.filter((z) => z.id !== zweigId),
+      cscs: [...s.cscs, club],
+      log: pushLog(s, LOG_TEMPLATES.franchiseUpgrade(branch.name), 'money'),
+    })
+  },
+
   setCscManager: (cscId, manager, npcId) => {
     const s = get()
     if (!hasShady(s, 'lead_playbook')) return
@@ -1073,6 +1271,7 @@ export const useGameStore = create<Store>((set, get) => ({
     if (!club) return
 
     let npcs = s.npcs.map((n) => ({ ...n }))
+    let cscs = s.cscs.map((c) => ({ ...c }))
     // detach previous NPC vorstand
     if (club.managerNpcId) {
       npcs = npcs.map((n) =>
@@ -1086,14 +1285,18 @@ export const useGameStore = create<Store>((set, get) => ({
       const candidate = npcId
         ? npcs.find((n) => n.id === npcId)
         : npcs
-            .filter(
-              (n) =>
-                (n.role === 'idle' || n.assignedCscId === cscId) &&
-                isVorstandSuitable(n),
-            )
+            .filter((n) => n.role !== 'vorstand' && isVorstandSuitable(n))
             .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))[0]
 
       if (!candidate || !isVorstandSuitable(candidate)) return
+      // already vorstand elsewhere? free that CSC first
+      if (candidate.role === 'vorstand' && candidate.assignedCscId && candidate.assignedCscId !== cscId) {
+        cscs = cscs.map((c) =>
+          c.id === candidate.assignedCscId
+            ? { ...c, manager: 'none' as CscManager, managerNpcId: null }
+            : c,
+        )
+      }
 
       let cost = hasShady(s, 'lead_loyal_train') ? RATES.cscLoyalCost * 0.8 : RATES.cscLoyalCost
       if (s.privatVermoegen < cost && s.vereinKasse < cost) return
@@ -1112,7 +1315,7 @@ export const useGameStore = create<Store>((set, get) => ({
         privatVermoegen: privat,
         vereinKasse: kasse,
         npcs,
-        cscs: s.cscs.map((c) =>
+        cscs: cscs.map((c) =>
           c.id === cscId
             ? { ...c, manager: 'loyal', managerNpcId: candidate.id }
             : c,
@@ -1133,7 +1336,7 @@ export const useGameStore = create<Store>((set, get) => ({
         privatVermoegen: privat,
         vereinKasse: kasse,
         npcs,
-        cscs: s.cscs.map((c) =>
+        cscs: cscs.map((c) =>
           c.id === cscId ? { ...c, manager: 'ki', managerNpcId: null } : c,
         ),
         log: pushLog(s, LOG_TEMPLATES.cscKi(club.name), 'shady'),
@@ -1144,11 +1347,80 @@ export const useGameStore = create<Store>((set, get) => ({
     // none
     set({
       npcs,
-      cscs: s.cscs.map((c) =>
+      cscs: cscs.map((c) =>
         c.id === cscId ? { ...c, manager: 'none', managerNpcId: null } : c,
       ),
       log: pushLog(s, `${club.name}: Manager entfernt.`, 'info'),
     })
+  },
+
+  doPrPress: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.pr ?? 0) > now) return
+    if (s.vereinKasse < PR_RATES.cost && s.privatVermoegen < PR_RATES.cost) return
+    let kasse = s.vereinKasse
+    let privat = s.privatVermoegen
+    if (kasse >= PR_RATES.cost) kasse -= PR_RATES.cost
+    else privat -= PR_RATES.cost
+    set({
+      vereinKasse: kasse,
+      privatVermoegen: privat,
+      verdacht: clamp(s.verdacht - PR_RATES.verdachtReduction, 0, 100),
+      vertrauen: clamp(s.vertrauen + PR_RATES.trustGain, 0, 100),
+      prBarometer: clamp(s.prBarometer + PR_RATES.barometerPerPress, 0, PR_RATES.barometerMax),
+      cooldowns: { ...s.cooldowns, pr: now + PR_RATES.cooldownMs },
+      log: pushLog(s, `PR-Pressemitteilung: Verdacht −${PR_RATES.verdachtReduction}, Barometer hoch.`, 'info'),
+    })
+  },
+
+  activateBlackbox: () => {
+    const s = get()
+    if (!hasShady(s, BLACKBOX_RATES.upgradeId)) return
+    if (s.blackboxMonthsLeft > 0) return
+    const cost = BLACKBOX_RATES.reactivationCost
+    if (s.privatVermoegen < cost && s.vereinKasse < cost) return
+    let privat = s.privatVermoegen
+    let kasse = s.vereinKasse
+    if (privat >= cost) privat -= cost
+    else kasse -= cost
+    set({
+      privatVermoegen: privat,
+      vereinKasse: kasse,
+      blackboxMonthsLeft: BLACKBOX_RATES.monthsActive,
+      log: pushLog(
+        s,
+        `Blackbox aktiv: +${(BLACKBOX_RATES.siphonBonus * 100).toFixed(0)} % Siphon für ${BLACKBOX_RATES.monthsActive} Monate – Krisen-Timer kürzer.`,
+        'shady',
+      ),
+    })
+  },
+
+  fightRival: (rivalId) => {
+    const s = get()
+    const rival = s.rivals.find((r) => r.id === rivalId)
+    if (!rival) return
+    if (s.vereinKasse < RIVAL_RATES.fightCost && s.privatVermoegen < RIVAL_RATES.fightCost) return
+    let kasse = s.vereinKasse
+    let privat = s.privatVermoegen
+    if (kasse >= RIVAL_RATES.fightCost) kasse -= RIVAL_RATES.fightCost
+    else privat -= RIVAL_RATES.fightCost
+    const recovered =
+      RIVAL_RATES.fightRecoverMin +
+      Math.floor(Math.random() * (RIVAL_RATES.fightRecoverMax - RIVAL_RATES.fightRecoverMin + 1))
+    set({
+      vereinKasse: kasse,
+      privatVermoegen: privat,
+      mitglieder: Math.min(MAX_MITGLIEDER, s.mitglieder + recovered),
+      rivals: s.rivals.filter((r) => r.id !== rivalId),
+      log: pushLog(s, `Abwerbung gegen ${rival.name}: +${recovered} Mitglieder zurück.`, 'money'),
+    })
+  },
+
+  dismissTutorialTip: (id) => {
+    const s = get()
+    if (s.tutorialDismissed.includes(id)) return
+    set({ tutorialDismissed: [...s.tutorialDismissed, id] })
   },
 
   scoutMembers: () => {

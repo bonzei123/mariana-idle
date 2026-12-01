@@ -1,0 +1,187 @@
+/** Neue Systeme: Saison, Rivalen, PR, Qualität, Weekly, Tutorial, Hinweise. */
+
+export type SeasonId = 'silvester' | 'sommerloch' | 'wahlkampf' | 'normal'
+
+export interface SeasonDef {
+  id: SeasonId
+  name: string
+  description: string
+  /** Monate in Spielzeit (jeder settleMonth tickt einen „Monat“) bis Wechsel-Chance */
+  memberIncomeMult: number
+  trustDecayMult: number
+  verdachtMult: number
+  demandMult: number
+}
+
+export const SEASONS: SeasonDef[] = [
+  {
+    id: 'normal',
+    name: 'Alltag',
+    description: 'Keine besonderen Effekte.',
+    memberIncomeMult: 1,
+    trustDecayMult: 1,
+    verdachtMult: 1,
+    demandMult: 1,
+  },
+  {
+    id: 'silvester',
+    name: 'Silvester-Nachfrage',
+    description: 'Mitglieder zahlen und fordern mehr. Kasse +++, Bedarf hoch.',
+    memberIncomeMult: 1.35,
+    trustDecayMult: 1.15,
+    verdachtMult: 1.05,
+    demandMult: 1.4,
+  },
+  {
+    id: 'sommerloch',
+    name: 'Sommerloch',
+    description: 'Ruhige Zeit. Weniger Beiträge, weniger Druck.',
+    memberIncomeMult: 0.75,
+    trustDecayMult: 0.7,
+    verdachtMult: 0.8,
+    demandMult: 0.65,
+  },
+  {
+    id: 'wahlkampf',
+    name: 'Wahlkampf-Aufregung',
+    description: 'Politik schaut hin. Verdacht steigt, Rhetorik zählt.',
+    memberIncomeMult: 1.1,
+    trustDecayMult: 1.25,
+    verdachtMult: 1.45,
+    demandMult: 1.1,
+  },
+]
+
+export const SEASON_RATES = {
+  monthsPerSeasonMin: 3,
+  monthsPerSeasonMax: 5,
+} as const
+
+export const PR_RATES = {
+  cost: 2_500,
+  verdachtReduction: 6,
+  trustGain: 2,
+  cooldownMs: 12_000,
+  barometerMax: 100,
+  barometerPerPress: 12,
+  barometerDecayPerMonth: 4,
+  /** Ab diesem Barometer: −Verdacht-Idle */
+  shieldAt: 40,
+  shieldVerdachtMult: 0.7,
+} as const
+
+export const QUALITY_RATES = {
+  /** 0–100 Charge-Qualität */
+  start: 70,
+  goodHarvestBump: 4,
+  moldHit: 18,
+  ventSaveHit: 3,
+  trustFromGoodPerMonth: 1.5, // wenn quality >= 75
+  trustFromBadPerMonth: 4, // wenn quality < 40
+  crisisBiasIfBad: 0.15, // extra crisis chance
+} as const
+
+export const RIVAL_RATES = {
+  unlockAtMitglieder: 120,
+  maxRivals: 8,
+  stealChancePerMonth: 0.35,
+  stealMembersMin: 1,
+  stealMembersMax: 4,
+  fightCost: 4_000, // PR/Abwerbung zurück
+  fightRecoverMin: 2,
+  fightRecoverMax: 6,
+} as const
+
+export const BLACKBOX_RATES = {
+  upgradeId: 'blackbox',
+  siphonBonus: 0.08,
+  crisisCountdownMult: 0.65, // kürzere Timer
+  monthsActive: 2, // nach Aktivierung
+  reactivationCost: 25_000,
+} as const
+
+export const WEEKLY_RATES = {
+  storageKey: 'mariana-weekly-seed-v1',
+  /** Privatvermögen-Delta in der ISO-Woche */
+} as const
+
+export const TUTORIAL_TIPS = [
+  {
+    id: 'tip_bud',
+    text: 'Tippe die Knospe: neue Mitglieder und Token landen in der Vereinskasse.',
+  },
+  {
+    id: 'tip_trust',
+    text: 'Stammtisch hält Vertrauen. Ohne Vertrauen treten Leute aus.',
+  },
+  {
+    id: 'tip_sp',
+    text: 'Satzungs-Trickserei liefert Struktur-Punkte für neue CSCs.',
+  },
+  {
+    id: 'tip_npc',
+    text: 'Ab Personal: scoute NPCs aus der Mitgliedschaft und setze sie auf Stellen.',
+  },
+  {
+    id: 'tip_siphon',
+    text: 'Privatvermögen ist der Highscore – über GmbH-Geflecht aus der Vereinskasse schöpfen.',
+  },
+] as const
+
+export const TUTORIAL_MS = 5 * 60 * 1000 // 5 Minuten
+
+export function isoWeekKey(d = new Date()): string {
+  const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  const day = date.getUTCDay() || 7
+  date.setUTCDate(date.getUTCDate() + 4 - day)
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1))
+  const week = Math.ceil(((date.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
+  return `${date.getUTCFullYear()}-W${String(week).padStart(2, '0')}`
+}
+
+export interface WeeklyRecord {
+  week: string
+  bestPrivatDelta: number
+  bestPrivatEnd: number
+  runs: number
+}
+
+export function loadWeekly(): WeeklyRecord {
+  const week = isoWeekKey()
+  try {
+    const raw = localStorage.getItem(WEEKLY_RATES.storageKey)
+    if (raw) {
+      const parsed = JSON.parse(raw) as WeeklyRecord
+      if (parsed.week === week) return parsed
+    }
+  } catch {
+    /* ignore */
+  }
+  return { week, bestPrivatDelta: 0, bestPrivatEnd: 0, runs: 0 }
+}
+
+export function saveWeekly(rec: WeeklyRecord) {
+  try {
+    localStorage.setItem(WEEKLY_RATES.storageKey, JSON.stringify(rec))
+  } catch {
+    /* ignore */
+  }
+}
+
+export const RIVAL_NAMES = [
+  'GreenLeaf e.V.',
+  'Hanfhilfe Nord',
+  'CSC Purist',
+  'Budgenossenschaft',
+  'Tetra Verein',
+  'Canapa Collective',
+  'Kifferhilfe Süd',
+  'Social Smoke Club',
+]
+
+export interface RivalClub {
+  id: string
+  name: string
+  cityHint: string
+  power: number
+}

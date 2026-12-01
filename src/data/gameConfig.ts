@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 45_000 // 45s Realzeit = 1 Spielmonat
@@ -69,6 +69,9 @@ export const RATES = {
   cscBaseFoundCost: 120_000,
   cscFoundCostScale: 1.12,
   cscStrukturCost: 12,
+  /** Frühen Zweig zum Franchise-CSC upgraden (Vorstand/KI möglich) */
+  franchiseUpgradeCost: 45_000,
+  franchiseUpgradeStruktur: 6,
   cscBaseMembers: 25,
   cscLoyalCost: 45_000,
   cscKiCost: 180_000,
@@ -172,16 +175,77 @@ export interface MilestoneDef {
   atMitglieder: number
   label: string
   reward: string
+  /** Permanenter Buff-Text */
+  buffLabel: string
+  /** Beitrag-Multiplikator additiv, z.B. 0.03 = +3% */
+  incomeBonus?: number
+  /** Siphon additiv */
+  siphonBonus?: number
+  /** Grow-Geschwindigkeit additiv */
+  growBonus?: number
+  /** Verdacht-Idle multiplikativ */
+  verdachtMult?: number
 }
 
 export const MILESTONES: MilestoneDef[] = [
-  { id: 'm20', atMitglieder: 20, label: 'Anbaustelle freigeschaltet', reward: 'grow' },
-  { id: 'm35', atMitglieder: 35, label: 'Ernte & Ausgabe freigeschaltet', reward: 'harvest' },
-  { id: 'm50', atMitglieder: 50, label: 'Personal & Schein-Verträge', reward: 'staff' },
-  { id: 'm80', atMitglieder: 80, label: 'Shady Skilltree & GmbH-Geflecht', reward: 'shady' },
-  { id: 'm150', atMitglieder: 150, label: 'Expansion: Zweigvereine', reward: 'expansion' },
-  { id: 'm500', atMitglieder: 500, label: 'Skalierung: 5+ Grow-Räume möglich', reward: 'scale' },
-  { id: 'm2000', atMitglieder: 2_000, label: 'Bundesweite Präsenz – Verdacht steigt schneller', reward: 'federal' },
+  {
+    id: 'm20',
+    atMitglieder: 20,
+    label: 'Anbaustelle freigeschaltet',
+    reward: 'grow',
+    buffLabel: '+3 % Grow-Tempo',
+    growBonus: 0.03,
+  },
+  {
+    id: 'm35',
+    atMitglieder: 35,
+    label: 'Ernte & Ausgabe freigeschaltet',
+    reward: 'harvest',
+    buffLabel: '+2 % Beiträge',
+    incomeBonus: 0.02,
+  },
+  {
+    id: 'm50',
+    atMitglieder: 50,
+    label: 'Personal & Schein-Verträge',
+    reward: 'staff',
+    buffLabel: '+2 % Beiträge',
+    incomeBonus: 0.02,
+  },
+  {
+    id: 'm80',
+    atMitglieder: 80,
+    label: 'Shady Skilltree & GmbH-Geflecht',
+    reward: 'shady',
+    buffLabel: '+1 % Siphon',
+    siphonBonus: 0.01,
+  },
+  {
+    id: 'm150',
+    atMitglieder: 150,
+    label: 'Expansion: CSCs',
+    reward: 'expansion',
+    buffLabel: '+3 % Beiträge',
+    incomeBonus: 0.03,
+  },
+  {
+    id: 'm500',
+    atMitglieder: 500,
+    label: 'Skalierung: 5+ Grow-Räume möglich',
+    reward: 'scale',
+    buffLabel: '+5 % Grow · +2 % Siphon',
+    growBonus: 0.05,
+    siphonBonus: 0.02,
+  },
+  {
+    id: 'm2000',
+    atMitglieder: 2_000,
+    label: 'Bundesweite Präsenz',
+    reward: 'federal',
+    buffLabel: 'Verdacht-Idle ×1.25 · +4 % Siphon',
+    verdachtMult: 1.25,
+    siphonBonus: 0.04,
+  },
 ]
 
 export type StrainId = 'hecke' | 'goettinger' | 'terptrain' | 'omega'
@@ -455,6 +519,15 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     shadyPoints: 2,
   },
   {
+    id: 'auto_scout',
+    path: 'b',
+    name: 'HR-Scanner-Bot',
+    description: 'Automatischer Mitglieder-Scout: findet periodisch NPCs ohne Klick.',
+    cost: 80_000,
+    requires: ['auto_stammtisch'],
+    shadyPoints: 2,
+  },
+  {
     id: 'tokenupsell',
     path: 'b',
     name: 'Token-Upsell-Maschine',
@@ -552,6 +625,16 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     description: '+3 % Siphon, prüfungssicher formatiert.',
     cost: 750_000,
     requires: ['pr_schild'],
+    shadyPoints: 4,
+  },
+  {
+    id: 'blackbox',
+    path: 'c',
+    name: 'Blackbox-Buchhaltung',
+    description:
+      'Aktivierbar: +8 % Siphon für 2 Monate, aber Krisen-Timer deutlich kürzer. Riskant, lukrativ.',
+    cost: 420_000,
+    requires: ['schattenbuch'],
     shadyPoints: 4,
   },
 
@@ -853,6 +936,8 @@ export const LOG_TEMPLATES = {
   branch: (city: string) => `Zweigverein gegründet: ${city}. Strohmann optional.`,
   strohmann: (city: string) => `Strohmann-Vorstand in ${city} eingesetzt. Haftung lokal, Cashflow zentral.`,
   cscFound: (name: string) => `Neuer CSC gegründet: ${name}. Willkommen im Imperium.`,
+  franchiseUpgrade: (name: string) =>
+    `${name} zum Franchise-CSC hochgestuft – Vorstand oder KI können eingesetzt werden.`,
   cscLoyal: (name: string, npc?: string) =>
     npc
       ? `Linientreuer Vorstand ${npc} übernimmt ${name}. Treu, nicht zu schlau.`
