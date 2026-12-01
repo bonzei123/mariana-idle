@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 5
+export const SAVE_VERSION = 6
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 45_000 // 45s Realzeit = 1 Spielmonat
@@ -33,11 +33,11 @@ export const START = {
 } as const
 
 export const RATES = {
-  mitgliedsbeitragMonat: 25,
+  mitgliedsbeitragMonat: 32,
   tokenVorauszahlungProMitglied: 8,
   clickMitgliederMin: 1,
   clickMitgliederMax: 3,
-  clickTokenBonus: 15,
+  clickTokenBonus: 40,
   clickVertrauenGain: 4,
   clickStrukturGain: 1,
   vertrauenDecayPerMonth: 1.2,
@@ -54,8 +54,13 @@ export const RATES = {
   prestigeMinPrivat: 50_000,
   prestigeMultiplierPerLevel: 0.08,
   consultantSiphonRate: 0.1,
-  immobilienMultiplier: 5,
-  softwareFeePerZweig: 450,
+  immobilienMultiplier: 2.2,
+  softwareFeePerZweig: 180,
+  /** Einnahme pro ausgegebenem Gramm (Mitglieder „kaufen“ Token-Ausgabe) */
+  distributeEuroPerGram: 4.5,
+  /** Schulden-Deckel; darunter greift Notbetrieb */
+  kasseHardFloor: -20_000,
+  kasseSoftDebt: -1,
   inkassoFeePerMember: 12,
   lawyerVerdachtReduction: 8,
   lawyerCostPerMonth: 2_500,
@@ -72,12 +77,14 @@ export const RATES = {
   cscBaseMembers: 25,
   /** Netzwerk-Lizenz (Skill): Extra-Wachstum */
   networkPassiveBonus: 1,
-  cscLoyalCost: 45_000,
-  cscKiCost: 180_000,
-  cscLoyalWageMonat: 3_500,
-  cscKiWageMonat: 12_000,
-  cscLoyalSiphon: 0.06,
-  cscKiSiphon: 0.11,
+  cscLoyalCost: 12_000,
+  cscKiCost: 55_000,
+  cscLoyalWageMonat: 1_800,
+  cscKiWageMonat: 4_500,
+  cscLoyalSiphon: 0.04,
+  cscKiSiphon: 0.09,
+  /** Filiale ohne Vorstand startet klein */
+  branchStartMembers: 8,
   cscLoyalTrustBonus: 0.8,
   cscKiVerdachtMonat: 0.35,
   cscPassiveMembersLoyal: 3,
@@ -90,13 +97,13 @@ export const RATES = {
   /** Mitglieder-Scout / NPCs */
   scoutCost: 350,
   scoutCooldownMs: 4_000,
-  scoutMinMitglieder: 50,
+  scoutMinMitglieder: 25,
   scoutBatchMin: 1,
   scoutBatchMax: 3,
   npcMaxRoster: 40,
-  npcWageBase: 400,
-  vorstandMinLinientreue: 70,
-  vorstandMaxGeistigIdeal: 35,
+  npcWageBase: 280,
+  vorstandMinLinientreue: 40,
+  vorstandMaxGeistigIdeal: 55,
 } as const
 
 export const UI_COPY = {
@@ -706,9 +713,10 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_playbook',
     path: 'e',
     name: 'Vorstands-Playbook',
-    description: 'Grundlage: an jedem Verein Vorstand (loyal) oder später KI einsetzen.',
-    cost: 95_000,
-    shadyPoints: 2,
+    description:
+      'Schulungsmaterial. Filial-Vorstände werden beim 2. Verein freigeschaltet; dieses Upgrade verbilligt Einsetzung (−25 %).',
+    cost: 35_000,
+    shadyPoints: 1,
   },
   {
     id: 'lead_loyal_train',
@@ -774,7 +782,7 @@ export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; color: string
   e: { title: 'Pfad E · Leadership (Loyal / KI)', color: '#f472b6' },
 }
 
-export type CscManager = 'none' | 'loyal' | 'ki'
+export type CscManager = 'none' | 'player' | 'loyal' | 'ki'
 
 export function cscFoundCost(ownedCount: number): number {
   return Math.floor(RATES.cscBaseFoundCost * Math.pow(RATES.cscFoundCostScale, ownedCount))

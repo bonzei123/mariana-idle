@@ -44,12 +44,12 @@ export function PersonalTab() {
     npcs.length < RATES.npcMaxRoster &&
     scoutCd <= 0
 
-  const leadReady = shadyOwned.includes('lead_playbook')
-  const loyalCost = shadyOwned.includes('lead_loyal_train')
-    ? RATES.cscLoyalCost * 0.8
-    : RATES.cscLoyalCost
-  const openCscs = cscs.filter((c) => c.manager !== 'loyal')
-  const canAppointVorstand = leadReady && openCscs.length > 0
+  let loyalCost = RATES.cscLoyalCost
+  if (shadyOwned.includes('lead_loyal_train')) loyalCost *= 0.8
+  if (shadyOwned.includes('lead_playbook')) loyalCost *= 0.75
+
+  const openCscs = cscs.filter((c) => !c.isHq && c.manager !== 'loyal')
+  const canAppointVorstand = openCscs.length > 0
 
   const vorstandKandidaten = npcs
     .filter((n) => n.role !== 'vorstand' && isVorstandSuitable(n))
@@ -71,66 +71,33 @@ export function PersonalTab() {
     <div className="space-y-4">
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">
-          Personal · Mitglieder scannen
+          Personal · Scout & Stellen
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Scoute NPCs mit Stats Körperlich, Geistig, Linientreue. Für Vorstand: eher treu, nicht zu
-          schlau – dann einem beliebigen Verein zuweisen.
+          Scoute Mitglieder. Als Vorstand: hohe Linientreue schöpft mehr Privatvermögen, hoher Geist
+          lässt die Filiale schneller wachsen. Arbeiter weist du dem aktiven Verein zu.
         </p>
         {lawyerQuit && (
           <div className="mt-3 rounded-lg border border-rose-900/50 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
             Der Vereins-Anwalt hat das Mandat niedergelegt (Shady-Level ≥ {LAWYER_QUIT_SHADY_LEVEL}).
           </div>
         )}
-        {!lawyerQuit && shadyLevel >= LAWYER_QUIT_SHADY_LEVEL - 1 && (
-          <div className="mt-3 rounded-lg border border-amber-900/40 bg-amber-950/20 px-3 py-2 text-xs text-amber-200/80">
-            Anwalt wirkt unruhig. Shady-Level {shadyLevel}/{LAWYER_QUIT_SHADY_LEVEL}…
-          </div>
-        )}
       </div>
 
       <div className="card border-pink-900/40 p-4">
-        <h3 className="font-display font-bold text-pink-200">Arbeiter → Vorstand</h3>
-        <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-emerald-200/65">
-          <li>
-            Skilltree: <span className="text-pink-300">Vorstands-Playbook</span> (Pfad E)
-          </li>
-          <li>Expansion: mindestens einen Verein gründen</li>
-          <li>
-            Hier: tauglichen Arbeiter mit <span className="text-pink-300">Als Vorstand</span> einem
-            Verein zuweisen
-          </li>
-        </ol>
-        <div className="mt-3 flex flex-wrap gap-2 text-[10px]">
-          <span
-            className={`rounded border px-2 py-1 ${leadReady ? 'border-pink-700 text-pink-300' : 'border-emerald-900 text-emerald-600'}`}
-          >
-            Playbook {leadReady ? '✓' : '✗'}
-          </span>
-          <span
-            className={`rounded border px-2 py-1 ${openCscs.length > 0 ? 'border-sky-700 text-sky-300' : 'border-emerald-900 text-emerald-600'}`}
-          >
-            Vereine ohne linientreuen Vorstand: {openCscs.length}
-          </span>
-          <span className="rounded border border-pink-800/50 px-2 py-1 text-pink-300">
-            Kandidaten: {vorstandKandidaten.length}
-          </span>
-        </div>
+        <h3 className="font-display font-bold text-pink-200">Filial-Vorstand</h3>
+        <p className="mt-1 text-xs text-emerald-200/65">
+          HQ brauchst du nicht. Offene Filialen: {openCscs.length}. Kandidaten (Linientreue ≥{' '}
+          {RATES.vorstandMinLinientreue}): {vorstandKandidaten.length}.
+        </p>
         {!canAppointVorstand && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <p className="text-xs text-amber-200/80">
-              {!leadReady
-                ? 'Noch kein Vorstands-Playbook (Pfad E).'
-                : 'Kein Verein vorhanden – zuerst in Expansion gründen.'}
-            </p>
-            <button
-              type="button"
-              className="btn btn-ghost text-[10px]"
-              onClick={() => setTab(!leadReady ? 'shady' : 'expansion')}
-            >
-              {!leadReady ? 'Zum Skilltree' : 'Zur Expansion'}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="btn btn-ghost mt-2 text-[10px]"
+            onClick={() => setTab('expansion')}
+          >
+            Zuerst Filiale gründen
+          </button>
         )}
       </div>
 
@@ -139,7 +106,7 @@ export function PersonalTab() {
           <div>
             <h3 className="font-display font-bold text-emerald-100">Mitglieder-Scout</h3>
             <p className="text-xs text-emerald-200/55">
-              Ab {RATES.scoutMinMitglieder} Mitgliedern · Roster {npcs.length}/{RATES.npcMaxRoster}
+              Ab {RATES.scoutMinMitglieder} HQ-Mitgliedern · Roster {npcs.length}/{RATES.npcMaxRoster}
             </p>
           </div>
           <button
@@ -153,31 +120,12 @@ export function PersonalTab() {
               : `Scout (${formatEuro(RATES.scoutCost)})`}
           </button>
         </div>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 text-[10px] text-emerald-500">
-          {NPC_ROLES.map((r) => (
-            <div key={r.id} className="rounded border border-emerald-900/40 px-2 py-1.5">
-              <div className="font-display text-emerald-200">{r.label}</div>
-              <div className="mt-0.5 text-emerald-200/50">{r.description}</div>
-            </div>
-          ))}
-        </div>
-        {vorstandKandidaten.length === 0 && npcs.length > 0 && (
-          <div className="mt-3 rounded-lg border border-sky-900/40 bg-sky-950/20 px-3 py-2 text-xs text-sky-200/80">
-            Kein geeigneter Vorstandskandidat (Linientreue ≥ 70, Geistig ≤ 45). Weiter scannen oder
-            KI-Agent in Expansion nutzen.
-          </div>
-        )}
-        {vorstandKandidaten.length > 0 && (
-          <div className="mt-3 text-xs text-pink-300">
-            {vorstandKandidaten.length} Vorstandskandidat(en) bereit (treu & nicht zu schlau).
-          </div>
-        )}
       </div>
 
       <div className="grid gap-2 md:grid-cols-2">
         {npcs.length === 0 && (
           <div className="card col-span-full p-6 text-center text-sm text-emerald-200/40">
-            Noch keine NPCs entdeckt. Scout starten.
+            Noch keine NPCs. Scout starten (ab {RATES.scoutMinMitglieder} Mitgliedern).
           </div>
         )}
         {npcs.map((n) => {
@@ -196,27 +144,14 @@ export function PersonalTab() {
                 </div>
                 {suitable && !isVorstand && (
                   <span className="rounded border border-pink-700/50 px-1.5 py-0.5 text-[9px] text-pink-300">
-                    Vorstand-tauglich
-                  </span>
-                )}
-                {isVorstand && (
-                  <span className="rounded border border-pink-600 px-1.5 py-0.5 text-[9px] text-pink-200">
-                    Vorstand aktiv
+                    Vorstand ok
                   </span>
                 )}
               </div>
               <div className="mt-3 space-y-1.5">
                 <StatBar label="Körperlich" value={n.koerperlich} color="#34d399" />
-                <StatBar label="Geistig" value={n.geistig} color="#38bdf8" />
-                <StatBar label="Linientreue" value={n.linientreue} color="#f472b6" />
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1 text-[9px] text-emerald-600">
-                {NPC_ROLES.filter((r) => r.id !== 'vorstand').map((r) => (
-                  <span key={r.id}>
-                    {r.label}: {npcFitness(n, r.id)}
-                  </span>
-                ))}
-                <span>Vorstand: {npcFitness(n, 'vorstand')}</span>
+                <StatBar label="Geistig (Verein-Wachstum)" value={n.geistig} color="#38bdf8" />
+                <StatBar label="Linientreue (Privat)" value={n.linientreue} color="#f472b6" />
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {NPC_ROLES.filter((r) => r.id !== 'vorstand').map((r) => (
@@ -235,11 +170,6 @@ export function PersonalTab() {
                     type="button"
                     className="btn btn-haze text-[10px] px-2 py-1"
                     disabled={!canAppointVorstand}
-                    title={
-                      canAppointVorstand
-                        ? `Kosten ${formatEuro(loyalCost)}`
-                        : 'Vorstands-Playbook + Verein nötig'
-                    }
                     onClick={() => {
                       setAppointFor(showAppoint ? null : n.id)
                       setPickCsc(openCscs[0]?.id ?? '')
@@ -269,9 +199,6 @@ export function PersonalTab() {
               </div>
               {showAppoint && canAppointVorstand && (
                 <div className="mt-3 space-y-2 rounded-lg border border-pink-900/40 bg-pink-950/20 p-2">
-                  <label className="block text-[10px] uppercase tracking-wider text-pink-300/80">
-                    Verein wählen
-                  </label>
                   <select
                     className="w-full rounded border border-pink-900/50 bg-[#0a1210] px-2 py-1.5 text-xs text-emerald-100"
                     value={pickCsc}
@@ -280,7 +207,7 @@ export function PersonalTab() {
                     {openCscs.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
-                        {c.manager === 'ki' ? ' (ersetzt KI)' : ' (frei)'}
+                        {c.manager === 'ki' ? ' (ersetzt KI)' : ''}
                       </option>
                     ))}
                   </select>
@@ -289,7 +216,7 @@ export function PersonalTab() {
                     className="btn btn-primary w-full text-xs"
                     disabled={
                       !pickCsc ||
-                      (privatVermoegen < loyalCost && vereinKasse < loyalCost)
+                      (privatVermoegen < loyalCost && vereinKasse + 8000 < loyalCost)
                     }
                     onClick={() => appoint(n.id)}
                   >
@@ -303,10 +230,7 @@ export function PersonalTab() {
       </div>
 
       <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Schein-Verträge (Büros)</h3>
-        <p className="mt-1 text-xs text-emerald-200/55">
-          Inkasso, Anwalt und Verteidigung bleiben klassische Verträge – nicht aus dem Stammtisch.
-        </p>
+        <h3 className="font-display font-bold text-emerald-100">Schein-Verträge</h3>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           {contractStaff.map((def) => {
             const owned = staff[def.id as StaffId]
@@ -336,6 +260,11 @@ export function PersonalTab() {
             )
           })}
         </div>
+        {shadyLevel >= LAWYER_QUIT_SHADY_LEVEL - 1 && !lawyerQuit && (
+          <p className="mt-2 text-[10px] text-amber-200/70">
+            Anwalt unruhig · Shady {shadyLevel}/{LAWYER_QUIT_SHADY_LEVEL}
+          </p>
+        )}
       </div>
     </div>
   )
@@ -349,10 +278,7 @@ function StatBar({ label, value, color }: { label: string; value: number; color:
         <span>{value}</span>
       </div>
       <div className="progress-track">
-        <div
-          className="h-full rounded-full"
-          style={{ width: `${value}%`, background: color }}
-        />
+        <div className="h-full rounded-full" style={{ width: `${value}%`, background: color }} />
       </div>
     </div>
   )

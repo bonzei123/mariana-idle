@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Header } from './components/Header'
+import { ClubSwitcher } from './components/ClubSwitcher'
 import { Sidebar } from './components/Sidebar'
 import { LiveTicker } from './components/LiveTicker'
 import { OfflineModal } from './components/OfflineModal'
@@ -36,6 +37,7 @@ export default function App() {
   return (
     <div className="app-shell flex min-h-[100svh] flex-col gap-2 p-2 pb-20 md:h-[100svh] md:gap-3 md:overflow-hidden md:p-3 md:pb-3">
       <Header />
+      <ClubSwitcher />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-row md:gap-3">
         <div className="hidden md:block md:shrink-0">
           <Sidebar variant="side" />

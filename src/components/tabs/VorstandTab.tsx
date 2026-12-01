@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CLICK_ACTIONS, MILESTONES, TABS } from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
+import { clubCanOperate, getActiveClub } from '../../store/vereinLogic'
 import { ParticleLeaf, ResinousBud, VereinStamp } from '../CannabisIcons'
 
 interface Particle {
@@ -24,8 +25,14 @@ export function VorstandTab() {
   const clickPulse = useGameStore((s) => s.clickPulse)
   const cooldowns = useGameStore((s) => s.cooldowns)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const cscs = useGameStore((s) => s.cscs)
+  const activeCscId = useGameStore((s) => s.activeCscId)
+  const setTab = useGameStore((s) => s.setTab)
   const autoStammtisch = shadyOwned.includes('auto_stammtisch')
   const autoSatzung = shadyOwned.includes('auto_satzung')
+  const club = getActiveClub(cscs, activeCscId)
+  const operable = clubCanOperate(club)
+  const clubMembers = club?.isHq ? mitglieder : (club?.members ?? 0)
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -75,16 +82,42 @@ export function VorstandTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">Vorstandsbüro & Akquise</h2>
+        <h2 className="font-display text-lg font-bold text-emerald-100">
+          Akquise · {club?.name ?? 'Verein'}
+        </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Mitglieder zuerst, Ernte später. Die Vereinskasse füllt sich – das Privatvermögen wartet aufs
-          Geflecht.
+          {club?.isHq
+            ? 'HQ: Du bist Vorstand. Tippen wirbt für den Gesamtverein – Beiträge füllen die Kasse.'
+            : operable
+              ? 'Filiale mit Vorstand: Tippen wirbt lokal. Mit gutem Vorstand läuft das später auch ohne Wechsel.'
+              : 'Diese Filiale braucht erst einen Vorstand (Personal/Expansion), bevor Akquise und Anbau laufen.'}
         </p>
+        <div className="mt-2 text-xs text-emerald-400/80">
+          Mitglieder hier: {clubMembers.toLocaleString('de-DE')}
+          {club?.isHq ? ` · Imperium gesamt folgt aus HQ + Filialen` : ''}
+        </div>
       </div>
+
+      {!operable && (
+        <div className="card border-amber-900/50 bg-amber-950/20 p-4">
+          <p className="text-sm text-amber-100">
+            Gesperrt: keinen Vorstand zugewiesen. Scoute unter Personal und setze jemanden in Expansion
+            oder Personal als Vorstand ein.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn btn-primary text-xs" onClick={() => setTab('personal')}>
+              Zum Personal
+            </button>
+            <button type="button" className="btn btn-ghost text-xs" onClick={() => setTab('expansion')}>
+              Zur Expansion
+            </button>
+          </div>
+        </div>
+      )}
 
       <div
         ref={areaRef}
-        className="card relative flex min-h-[280px] flex-col items-center justify-center overflow-hidden p-6"
+        className={`card relative flex min-h-[280px] flex-col items-center justify-center overflow-hidden p-6 ${!operable ? 'pointer-events-none opacity-40' : ''}`}
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_60%,rgba(16,185,129,0.12),transparent_55%)]" />
         <button

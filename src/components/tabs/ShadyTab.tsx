@@ -4,6 +4,7 @@ import {
   formatEuro,
   type ShadyPath,
 } from '../../data/gameConfig'
+import { BLACKBOX_RATES } from '../../data/systemsConfig'
 import { getSiphonPreview, useGameStore } from '../../store/gameStore'
 import { GmbHBriefcase } from '../CannabisIcons'
 
@@ -12,7 +13,9 @@ export function ShadyTab() {
   const shadyLevel = useGameStore((s) => s.shadyLevel)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
+  const blackboxMonthsLeft = useGameStore((s) => s.blackboxMonthsLeft)
   const buyShady = useGameStore((s) => s.buyShady)
+  const activateBlackbox = useGameStore((s) => s.activateBlackbox)
   const siphonPreview = useGameStore((s) => getSiphonPreview(s))
 
   const paths: ShadyPath[] = ['a', 'b', 'c', 'd', 'e']
@@ -45,6 +48,28 @@ export function ShadyTab() {
             5 Pfade · {['a', 'b', 'c', 'd', 'e'].length} Bäume
           </span>
         </div>
+        {shadyOwned.includes(BLACKBOX_RATES.upgradeId) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-purple-900/40 bg-purple-950/20 px-3 py-2 text-xs text-purple-100">
+            <span>
+              Blackbox:{' '}
+              {blackboxMonthsLeft > 0
+                ? `aktiv · ${blackboxMonthsLeft} Monat(e)`
+                : 'bereit'}
+            </span>
+            <button
+              type="button"
+              className="btn btn-haze text-[10px]"
+              disabled={
+                blackboxMonthsLeft > 0 ||
+                (privatVermoegen < BLACKBOX_RATES.reactivationCost &&
+                  vereinKasse < BLACKBOX_RATES.reactivationCost)
+              }
+              onClick={() => activateBlackbox()}
+            >
+              Aktivieren ({formatEuro(BLACKBOX_RATES.reactivationCost)})
+            </button>
+          </div>
+        )}
       </div>
 
       {paths.map((path) => {

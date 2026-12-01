@@ -1,5 +1,6 @@
 import { GROW_ROOMS, STRAINS, formatEuro, type StrainId } from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
+import { clubCanOperate, getActiveClub } from '../../store/vereinLogic'
 import { GrowLamp, PlantSprite } from '../CannabisIcons'
 
 export function AnbauTab() {
@@ -7,17 +8,47 @@ export function AnbauTab() {
   const unlockedStrains = useGameStore((s) => s.unlockedStrains)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const mitglieder = useGameStore((s) => s.mitglieder)
+  const cscs = useGameStore((s) => s.cscs)
+  const activeCscId = useGameStore((s) => s.activeCscId)
+  const setTab = useGameStore((s) => s.setTab)
   const unlockRoom = useGameStore((s) => s.unlockRoom)
   const unlockStrain = useGameStore((s) => s.unlockStrain)
   const setRoomStrain = useGameStore((s) => s.setRoomStrain)
   const toggleVent = useGameStore((s) => s.toggleVent)
 
+  const club = getActiveClub(cscs, activeCscId)
+  const operable = clubCanOperate(club)
+  const gateMembers = club?.isHq ? mitglieder : (club?.members ?? 0)
+
+  if (!operable) {
+    return (
+      <div className="space-y-4">
+        <div className="card border-amber-900/50 bg-amber-950/20 p-4">
+          <h2 className="font-display text-lg font-bold text-amber-100">Anbau gesperrt</h2>
+          <p className="mt-2 text-sm text-amber-100/80">
+            {club?.name ?? 'Filiale'} hat keinen Vorstand. Gründung reicht nicht – erst jemanden einsetzen,
+            dann Grow und Ausbau.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary mt-3 text-xs"
+            onClick={() => setTab('personal')}
+          >
+            Vorstand zuweisen
+          </button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">Anbaustelle</h2>
+        <h2 className="font-display text-lg font-bold text-emerald-100">
+          Anbaustelle · {club?.name}
+        </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Grow-Zelte, LED-Kegel, Progress. An der Lüftung sparen füllt die GmbH-Kasse – und den Schimmel.
+          Grow für den aktiven Verein. Mitglieder hier: {gateMembers.toLocaleString('de-DE')}.
         </p>
       </div>
 
@@ -68,7 +99,7 @@ export function AnbauTab() {
           const room = rooms.find((r) => r.id === def.id)!
           const canUnlock =
             !room.unlocked &&
-            mitglieder >= def.unlockMitglieder &&
+            gateMembers >= def.unlockMitglieder &&
             vereinKasse >= def.unlockCost
 
           if (!room.unlocked) {

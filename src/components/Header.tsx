@@ -6,6 +6,7 @@ import {
   formatGrams,
 } from '../data/gameConfig'
 import { useGameStore } from '../store/gameStore'
+import { totalEmpireMembers } from '../store/vereinLogic'
 import { CannabisLeaf } from './CannabisIcons'
 
 function Meter({
@@ -58,7 +59,11 @@ export function Header() {
   const save = useGameStore((s) => s.save)
   const exportSave = useGameStore((s) => s.exportSave)
   const importSave = useGameStore((s) => s.importSave)
+  const doPrPress = useGameStore((s) => s.doPrPress)
+  const prBarometer = useGameStore((s) => s.prBarometer)
+  const chargeQuality = useGameStore((s) => s.chargeQuality)
   const goalPct = Math.min(100, (privatVermoegen / GOAL_PRIVAT) * 100)
+  const empire = totalEmpireMembers(mitglieder, cscs)
 
   const onExport = () => {
     const data = exportSave()
@@ -100,6 +105,9 @@ export function Header() {
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
+          <button type="button" className="btn btn-ghost text-xs" onClick={() => doPrPress()}>
+            PR ({prBarometer.toFixed(0)})
+          </button>
           <button type="button" className="btn btn-ghost text-xs" onClick={() => save()}>
             Speichern
           </button>
@@ -116,14 +124,19 @@ export function Header() {
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+        <Stat label="Vereine" value={`${cscs.length}/${MAX_VEREINE}`} />
         <Stat
-          label="CSC / Vereine"
-          value={`${cscs.length}/${MAX_VEREINE}`}
+          label="Mitglieder Imperium"
+          value={empire.toLocaleString('de-DE')}
+          accent="emerald"
         />
-        <Stat label="Mitglieder" value={mitglieder.toLocaleString('de-DE')} accent="emerald" />
-        <Stat label={UI_COPY.kasseLabel} value={formatEuro(vereinKasse)} accent="emerald" />
+        <Stat
+          label={UI_COPY.kasseLabel}
+          value={formatEuro(vereinKasse)}
+          accent={vereinKasse < 0 ? 'gold' : 'emerald'}
+        />
         <Stat label={UI_COPY.privatLabel} value={formatEuro(privatVermoegen)} accent="gold" />
-        <Stat label={UI_COPY.vorratLabel} value={formatGrams(cannabisVorrat)} />
+        <Stat label={`${UI_COPY.vorratLabel} · Q${chargeQuality.toFixed(0)}`} value={formatGrams(cannabisVorrat)} />
         <Stat
           label={finanzhaiLevel > 0 ? `Ziel · Hai ${finanzhaiLevel}` : UI_COPY.goalLabel}
           value={`${goalPct.toFixed(1)}%`}
