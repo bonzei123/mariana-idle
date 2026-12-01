@@ -1,0 +1,950 @@
+import { create } from 'zustand'
+import {
+  AUTOSAVE_MS,
+  CLICK_ACTIONS,
+  CRISES,
+  GROW_ROOMS,
+  LAWYER_QUIT_SHADY_LEVEL,
+  LOG_TEMPLATES,
+  MAX_LOG_ENTRIES,
+  MAX_MITGLIEDER,
+  MAX_OFFLINE_MS,
+  MAX_ZWEIGVEREINE,
+  MILESTONES,
+  MONTH_MS,
+  RATES,
+  SAVE_KEY,
+  SAVE_VERSION,
+  SHADY_UPGRADES,
+  STAFF,
+  START,
+  STRAINS,
+  TICK_MS,
+  clamp,
+  formatEuro,
+  getBranchSlot,
+  staffCost,
+  type CrisisId,
+  type StaffId,
+  type StrainId,
+  type TabId,
+} from '../data/gameConfig'
+
+export interface LogEntry {
+  id: number
+  ts: number
+  text: string
+  tone: 'info' | 'money' | 'warn' | 'shady' | 'crisis'
+}
+
+export interface GrowRoomState {
+  id: string
+  unlocked: boolean
+  strainId: StrainId
+  progress: number // 0..1
+  saveOnVent: boolean
+  moldRiskVisual: number
+}
+
+export interface Zweigverein {
+  id: string
+  cityId: string
+  name: string
+  region: string
+  members: number
+  hasStrohmann: boolean
+}
+
+export interface ActiveCrisis {
+  id: CrisisId
+  startedAt: number
+  endsAt: number
+}
+
+export interface FloatingNumber {
+  id: number
+  x: number
+  y: number
+  text: string
+  color: string
+}
+
+export interface OfflineReport {
+  elapsedMs: number
+  kasseGain: number
+  privatGain: number
+  membersGain: number
+  cannabisGain: number
+}
+
+export interface GameState {
+  version: number
+  vereinKasse: number
+  privatVermoegen: number
+  mitglieder: number
+  cannabisVorrat: number
+  vertrauen: number
+  verdacht: number
+  strukturPunkte: number
+  finanzhaiLevel: number
+  shadyLevel: number
+  lawyerQuit: boolean
+  unlockedStrains: StrainId[]
+  rooms: GrowRoomState[]
+  staff: Record<StaffId, number>
+  shadyOwned: string[]
+  zweigvereine: Zweigverein[]
+  claimedMilestones: string[]
+  activeTab: TabId
+  log: LogEntry[]
+  lastTick: number
+  lastSave: number
+  lastCrisisCheck: number
+  activeCrisis: ActiveCrisis | null
+  cooldowns: Record<string, number>
+  monthAcc: number
+  totalPrivatEver: number
+  floating: FloatingNumber[]
+  offlineReport: OfflineReport | null
+  prestigeOpen: boolean
+  clickPulse: number
+  trimmedBuffer: number
+  runId: number
+}
+
+interface GameActions {
+  init: () => void
+  tick: () => void
+  setTab: (tab: TabId) => void
+  clickWerbung: (x?: number, y?: number) => void
+  clickStammtisch: () => void
+  clickSatzung: () => void
+  unlockRoom: (roomId: string) => void
+  unlockStrain: (strainId: StrainId) => void
+  setRoomStrain: (roomId: string, strainId: StrainId) => void
+  toggleVent: (roomId: string) => void
+  hireStaff: (id: StaffId) => void
+  buyShady: (id: string) => void
+  foundBranch: () => void
+  hireStrohmann: (branchId: string) => void
+  resolveCrisis: (choiceId: string) => void
+  dismissOffline: () => void
+  openPrestige: () => void
+  closePrestige: () => void
+  doPrestige: () => void
+  save: () => void
+  exportSave: () => string
+  importSave: (json: string) => boolean
+  clearFloating: (id: number) => void
+  resetHard: () => void
+}
+
+export type Store = GameState & GameActions
+
+let logSeq = 1
+let floatSeq = 1
+
+function emptyStaff(): Record<StaffId, number> {
+  return {
+    grower: 0,
+    ernter: 0,
+    ausgabe: 0,
+    inkasso: 0,
+    anwalt: 0,
+    verteidiger: 0,
+  }
+}
+
+function initialRooms(): GrowRoomState[] {
+  return GROW_ROOMS.map((r, i) => ({
+    id: r.id,
+    unlocked: i === 0 ? false : false,
+    strainId: 'hecke' as StrainId,
+    progress: 0,
+    saveOnVent: false,
+    moldRiskVisual: 0,
+  }))
+}
+
+export function createInitialState(overrides: Partial<GameState> = {}): GameState {
+  const now = Date.now()
+  return {
+    version: SAVE_VERSION,
+    vereinKasse: START.vereinKasse,
+    privatVermoegen: START.privatVermoegen,
+    mitglieder: START.mitglieder,
+    cannabisVorrat: START.cannabisVorrat,
+    vertrauen: START.vertrauen,
+    verdacht: START.verdacht,
+    strukturPunkte: START.strukturPunkte,
+    finanzhaiLevel: START.finanzhaiLevel,
+    shadyLevel: START.shadyLevel,
+    lawyerQuit: START.lawyerQuit,
+    unlockedStrains: ['hecke'],
+    rooms: initialRooms(),
+    staff: emptyStaff(),
+    shadyOwned: [],
+    zweigvereine: [],
+    claimedMilestones: [],
+    activeTab: 'vorstand',
+    log: [
+      {
+        id: logSeq++,
+        ts: now,
+        text: 'Gesamtverein gegründet. 12 Gründungsmitglieder. Die Vereinskasse ist dünn – das Geflecht noch dünner.',
+        tone: 'info',
+      },
+    ],
+    lastTick: now,
+    lastSave: now,
+    lastCrisisCheck: now,
+    activeCrisis: null,
+    cooldowns: {},
+    monthAcc: 0,
+    totalPrivatEver: 0,
+    floating: [],
+    offlineReport: null,
+    prestigeOpen: false,
+    clickPulse: 0,
+    trimmedBuffer: 0,
+    runId: 1,
+    ...overrides,
+  }
+}
+
+function pushLog(state: GameState, text: string, tone: LogEntry['tone'] = 'info'): LogEntry[] {
+  const entry: LogEntry = { id: logSeq++, ts: Date.now(), text, tone }
+  return [entry, ...state.log].slice(0, MAX_LOG_ENTRIES)
+}
+
+function hasShady(state: GameState, id: string): boolean {
+  return state.shadyOwned.includes(id)
+}
+
+function finanzhaiMult(state: GameState): number {
+  return 1 + state.finanzhaiLevel * RATES.prestigeMultiplierPerLevel
+}
+
+function contributionMultiplier(state: GameState): number {
+  let m = 1
+  if (hasShady(state, 'autoverlaengerung')) m *= 1.15
+  return m * finanzhaiMult(state)
+}
+
+function siphonRate(state: GameState): number {
+  let rate = 0
+  if (hasShady(state, 'berater')) rate += RATES.consultantSiphonRate
+  if (hasShady(state, 'darlehen')) rate += 0.03
+  const strohmannCount = state.zweigvereine.filter((z) => z.hasStrohmann).length
+  rate += strohmannCount * RATES.strohmannSiphonRate * (hasShady(state, 'strohmann_skill') ? 1 : 0.5)
+  return rate
+}
+
+function migrateSave(raw: unknown): GameState | null {
+  if (!raw || typeof raw !== 'object') return null
+  const data = raw as Partial<GameState>
+  const base = createInitialState()
+  const merged: GameState = {
+    ...base,
+    ...data,
+    version: SAVE_VERSION,
+    staff: { ...base.staff, ...(data.staff ?? {}) },
+    rooms: data.rooms?.length ? data.rooms : base.rooms,
+    unlockedStrains: data.unlockedStrains?.length ? data.unlockedStrains : base.unlockedStrains,
+    shadyOwned: data.shadyOwned ?? [],
+    zweigvereine: data.zweigvereine ?? [],
+    claimedMilestones: data.claimedMilestones ?? [],
+    log: data.log?.length ? data.log : base.log,
+    cooldowns: data.cooldowns ?? {},
+    floating: [],
+    offlineReport: null,
+    prestigeOpen: false,
+    activeCrisis: data.activeCrisis ?? null,
+  }
+  // ensure all room defs exist
+  const roomMap = new Map(merged.rooms.map((r) => [r.id, r]))
+  merged.rooms = GROW_ROOMS.map((def) => {
+    const existing = roomMap.get(def.id)
+    return (
+      existing ?? {
+        id: def.id,
+        unlocked: false,
+        strainId: 'hecke' as StrainId,
+        progress: 0,
+        saveOnVent: false,
+        moldRiskVisual: 0,
+      }
+    )
+  })
+  if (typeof data.lastTick === 'number' && data.lastTick > 0) {
+    const elapsed = Math.min(MAX_OFFLINE_MS, Math.max(0, Date.now() - data.lastTick))
+    if (elapsed > 15_000) {
+      const sim = simulateOffline(merged, elapsed)
+      return sim
+    }
+  }
+  merged.lastTick = Date.now()
+  return merged
+}
+
+function simulateOffline(state: GameState, elapsedMs: number): GameState {
+  const before = {
+    kasse: state.vereinKasse,
+    privat: state.privatVermoegen,
+    members: state.mitglieder,
+    cannabis: state.cannabisVorrat,
+  }
+  let s = { ...state, rooms: state.rooms.map((r) => ({ ...r })), staff: { ...state.staff } }
+  // coarse simulation in 1s steps capped
+  const step = 1000
+  const steps = Math.min(Math.floor(elapsedMs / step), 8 * 3600)
+  for (let i = 0; i < steps; i++) {
+    s = applyDelta(s, step)
+  }
+  s.lastTick = Date.now()
+  s.offlineReport = {
+    elapsedMs,
+    kasseGain: Math.max(0, s.vereinKasse - before.kasse),
+    privatGain: Math.max(0, s.privatVermoegen - before.privat),
+    membersGain: Math.max(0, s.mitglieder - before.members),
+    cannabisGain: Math.max(0, s.cannabisVorrat - before.cannabis),
+  }
+  s.log = pushLog(s, LOG_TEMPLATES.offline(elapsedMs / 3_600_000), 'info')
+  return s
+}
+
+function applyDelta(state: GameState, dtMs: number): GameState {
+  if (dtMs <= 0) return state
+  let s: GameState = {
+    ...state,
+    rooms: state.rooms.map((r) => ({ ...r })),
+    staff: { ...state.staff },
+    zweigvereine: state.zweigvereine.map((z) => ({ ...z })),
+  }
+
+  const monthFrac = dtMs / MONTH_MS
+  s.monthAcc += dtMs
+
+  // Grow progress
+  const growSpeed = 1 + s.staff.grower * 0.08
+  const strainMap = Object.fromEntries(STRAINS.map((x) => [x.id, x])) as Record<StrainId, (typeof STRAINS)[0]>
+
+  for (const room of s.rooms) {
+    if (!room.unlocked) continue
+    const def = GROW_ROOMS.find((g) => g.id === room.id)!
+    const strain = strainMap[room.strainId] ?? strainMap.hecke
+    const cycle = strain.cycleMs / growSpeed
+    room.progress += dtMs / cycle
+    room.moldRiskVisual = room.saveOnVent
+      ? Math.min(1, room.moldRiskVisual + monthFrac * 0.25)
+      : Math.max(0, room.moldRiskVisual - monthFrac * 0.4)
+
+    if (room.progress >= 1) {
+      const cycles = Math.floor(room.progress)
+      room.progress -= cycles
+      let yieldG = strain.yieldPerCycle * cycles * def.tents * 0.35 * finanzhaiMult(s)
+      // mold check proportional
+      if (room.saveOnVent && Math.random() < RATES.moldBaseChancePerMonth * RATES.moldSavedVentMultiplier * monthFrac * cycles) {
+        const lossFrac =
+          RATES.moldLossFractionMin +
+          Math.random() * (RATES.moldLossFractionMax - RATES.moldLossFractionMin)
+        const lost = yieldG * lossFrac
+        yieldG -= lost
+        const trustHit = hasShady(s, 'schimmel') ? 2 : 6
+        s.vertrauen = clamp(s.vertrauen - trustHit, 0, 100)
+        s.log = pushLog(s, LOG_TEMPLATES.mold(lost), 'warn')
+      }
+      s.cannabisVorrat += yieldG
+      if (cycles > 0 && yieldG > 0) {
+        s.log = pushLog(s, LOG_TEMPLATES.harvest(yieldG, def.name), 'info')
+      }
+      if (strain.id === 'goettinger') {
+        s.vertrauen = clamp(s.vertrauen + 0.3 * cycles, 0, 100)
+      }
+    }
+  }
+
+  // Trim & distribute (bottleneck: 95% of fees stay because distribution is limited)
+  const trimCap =
+    (RATES.trimCapacityBase + s.staff.ernter * RATES.trimCapacityBase * 0.12) * monthFrac
+  const canTrim = Math.min(s.cannabisVorrat, trimCap)
+  s.cannabisVorrat -= canTrim
+  s.trimmedBuffer += canTrim
+
+  const distCap =
+    (RATES.distributionCapacityBase + s.staff.ausgabe * RATES.distributionCapacityBase * 0.1) *
+    monthFrac
+  const distributed = Math.min(s.trimmedBuffer, distCap)
+  s.trimmedBuffer -= distributed
+
+  // Monthly settlement when monthAcc crosses threshold
+  while (s.monthAcc >= MONTH_MS) {
+    s.monthAcc -= MONTH_MS
+    s = settleMonth(s)
+  }
+
+  // Continuous soft drain of trust
+  const trustDecay = hasShady(s, 'rhetorik')
+    ? RATES.vertrauenDecayPerMonth * 0.5
+    : RATES.vertrauenDecayPerMonth
+  // low distribution relative to members hurts trust
+  const demand = s.mitglieder * 0.5 * monthFrac // g expected
+  if (distributed < demand * 0.3) {
+    s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.5, 0, 100)
+  } else {
+    s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.15, 0, 100)
+  }
+
+  // Suspicion idle
+  let verdachtIdle = RATES.verdachtIdlePerMonth
+  if (hasShady(s, 'kontovollmacht')) verdachtIdle *= 0.7
+  if (s.mitglieder > 2000) verdachtIdle *= 1.4
+  verdachtIdle += s.shadyLevel * 0.05
+  s.verdacht = clamp(s.verdacht + verdachtIdle * monthFrac, 0, 100)
+
+  // Lawyer effects
+  if (s.staff.anwalt > 0 && !s.lawyerQuit) {
+    s.verdacht = clamp(s.verdacht - RATES.lawyerVerdachtReduction * monthFrac, 0, 100)
+  }
+  if (s.staff.verteidiger > 0) {
+    s.verdacht = clamp(s.verdacht - 12 * monthFrac, 0, 100)
+  }
+
+  // High trust slowly attracts members passively
+  if (s.vertrauen > 60 && Math.random() < 0.02 * monthFrac * 30) {
+    const gain = Math.max(1, Math.floor(s.zweigvereine.length * 0.2 + 1))
+    s.mitglieder = Math.min(MAX_MITGLIEDER, s.mitglieder + gain)
+  }
+
+  // Low trust attrition
+  if (s.vertrauen < 25 && Math.random() < 0.05 * monthFrac * 20) {
+    const loss = Math.max(1, Math.floor(s.mitglieder * 0.01))
+    s.mitglieder = Math.max(1, s.mitglieder - loss)
+  }
+
+  // Milestone rewards (idempotent)
+  for (const m of MILESTONES) {
+    if (s.mitglieder < m.atMitglieder || s.claimedMilestones.includes(m.id)) continue
+    s.claimedMilestones = [...s.claimedMilestones, m.id]
+    if (m.reward === 'grow') {
+      s.rooms = s.rooms.map((r) => (r.id === 'keller' ? { ...r, unlocked: true } : r))
+      s.log = pushLog(s, `Meilenstein: ${m.label}`, 'info')
+    } else {
+      s.log = pushLog(s, `Meilenstein: ${m.label}`, 'info')
+    }
+  }
+
+  return s
+}
+
+function settleMonth(state: GameState): GameState {
+  let s: GameState = { ...state, staff: { ...state.staff }, rooms: state.rooms.map((r) => ({ ...r })) }
+
+  const branchMembers = s.zweigvereine.reduce((a, z) => a + z.members, 0)
+  const payingMembers = Math.floor((s.mitglieder + branchMembers) * (1 - RATES.unpaidMemberFraction))
+  const fee =
+    payingMembers * RATES.mitgliedsbeitragMonat * contributionMultiplier(s)
+
+  s.vereinKasse += fee
+  s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
+
+  // Wages & rent from club
+  let expenses = 0
+  for (const def of STAFF) {
+    expenses += s.staff[def.id] * def.wageMonat
+  }
+  if (s.staff.anwalt > 0 && s.lawyerQuit) {
+    // already quit – no wage, but defense lawyer separate
+  }
+  for (const room of s.rooms) {
+    if (!room.unlocked) continue
+    const def = GROW_ROOMS.find((g) => g.id === room.id)!
+    let rent = def.baseRentMonat
+    if (hasShady(s, 'immobilien')) {
+      const inflated = rent * RATES.immobilienMultiplier
+      const skim = inflated - rent
+      s.privatVermoegen += skim
+      s.totalPrivatEver += skim
+      expenses += inflated
+      s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Immobilien-GmbH'), 'shady')
+    } else {
+      // saving on vent reduces rent slightly
+      expenses += room.saveOnVent ? rent * 0.7 : rent
+    }
+  }
+  if (hasShady(s, 'software')) {
+    const soft = s.zweigvereine.length * RATES.softwareFeePerZweig
+    expenses += soft
+    s.privatVermoegen += soft * 0.85
+    s.totalPrivatEver += soft * 0.85
+    if (soft > 0) s.log = pushLog(s, LOG_TEMPLATES.siphon(soft * 0.85, 'Software-Lizenz-GmbH'), 'shady')
+  }
+
+  s.vereinKasse -= expenses
+  if (s.vereinKasse < 0) {
+    // debt hurts trust
+    s.vertrauen = clamp(s.vertrauen - 5, 0, 100)
+    s.vereinKasse = Math.max(-50_000, s.vereinKasse)
+  }
+
+  // Consultant siphon from remaining positive kasse inflow concept: % of kasse
+  const rate = siphonRate(s)
+  if (rate > 0 && s.vereinKasse > 0) {
+    const skim = s.vereinKasse * rate
+    s.vereinKasse -= skim
+    s.privatVermoegen += skim
+    s.totalPrivatEver += skim
+    s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Berater-/Strohmann-Netz'), 'shady')
+  }
+
+  // Inkasso
+  if (s.staff.inkasso > 0) {
+    const unhappy = Math.max(0, (100 - s.vertrauen) / 100)
+    const amount =
+      s.staff.inkasso *
+      RATES.inkassoFeePerMember *
+      Math.max(5, Math.floor(s.mitglieder * 0.02 * unhappy)) *
+      (hasShady(s, 'mahnwesen') ? 1.5 : 1)
+    s.privatVermoegen += amount
+    s.totalPrivatEver += amount
+    s.vertrauen = clamp(s.vertrauen - 1.5 * s.staff.inkasso, 0, 100)
+    s.log = pushLog(s, LOG_TEMPLATES.inkasso(amount), 'shady')
+  }
+
+  // Offshore growth
+  if (hasShady(s, 'offshore') && s.privatVermoegen > 0) {
+    const growth = s.privatVermoegen * 0.05
+    s.privatVermoegen += growth
+    s.totalPrivatEver += growth
+  }
+
+  // Lawyer quit check
+  if (s.staff.anwalt > 0 && !s.lawyerQuit && s.shadyLevel >= LAWYER_QUIT_SHADY_LEVEL) {
+    s.lawyerQuit = true
+    s.staff = { ...s.staff, anwalt: 0 }
+    s.log = pushLog(s, LOG_TEMPLATES.lawyerQuit(), 'crisis')
+    s.verdacht = clamp(s.verdacht + 5, 0, 100)
+  }
+
+  // Branch passive member trickle
+  s.zweigvereine = s.zweigvereine.map((z) => ({
+    ...z,
+    members: z.members + (z.hasStrohmann ? 2 : 1),
+  }))
+  const newBranchMembers = s.zweigvereine.reduce((a, z) => a + (z.hasStrohmann ? 2 : 1), 0)
+  s.mitglieder = Math.min(MAX_MITGLIEDER, s.mitglieder + Math.floor(newBranchMembers * 0.15))
+
+  return s
+}
+
+function persist(state: GameState) {
+  try {
+    const { floating, offlineReport, prestigeOpen, clickPulse, ...rest } = state
+    void floating
+    void offlineReport
+    void prestigeOpen
+    void clickPulse
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...rest, lastTick: Date.now() }))
+  } catch {
+    /* ignore quota */
+  }
+}
+
+export const useGameStore = create<Store>((set, get) => ({
+  ...createInitialState(),
+
+  init: () => {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        const migrated = migrateSave(parsed)
+        if (migrated) {
+          logSeq = Math.max(logSeq, ...migrated.log.map((l) => l.id), 1) + 1
+          set(migrated)
+          return
+        }
+      }
+    } catch {
+      /* fresh */
+    }
+    set(createInitialState())
+  },
+
+  tick: () => {
+    const state = get()
+    const now = Date.now()
+    const dt = Math.min(now - state.lastTick, 5_000)
+    if (dt < TICK_MS * 0.5) return
+
+    let s = applyDelta({ ...state, lastTick: now }, dt)
+
+    // Crisis spawn
+    if (!s.activeCrisis && now - s.lastCrisisCheck > RATES.crisisCheckEveryMs) {
+      s.lastCrisisCheck = now
+      if (s.mitglieder >= 40 && Math.random() < RATES.crisisChance) {
+        const pool = CRISES.filter((c) => {
+          if (c.id === 'labor' && !s.rooms.some((r) => r.unlocked && r.saveOnVent)) return false
+          if (c.id === 'durchsuchung' && s.verdacht < 35) return false
+          return true
+        })
+        const crisis = pool[Math.floor(Math.random() * pool.length)]
+        if (crisis) {
+          s.activeCrisis = {
+            id: crisis.id,
+            startedAt: now,
+            endsAt: now + crisis.countdownSec * 1000,
+          }
+          s.log = pushLog(s, LOG_TEMPLATES.crisis(crisis.title), 'crisis')
+        }
+      }
+    }
+
+    // Crisis timeout
+    if (s.activeCrisis && now >= s.activeCrisis.endsAt) {
+      const def = CRISES.find((c) => c.id === s.activeCrisis!.id)!
+      s.verdacht = clamp(s.verdacht + 12, 0, 100)
+      s.vertrauen = clamp(s.vertrauen - 8, 0, 100)
+      s.log = pushLog(s, LOG_TEMPLATES.crisisTimeout(def.title), 'crisis')
+      s.activeCrisis = null
+    }
+
+    if (now - s.lastSave > AUTOSAVE_MS) {
+      s.lastSave = now
+      persist(s)
+    }
+
+    set(s)
+  },
+
+  setTab: (tab) => set({ activeTab: tab }),
+
+  clickWerbung: (x = 50, y = 50) => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.werbung ?? 0) > now) return
+    const min = RATES.clickMitgliederMin
+    const max = RATES.clickMitgliederMax + Math.floor(s.finanzhaiLevel / 3)
+    const n = min + Math.floor(Math.random() * (max - min + 1))
+    const tokenBase = RATES.clickTokenBonus * n
+    const token = hasShady(s, 'tokenupsell') ? tokenBase * 2 : tokenBase
+    const members = Math.min(MAX_MITGLIEDER, s.mitglieder + n)
+    const floating: FloatingNumber[] = [
+      {
+        id: floatSeq++,
+        x,
+        y,
+        text: `+${n} Mitglieder`,
+        color: '#10b981',
+      },
+      {
+        id: floatSeq++,
+        x: x + 8,
+        y: y - 12,
+        text: `+${token.toFixed(0)} €`,
+        color: '#34d399',
+      },
+    ]
+    set({
+      mitglieder: members,
+      vereinKasse: s.vereinKasse + token,
+      cooldowns: { ...s.cooldowns, werbung: now + CLICK_ACTIONS.werbung.cooldownMs },
+      log: pushLog(s, LOG_TEMPLATES.clickWerbung(n, token), 'money'),
+      floating: [...floating, ...s.floating].slice(0, 20),
+      clickPulse: s.clickPulse + 1,
+    })
+  },
+
+  clickStammtisch: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.stammtisch ?? 0) > now) return
+    const gain = RATES.clickVertrauenGain
+    set({
+      vertrauen: clamp(s.vertrauen + gain, 0, 100),
+      cooldowns: { ...s.cooldowns, stammtisch: now + CLICK_ACTIONS.stammtisch.cooldownMs },
+      log: pushLog(s, LOG_TEMPLATES.clickStammtisch(gain), 'info'),
+    })
+  },
+
+  clickSatzung: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.satzung ?? 0) > now) return
+    const gain = RATES.clickStrukturGain
+    set({
+      strukturPunkte: s.strukturPunkte + gain,
+      cooldowns: { ...s.cooldowns, satzung: now + CLICK_ACTIONS.satzung.cooldownMs },
+      log: pushLog(s, LOG_TEMPLATES.clickSatzung(gain), 'info'),
+    })
+  },
+
+  unlockRoom: (roomId) => {
+    const s = get()
+    const def = GROW_ROOMS.find((r) => r.id === roomId)
+    if (!def) return
+    const room = s.rooms.find((r) => r.id === roomId)
+    if (!room || room.unlocked) return
+    if (s.mitglieder < def.unlockMitglieder || s.vereinKasse < def.unlockCost) return
+    set({
+      vereinKasse: s.vereinKasse - def.unlockCost,
+      rooms: s.rooms.map((r) => (r.id === roomId ? { ...r, unlocked: true } : r)),
+      log: pushLog(s, LOG_TEMPLATES.unlockRoom(def.name), 'info'),
+    })
+  },
+
+  unlockStrain: (strainId) => {
+    const s = get()
+    const def = STRAINS.find((x) => x.id === strainId)
+    if (!def || s.unlockedStrains.includes(strainId)) return
+    if (s.vereinKasse < def.unlockCost) return
+    set({
+      vereinKasse: s.vereinKasse - def.unlockCost,
+      unlockedStrains: [...s.unlockedStrains, strainId],
+      log: pushLog(s, LOG_TEMPLATES.unlockStrain(def.name), 'info'),
+    })
+  },
+
+  setRoomStrain: (roomId, strainId) => {
+    const s = get()
+    if (!s.unlockedStrains.includes(strainId)) return
+    set({
+      rooms: s.rooms.map((r) => (r.id === roomId ? { ...r, strainId, progress: 0 } : r)),
+    })
+  },
+
+  toggleVent: (roomId) => {
+    set((s) => ({
+      rooms: s.rooms.map((r) =>
+        r.id === roomId ? { ...r, saveOnVent: !r.saveOnVent } : r,
+      ),
+    }))
+  },
+
+  hireStaff: (id) => {
+    const s = get()
+    const def = STAFF.find((x) => x.id === id)
+    if (!def) return
+    const owned = s.staff[id]
+    if (owned >= def.max) return
+    if (id === 'anwalt' && s.lawyerQuit) return
+    if (id === 'verteidiger' && !s.lawyerQuit && s.staff.anwalt > 0) {
+      // can still hire defense later; allow anytime after midgame
+    }
+    const cost = staffCost(def, owned)
+    const payFrom = id === 'verteidiger' ? 'either' : 'kasse'
+    if (payFrom === 'kasse' && s.vereinKasse < cost) return
+    if (id === 'verteidiger' && s.vereinKasse < cost && s.privatVermoegen < cost) return
+
+    let kasse = s.vereinKasse
+    let privat = s.privatVermoegen
+    if (id === 'verteidiger' && kasse < cost) {
+      privat -= cost
+    } else {
+      kasse -= cost
+    }
+
+    set({
+      vereinKasse: kasse,
+      privatVermoegen: privat,
+      staff: { ...s.staff, [id]: owned + 1 },
+      log: pushLog(s, LOG_TEMPLATES.hire(def.name), 'info'),
+    })
+  },
+
+  buyShady: (id) => {
+    const s = get()
+    const def = SHADY_UPGRADES.find((x) => x.id === id)
+    if (!def || hasShady(s, id)) return
+    if (def.requires?.some((r) => !hasShady(s, r))) return
+    if (s.vereinKasse < def.cost && s.privatVermoegen < def.cost) return
+
+    let kasse = s.vereinKasse
+    let privat = s.privatVermoegen
+    if (kasse >= def.cost) kasse -= def.cost
+    else privat -= def.cost
+
+    const shadyLevel = s.shadyLevel + def.shadyPoints
+    set({
+      vereinKasse: kasse,
+      privatVermoegen: privat,
+      shadyOwned: [...s.shadyOwned, id],
+      shadyLevel,
+      log: pushLog(s, LOG_TEMPLATES.shady(def.name), 'shady'),
+    })
+  },
+
+  foundBranch: () => {
+    const s = get()
+    if (s.zweigvereine.length >= MAX_ZWEIGVEREINE) return
+    if (s.vereinKasse < RATES.branchFoundCost) return
+    if (s.strukturPunkte < RATES.branchStrukturCost) return
+    const slot = getBranchSlot(s.zweigvereine.length)
+    const branch: Zweigverein = {
+      id: `zv-${s.zweigvereine.length}-${slot.id}`,
+      cityId: slot.id,
+      name: slot.name,
+      region: slot.region,
+      members: slot.baseMembers,
+      hasStrohmann: false,
+    }
+    set({
+      vereinKasse: s.vereinKasse - RATES.branchFoundCost,
+      strukturPunkte: s.strukturPunkte - RATES.branchStrukturCost,
+      zweigvereine: [...s.zweigvereine, branch],
+      mitglieder: Math.min(MAX_MITGLIEDER, s.mitglieder + Math.floor(slot.baseMembers * 0.3)),
+      log: pushLog(s, LOG_TEMPLATES.branch(slot.name), 'money'),
+    })
+  },
+
+  hireStrohmann: (branchId) => {
+    const s = get()
+    if (!hasShady(s, 'strohmann_skill') && !hasShady(s, 'kontovollmacht')) {
+      // allow if kontovollmacht at least for partial
+    }
+    const branch = s.zweigvereine.find((z) => z.id === branchId)
+    if (!branch || branch.hasStrohmann) return
+    if (s.privatVermoegen < RATES.strohmannCost && s.vereinKasse < RATES.strohmannCost) return
+    let privat = s.privatVermoegen
+    let kasse = s.vereinKasse
+    if (privat >= RATES.strohmannCost) privat -= RATES.strohmannCost
+    else kasse -= RATES.strohmannCost
+    set({
+      privatVermoegen: privat,
+      vereinKasse: kasse,
+      zweigvereine: s.zweigvereine.map((z) =>
+        z.id === branchId ? { ...z, hasStrohmann: true } : z,
+      ),
+      log: pushLog(s, LOG_TEMPLATES.strohmann(branch.name), 'shady'),
+    })
+  },
+
+  resolveCrisis: (choiceId) => {
+    const s = get()
+    if (!s.activeCrisis) return
+    const def = CRISES.find((c) => c.id === s.activeCrisis!.id)
+    if (!def) return
+    const choice = def.choices.find((c) => c.id === choiceId)
+    if (!choice) return
+
+    let next: Partial<GameState> = { activeCrisis: null }
+    let kasse = s.vereinKasse
+    let privat = s.privatVermoegen
+    let vertrauen = s.vertrauen
+    let verdacht = s.verdacht
+
+    switch (choice.effect) {
+      case 'trust+':
+        vertrauen = clamp(vertrauen + choice.value, 0, 100)
+        break
+      case 'trust-':
+        vertrauen = clamp(vertrauen - choice.value, 0, 100)
+        break
+      case 'verdacht-':
+        verdacht = clamp(verdacht - choice.value, 0, 100)
+        break
+      case 'verdacht+':
+        verdacht = clamp(verdacht + choice.value, 0, 100)
+        if (choiceId === 'schreddern') {
+          privat = Math.max(0, privat - choice.value)
+          verdacht = clamp(verdacht + 15, 0, 100)
+        }
+        break
+      case 'kasse-':
+        kasse -= choice.value
+        if (choiceId === 'anwalt') verdacht = clamp(verdacht - 10, 0, 100)
+        if (choiceId === 'recall') vertrauen = clamp(vertrauen + 5, 0, 100)
+        if (choiceId === 'zahlen') vertrauen = clamp(vertrauen + 3, 0, 100)
+        if (choiceId === 'rabatt') vertrauen = clamp(vertrauen + 8, 0, 100)
+        break
+      case 'privat-':
+        privat = Math.max(0, privat - choice.value)
+        if (choiceId === 'anzeige') verdacht = clamp(verdacht - 6, 0, 100)
+        break
+      default:
+        break
+    }
+
+    next = {
+      ...next,
+      vereinKasse: kasse,
+      privatVermoegen: privat,
+      vertrauen,
+      verdacht,
+      log: pushLog(s, LOG_TEMPLATES.crisisResolved(def.title, choice.label), 'crisis'),
+    }
+    set(next)
+  },
+
+  dismissOffline: () => set({ offlineReport: null }),
+  openPrestige: () => set({ prestigeOpen: true }),
+  closePrestige: () => set({ prestigeOpen: false }),
+
+  doPrestige: () => {
+    const s = get()
+    if (s.privatVermoegen < RATES.prestigeMinPrivat && s.verdacht < 80) return
+    const kept = s.privatVermoegen
+    const level = s.finanzhaiLevel + 1
+    const fresh = createInitialState({
+      finanzhaiLevel: level,
+      privatVermoegen: kept,
+      totalPrivatEver: s.totalPrivatEver,
+      runId: s.runId + 1,
+      log: [
+        {
+          id: logSeq++,
+          ts: Date.now(),
+          text: LOG_TEMPLATES.prestige(level, kept),
+          tone: 'shady',
+        },
+      ],
+    })
+    persist(fresh)
+    set({ ...fresh, prestigeOpen: false })
+  },
+
+  save: () => {
+    const s = get()
+    persist({ ...s, lastSave: Date.now() })
+    set({ lastSave: Date.now() })
+  },
+
+  exportSave: () => {
+    const s = get()
+    const { floating, offlineReport, prestigeOpen, clickPulse, ...rest } = s
+    void floating
+    void offlineReport
+    void prestigeOpen
+    void clickPulse
+    return JSON.stringify({ ...rest, lastTick: Date.now() }, null, 2)
+  },
+
+  importSave: (json) => {
+    try {
+      const parsed = JSON.parse(json)
+      const migrated = migrateSave(parsed)
+      if (!migrated) return false
+      migrated.offlineReport = null
+      persist(migrated)
+      set(migrated)
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  clearFloating: (id) =>
+    set((s) => ({ floating: s.floating.filter((f) => f.id !== id) })),
+
+  resetHard: () => {
+    const fresh = createInitialState()
+    persist(fresh)
+    set(fresh)
+  },
+}))
+
+export function getSiphonPreview(state: GameState): string {
+  const rate = siphonRate(state)
+  if (rate <= 0) return 'Kein Auto-Abfluss aktiv'
+  return `${(rate * 100).toFixed(1)} % Auto-Abfluss · ${formatEuro(state.vereinKasse * rate)}/Monat`
+}

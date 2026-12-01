@@ -1,0 +1,18 @@
+# Mariana CSC Tycoon – Agent Rules
+
+## Speichern
+- Speicherschema in localStorage abwärtskompatibel halten.
+- Beim Laden fehlende Felder mit Defaults aus `gameConfig` / `createInitialState` auffüllen.
+- Schema-Version (`SAVE_VERSION`) bei Breaking Changes erhöhen und Migrationspfad ergänzen.
+
+## Balance & Texte
+- Alle Balance-Zahlen, Preise, Raten, Event-Texte und Upgrade-Beschreibungen strikt in `src/data/gameConfig.ts` auslagern.
+- Keine Magic Numbers in Store- oder UI-Komponenten (außer reine Layout-/CSS-Werte).
+
+## Build
+- Nach inhaltlichen Änderungen immer `npm run build` ausführen und TypeScript-Fehler beheben.
+
+## Architektur
+- Spiellogik: `src/store/gameStore.ts`
+- Balance/Texte: `src/data/gameConfig.ts`
+- UI: `src/components/`

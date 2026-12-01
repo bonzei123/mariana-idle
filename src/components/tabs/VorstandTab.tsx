@@ -1,0 +1,213 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { CLICK_ACTIONS, MILESTONES, TABS } from '../../data/gameConfig'
+import { useGameStore } from '../../store/gameStore'
+import { ParticleLeaf, ResinousBud, VereinStamp } from '../CannabisIcons'
+
+interface Particle {
+  id: number
+  x: number
+  y: number
+  dx: number
+  dy: number
+}
+
+let particleSeq = 1
+
+export function VorstandTab() {
+  const clickWerbung = useGameStore((s) => s.clickWerbung)
+  const clickStammtisch = useGameStore((s) => s.clickStammtisch)
+  const clickSatzung = useGameStore((s) => s.clickSatzung)
+  const mitglieder = useGameStore((s) => s.mitglieder)
+  const strukturPunkte = useGameStore((s) => s.strukturPunkte)
+  const floating = useGameStore((s) => s.floating)
+  const clearFloating = useGameStore((s) => s.clearFloating)
+  const clickPulse = useGameStore((s) => s.clickPulse)
+  const cooldowns = useGameStore((s) => s.cooldowns)
+
+  const [pressed, setPressed] = useState(false)
+  const [particles, setParticles] = useState<Particle[]>([])
+  const areaRef = useRef<HTMLDivElement>(null)
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 200)
+    return () => clearInterval(id)
+  }, [])
+
+  useEffect(() => {
+    floating.forEach((f) => {
+      const t = window.setTimeout(() => clearFloating(f.id), 1100)
+      return () => clearTimeout(t)
+    })
+  }, [floating, clearFloating])
+
+  const spawnParticles = useCallback((cx: number, cy: number) => {
+    const batch: Particle[] = Array.from({ length: 8 }, () => ({
+      id: particleSeq++,
+      x: cx,
+      y: cy,
+      dx: (Math.random() - 0.5) * 80,
+      dy: -20 - Math.random() * 60,
+    }))
+    setParticles((p) => [...p, ...batch])
+    window.setTimeout(() => {
+      setParticles((p) => p.filter((x) => !batch.find((b) => b.id === x.id)))
+    }, 900)
+  }, [])
+
+  const onBudClick = (e: React.MouseEvent) => {
+    const rect = areaRef.current?.getBoundingClientRect()
+    const x = rect ? ((e.clientX - rect.left) / rect.width) * 100 : 50
+    const y = rect ? ((e.clientY - rect.top) / rect.height) * 100 : 50
+    setPressed(true)
+    window.setTimeout(() => setPressed(false), 120)
+    spawnParticles(x, y)
+    clickWerbung(x, y)
+  }
+
+  const now = Date.now()
+  const cd = (key: string, ms: number) => Math.max(0, (cooldowns[key] ?? 0) - now) / ms
+
+  return (
+    <div className="space-y-4">
+      <div className="card p-4">
+        <h2 className="font-display text-lg font-bold text-emerald-100">Vorstandsbüro & Akquise</h2>
+        <p className="mt-1 text-sm text-emerald-200/60">
+          Mitglieder zuerst, Ernte später. Die Vereinskasse füllt sich – das Privatvermögen wartet aufs
+          Geflecht.
+        </p>
+      </div>
+
+      <div
+        ref={areaRef}
+        className="card relative flex min-h-[280px] flex-col items-center justify-center overflow-hidden p-6"
+      >
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_60%,rgba(16,185,129,0.12),transparent_55%)]" />
+        <button
+          type="button"
+          onClick={onBudClick}
+          className={`relative z-10 cursor-pointer border-0 bg-transparent ${pressed ? 'bud-click' : 'bud-pulse'}`}
+          aria-label="Mitglieder werben"
+        >
+          <ResinousBud size={148} key={clickPulse} />
+          <div className="absolute -bottom-2 left-1/2 -translate-x-1/2">
+            <VereinStamp size={56} />
+          </div>
+        </button>
+        <p className="relative z-10 mt-8 font-display text-sm font-semibold text-emerald-300">
+          Tippe die Knospe · Mitglieder & Token
+        </p>
+
+        {particles.map((p) => (
+          <div
+            key={p.id}
+            className="pointer-events-none absolute z-20 transition-all duration-700"
+            style={{
+              left: `${p.x}%`,
+              top: `${p.y}%`,
+              transform: `translate(${p.dx}px, ${p.dy}px)`,
+              opacity: 0,
+              animation: 'float-up 0.9s ease-out forwards',
+            }}
+          >
+            <ParticleLeaf size={14 + Math.random() * 8} />
+          </div>
+        ))}
+
+        {floating.map((f) => (
+          <div
+            key={f.id}
+            className="float-num absolute z-30"
+            style={{ left: `${f.x}%`, top: `${f.y}%`, color: f.color }}
+          >
+            {f.text}
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <ActionCard
+          title={CLICK_ACTIONS.werbung.label}
+          desc={CLICK_ACTIONS.werbung.description}
+          cooldown={cd('werbung', CLICK_ACTIONS.werbung.cooldownMs)}
+          onClick={() => clickWerbung(50, 40)}
+        />
+        <ActionCard
+          title={CLICK_ACTIONS.stammtisch.label}
+          desc={CLICK_ACTIONS.stammtisch.description}
+          cooldown={cd('stammtisch', CLICK_ACTIONS.stammtisch.cooldownMs)}
+          onClick={() => clickStammtisch()}
+        />
+        <ActionCard
+          title={CLICK_ACTIONS.satzung.label}
+          desc={`${CLICK_ACTIONS.satzung.description} (aktuell: ${strukturPunkte} SP)`}
+          cooldown={cd('satzung', CLICK_ACTIONS.satzung.cooldownMs)}
+          onClick={() => clickSatzung()}
+        />
+      </div>
+
+      <div className="card p-4">
+        <h3 className="font-display font-bold text-emerald-100">Meilenstein-Checkliste</h3>
+        <ul className="mt-3 space-y-2">
+          {MILESTONES.map((m) => {
+            const done = mitglieder >= m.atMitglieder
+            return (
+              <li
+                key={m.id}
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
+                  done
+                    ? 'border-emerald-700/50 bg-emerald-950/40 text-emerald-200'
+                    : 'border-emerald-900/30 text-emerald-200/40'
+                }`}
+              >
+                <span className="mt-0.5">{done ? '✓' : '○'}</span>
+                <span>
+                  <span className="font-display font-semibold">{m.atMitglieder}+ Mitglieder</span>
+                  {' — '}
+                  {m.label}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+        <div className="mt-3 text-xs text-emerald-500/70">
+          Freischaltungen:{' '}
+          {TABS.filter((t) => t.unlockAtMitglieder > 0)
+            .map((t) => `${t.label} (${t.unlockAtMitglieder})`)
+            .join(' · ')}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ActionCard({
+  title,
+  desc,
+  cooldown,
+  onClick,
+}: {
+  title: string
+  desc: string
+  cooldown: number
+  onClick: () => void
+}) {
+  const busy = cooldown > 0
+  return (
+    <div className="card flex flex-col p-3">
+      <h3 className="font-display text-sm font-bold text-emerald-100">{title}</h3>
+      <p className="mt-1 flex-1 text-xs text-emerald-200/55">{desc}</p>
+      <div className="progress-track mt-3">
+        <div className="progress-fill" style={{ width: `${(1 - cooldown) * 100}%` }} />
+      </div>
+      <button
+        type="button"
+        className="btn btn-primary mt-2 w-full text-sm"
+        disabled={busy}
+        onClick={onClick}
+      >
+        {busy ? 'Abklingen…' : 'Ausführen'}
+      </button>
+    </div>
+  )
+}

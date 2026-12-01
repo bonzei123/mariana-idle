@@ -1,0 +1,6 @@
+services:
+  mariana-idle:
+    build: .
+    ports:
+      - "4200:80"
+    restart: unless-stopped
