@@ -1,7 +1,6 @@
 import {
   GOAL_PRIVAT,
-  MAX_CSC,
-  MAX_ZWEIGVEREINE,
+  MAX_VEREINE,
   UI_COPY,
   formatEuro,
   formatGrams,
@@ -119,8 +118,8 @@ export function Header() {
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         <Stat
-          label="Zweig / CSC"
-          value={`${zweigvereine.length}/${MAX_ZWEIGVEREINE} · ${cscs.length}/${MAX_CSC}`}
+          label="CSC / Vereine"
+          value={`${zweigvereine.length + cscs.length}/${MAX_VEREINE}`}
         />
         <Stat label="Mitglieder" value={mitglieder.toLocaleString('de-DE')} accent="emerald" />
         <Stat label={UI_COPY.kasseLabel} value={formatEuro(vereinKasse)} accent="emerald" />

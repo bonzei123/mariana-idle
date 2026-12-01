@@ -7,12 +7,16 @@ export const MONTH_MS = 45_000 // 45s Realzeit = 1 Spielmonat
 export const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000 // 8h
 export const AUTOSAVE_MS = 10_000
 export const MAX_LOG_ENTRIES = 80
-export const MAX_ZWEIGVEREINE = 180
-export const MAX_CSC = 100
+/** Ein Pool: Zweigverein = CSC, insgesamt max. 180 lokale Vereine. */
+export const MAX_VEREINE = 180
+/** @deprecated Alias – gleiche Sache wie MAX_VEREINE */
+export const MAX_ZWEIGVEREINE = MAX_VEREINE
+/** @deprecated Alias – gleiche Sache wie MAX_VEREINE */
+export const MAX_CSC = MAX_VEREINE
 export const MAX_MITGLIEDER = 18_000
-/** Primäres Endziel (erreichbar mit Skilltree + ~30–50 CSCs). */
+/** Primäres Endziel (erreichbar mit Skilltree + Imperium). */
 export const GOAL_PRIVAT = 1_000_000_000
-/** Ultra-Endgame-Marke mit vollem 100-CSC-Imperium. */
+/** Ultra-Endgame-Marke mit vollem 180er-Imperium. */
 export const GOAL_PRIVAT_ULTRA = 100_000_000_000
 
 export const START = {

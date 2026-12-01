@@ -8,11 +8,10 @@ import {
   GOAL_PRIVAT,
   LAWYER_QUIT_SHADY_LEVEL,
   LOG_TEMPLATES,
-  MAX_CSC,
   MAX_LOG_ENTRIES,
   MAX_MITGLIEDER,
   MAX_OFFLINE_MS,
-  MAX_ZWEIGVEREINE,
+  MAX_VEREINE,
   MILESTONES,
   MONTH_MS,
   RATES,
@@ -991,10 +990,10 @@ export const useGameStore = create<Store>((set, get) => ({
 
   foundBranch: () => {
     const s = get()
-    if (s.zweigvereine.length >= MAX_ZWEIGVEREINE) return
+    if (s.zweigvereine.length + s.cscs.length >= MAX_VEREINE) return
     if (s.vereinKasse < RATES.branchFoundCost) return
     if (s.strukturPunkte < RATES.branchStrukturCost) return
-    const slot = getBranchSlot(s.zweigvereine.length)
+    const slot = getBranchSlot(s.zweigvereine.length + s.cscs.length)
     const branch: Zweigverein = {
       id: `zv-${s.zweigvereine.length}-${slot.id}`,
       cityId: slot.id,
@@ -1034,7 +1033,8 @@ export const useGameStore = create<Store>((set, get) => ({
   foundCsc: () => {
     const s = get()
     if (!hasShady(s, 'csc_franchise')) return
-    if (s.cscs.length >= MAX_CSC) return
+    const totalVereine = s.zweigvereine.length + s.cscs.length
+    if (totalVereine >= MAX_VEREINE) return
     if (s.privatVermoegen < RATES.cscUnlockPrivat && s.cscs.length === 0) return
     const cost = cscFoundCost(s.cscs.length)
     if (s.vereinKasse < cost && s.privatVermoegen < cost) return
@@ -1045,7 +1045,7 @@ export const useGameStore = create<Store>((set, get) => ({
     if (kasse >= cost) kasse -= cost
     else privat -= cost
 
-    const slot = getCscSlot(s.cscs.length)
+    const slot = getCscSlot(totalVereine)
     const club: CscClub = {
       id: `csc-${s.cscs.length}-${slot.id}`,
       cityId: slot.id,
