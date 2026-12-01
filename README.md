@@ -32,7 +32,7 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 
 - Zwei Währungen: Vereinskasse vs. Privatvermögen (Highscore)
 - Ziel: **1 Mrd. € Privatvermögen**
-- Bis zu **100 eigene CSCs** + 180 Zweigvereine
+- Bis zu **180 lokale Vereine** (ein Typ – mit optionalem Vorstand/KI)
 - Skilltree: GmbH, Melken, Verschleierung, Malta Holding, Leadership (Loyal/KI)
 - Mitglieder-Scout mit NPC-Stats (Körperlich / Geistig / Linientreue)
 - Krisen, Offline-Fortschritt, Auto-Save, Export/Import, Prestige

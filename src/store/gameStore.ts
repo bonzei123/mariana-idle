@@ -23,10 +23,8 @@ import {
   STRAINS,
   TICK_MS,
   clamp,
-  cscFoundCost,
   formatEuro,
   getBranchSlot,
-  getCscSlot,
   staffCost,
   type CrisisId,
   type CscManager,
@@ -82,15 +80,6 @@ export interface GrowRoomState {
   moldRiskVisual: number
 }
 
-export interface Zweigverein {
-  id: string
-  cityId: string
-  name: string
-  region: string
-  members: number
-  hasStrohmann: boolean
-}
-
 export interface CscClub {
   id: string
   cityId: string
@@ -99,6 +88,7 @@ export interface CscClub {
   members: number
   manager: CscManager
   managerNpcId: string | null
+  hasStrohmann: boolean
 }
 
 export interface MemberNpc {
@@ -149,7 +139,6 @@ export interface GameState {
   rooms: GrowRoomState[]
   staff: Record<StaffId, number>
   shadyOwned: string[]
-  zweigvereine: Zweigverein[]
   cscs: CscClub[]
   npcs: MemberNpc[]
   claimedMilestones: string[]
@@ -195,9 +184,7 @@ interface GameActions {
   hireStaff: (id: StaffId) => void
   buyShady: (id: string) => void
   foundBranch: () => void
-  hireStrohmann: (branchId: string) => void
-  foundCsc: () => void
-  upgradeToFranchise: (zweigId: string) => void
+  hireStrohmann: (cscId: string) => void
   setCscManager: (cscId: string, manager: CscManager, npcId?: string) => void
   scoutMembers: () => void
   assignNpc: (npcId: string, role: NpcRole) => void
@@ -263,7 +250,6 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     rooms: initialRooms(),
     staff: emptyStaff(),
     shadyOwned: [],
-    zweigvereine: [],
     cscs: [],
     npcs: [],
     claimedMilestones: [],
@@ -335,9 +321,10 @@ function siphonRate(state: GameState): number {
   if (hasShady(state, 'konzernbilanz')) rate += 0.05
   if (hasShady(state, 'schattenbuch')) rate += 0.03
   if (hasShady(state, 'malta_siphon')) rate += RATES.maltaSiphonBonus
+  if (hasShady(state, 'csc_franchise')) rate += 0.03
   rate += milestoneSiphonBonus(state)
   if (blackboxActive(state)) rate += BLACKBOX_RATES.siphonBonus
-  const strohmannCount = state.zweigvereine.filter((z) => z.hasStrohmann).length
+  const strohmannCount = state.cscs.filter((z) => z.hasStrohmann).length
   rate += strohmannCount * RATES.strohmannSiphonRate * (hasShady(state, 'strohmann_skill') ? 1 : 0.5)
 
   const loyal = state.cscs.filter((c) => c.manager === 'loyal').length
@@ -364,11 +351,41 @@ function migrateSave(raw: unknown): GameState | null {
     rooms: data.rooms?.length ? data.rooms : base.rooms,
     unlockedStrains: data.unlockedStrains?.length ? data.unlockedStrains : base.unlockedStrains,
     shadyOwned: data.shadyOwned ?? [],
-    zweigvereine: data.zweigvereine ?? [],
-    cscs: (data.cscs ?? []).map((c) => ({
-      ...c,
-      managerNpcId: c.managerNpcId ?? null,
-    })),
+    cscs: (() => {
+      const legacyZweig = (
+        data as Partial<GameState> & {
+          zweigvereine?: Array<{
+            id: string
+            cityId: string
+            name: string
+            region: string
+            members: number
+            hasStrohmann: boolean
+          }>
+        }
+      ).zweigvereine ?? []
+      const fromZweig: CscClub[] = legacyZweig.map((z) => ({
+        id: z.id.startsWith('csc-') ? z.id : `csc-up-${z.id}`,
+        cityId: z.cityId,
+        name: z.name,
+        region: z.region,
+        members: z.members,
+        manager: 'none' as CscManager,
+        managerNpcId: null,
+        hasStrohmann: !!z.hasStrohmann,
+      }))
+      const fromCsc: CscClub[] = (data.cscs ?? []).map((c) => ({
+        ...c,
+        managerNpcId: c.managerNpcId ?? null,
+        hasStrohmann: !!(c as CscClub).hasStrohmann,
+      }))
+      const seen = new Set<string>()
+      return [...fromZweig, ...fromCsc].filter((c) => {
+        if (seen.has(c.id)) return false
+        seen.add(c.id)
+        return true
+      })
+    })(),
     npcs: data.npcs ?? [],
     claimedMilestones: data.claimedMilestones ?? [],
     log: data.log?.length ? data.log : base.log,
@@ -452,7 +469,6 @@ function applyDelta(state: GameState, dtMs: number): GameState {
     ...state,
     rooms: state.rooms.map((r) => ({ ...r })),
     staff: { ...state.staff },
-    zweigvereine: state.zweigvereine.map((z) => ({ ...z })),
     cscs: state.cscs.map((c) => ({ ...c })),
     npcs: state.npcs.map((n) => ({ ...n })),
   }
@@ -584,7 +600,7 @@ function applyDelta(state: GameState, dtMs: number): GameState {
 
   // High trust slowly attracts members passively
   if (s.vertrauen > 60 && Math.random() < 0.02 * monthFrac * 30) {
-    const gain = Math.max(1, Math.floor(s.zweigvereine.length * 0.2 + 1))
+    const gain = Math.max(1, Math.floor(s.cscs.length * 0.2 + 1))
     s.mitglieder = Math.min(MAX_MITGLIEDER, s.mitglieder + gain)
   }
 
@@ -618,10 +634,9 @@ function settleMonth(state: GameState): GameState {
     npcs: state.npcs.map((n) => ({ ...n })),
   }
 
-  const branchMembers = s.zweigvereine.reduce((a, z) => a + z.members, 0)
-  const cscMembers = s.cscs.reduce((a, c) => a + c.members, 0)
+  const clubMembers = s.cscs.reduce((a, c) => a + c.members, 0)
   const payingMembers = Math.floor(
-    (s.mitglieder + branchMembers + cscMembers) * (1 - RATES.unpaidMemberFraction),
+    (s.mitglieder + clubMembers) * (1 - RATES.unpaidMemberFraction),
   )
   const fee = payingMembers * RATES.mitgliedsbeitragMonat * contributionMultiplier(s)
 
@@ -690,7 +705,7 @@ function settleMonth(state: GameState): GameState {
   }
   if (hasShady(s, 'software')) {
     const soft =
-      (s.zweigvereine.length + s.cscs.length) * RATES.softwareFeePerZweig
+      s.cscs.length * RATES.softwareFeePerZweig
     expenses += soft
     s.privatVermoegen += soft * 0.85
     s.totalPrivatEver += soft * 0.85
@@ -785,37 +800,39 @@ function settleMonth(state: GameState): GameState {
     s.verdacht = clamp(s.verdacht + 5, 0, 100)
   }
 
-  // Branch passive member trickle
-  s.zweigvereine = s.zweigvereine.map((z) => ({
-    ...z,
-    members: z.members + (z.hasStrohmann ? 2 : 1),
-  }))
-  const newBranchMembers = s.zweigvereine.reduce((a, z) => a + (z.hasStrohmann ? 2 : 1), 0)
-
-  // CSC growth – linientreue NPCs skalieren etwas mit ihrer Treue
+  // Verein-Wachstum (Strohmann / Vorstand / KI – ein Typ)
   s.cscs = s.cscs.map((c) => {
     let add = RATES.cscPassiveMembersNone
+    if (c.hasStrohmann) add += 1
+    if (hasShady(s, 'csc_franchise')) add += RATES.networkPassiveBonus
     if (c.manager === 'loyal') {
       const npc = s.npcs.find((n) => n.id === c.managerNpcId)
       const treueBonus = npc ? Math.floor(npc.linientreue / 40) : 0
-      add = RATES.cscPassiveMembersLoyal + (hasShady(s, 'lead_loyal_network') ? 1 : 0) + treueBonus
+      add =
+        RATES.cscPassiveMembersLoyal +
+        (hasShady(s, 'lead_loyal_network') ? 1 : 0) +
+        treueBonus +
+        (c.hasStrohmann ? 1 : 0) +
+        (hasShady(s, 'csc_franchise') ? RATES.networkPassiveBonus : 0)
     } else if (c.manager === 'ki') {
       add =
         RATES.cscPassiveMembersKi +
         (hasShady(s, 'lead_ki_ops') ? 1 : 0) +
-        (hasShady(s, 'lead_ki_swarm') ? 1 : 0)
+        (hasShady(s, 'lead_ki_swarm') ? 1 : 0) +
+        (c.hasStrohmann ? 1 : 0) +
+        (hasShady(s, 'csc_franchise') ? RATES.networkPassiveBonus : 0)
     }
     return { ...c, members: c.members + add }
   })
-  const newCscMembers = s.cscs.reduce((a, c) => {
+  const newClubMembers = s.cscs.reduce((a, c) => {
     if (c.manager === 'ki') return a + RATES.cscPassiveMembersKi
     if (c.manager === 'loyal') return a + RATES.cscPassiveMembersLoyal
-    return a + RATES.cscPassiveMembersNone
+    return a + RATES.cscPassiveMembersNone + (c.hasStrohmann ? 1 : 0)
   }, 0)
 
   s.mitglieder = Math.min(
     MAX_MITGLIEDER,
-    s.mitglieder + Math.floor(newBranchMembers * 0.15 + newCscMembers * 0.2),
+    s.mitglieder + Math.floor(newClubMembers * 0.2),
   )
 
   // Charge quality → trust
@@ -1154,62 +1171,10 @@ export const useGameStore = create<Store>((set, get) => ({
 
   foundBranch: () => {
     const s = get()
-    if (s.zweigvereine.length + s.cscs.length >= MAX_VEREINE) return
+    if (s.cscs.length >= MAX_VEREINE) return
     if (s.vereinKasse < RATES.branchFoundCost) return
     if (s.strukturPunkte < RATES.branchStrukturCost) return
-    const slot = getBranchSlot(s.zweigvereine.length + s.cscs.length)
-    const branch: Zweigverein = {
-      id: `zv-${s.zweigvereine.length}-${slot.id}`,
-      cityId: slot.id,
-      name: slot.name,
-      region: slot.region,
-      members: slot.baseMembers,
-      hasStrohmann: false,
-    }
-    set({
-      vereinKasse: s.vereinKasse - RATES.branchFoundCost,
-      strukturPunkte: s.strukturPunkte - RATES.branchStrukturCost,
-      zweigvereine: [...s.zweigvereine, branch],
-      mitglieder: Math.min(MAX_MITGLIEDER, s.mitglieder + Math.floor(slot.baseMembers * 0.3)),
-      log: pushLog(s, LOG_TEMPLATES.branch(slot.name), 'money'),
-    })
-  },
-
-  hireStrohmann: (branchId) => {
-    const s = get()
-    const branch = s.zweigvereine.find((z) => z.id === branchId)
-    if (!branch || branch.hasStrohmann) return
-    if (s.privatVermoegen < RATES.strohmannCost && s.vereinKasse < RATES.strohmannCost) return
-    let privat = s.privatVermoegen
-    let kasse = s.vereinKasse
-    if (privat >= RATES.strohmannCost) privat -= RATES.strohmannCost
-    else kasse -= RATES.strohmannCost
-    set({
-      privatVermoegen: privat,
-      vereinKasse: kasse,
-      zweigvereine: s.zweigvereine.map((z) =>
-        z.id === branchId ? { ...z, hasStrohmann: true } : z,
-      ),
-      log: pushLog(s, LOG_TEMPLATES.strohmann(branch.name), 'shady'),
-    })
-  },
-
-  foundCsc: () => {
-    const s = get()
-    if (!hasShady(s, 'csc_franchise')) return
-    const totalVereine = s.zweigvereine.length + s.cscs.length
-    if (totalVereine >= MAX_VEREINE) return
-    if (s.privatVermoegen < RATES.cscUnlockPrivat && s.cscs.length === 0) return
-    const cost = cscFoundCost(s.cscs.length)
-    if (s.vereinKasse < cost && s.privatVermoegen < cost) return
-    if (s.strukturPunkte < RATES.cscStrukturCost) return
-
-    let kasse = s.vereinKasse
-    let privat = s.privatVermoegen
-    if (kasse >= cost) kasse -= cost
-    else privat -= cost
-
-    const slot = getCscSlot(totalVereine)
+    const slot = getBranchSlot(s.cscs.length)
     const club: CscClub = {
       id: `csc-${s.cscs.length}-${slot.id}`,
       cityId: slot.id,
@@ -1218,48 +1183,31 @@ export const useGameStore = create<Store>((set, get) => ({
       members: slot.baseMembers,
       manager: 'none',
       managerNpcId: null,
+      hasStrohmann: false,
     }
     set({
-      vereinKasse: kasse,
-      privatVermoegen: privat,
-      strukturPunkte: s.strukturPunkte - RATES.cscStrukturCost,
+      vereinKasse: s.vereinKasse - RATES.branchFoundCost,
+      strukturPunkte: s.strukturPunkte - RATES.branchStrukturCost,
       cscs: [...s.cscs, club],
-      mitglieder: Math.min(MAX_MITGLIEDER, s.mitglieder + Math.floor(slot.baseMembers * 0.25)),
-      log: pushLog(s, LOG_TEMPLATES.cscFound(slot.name), 'money'),
+      mitglieder: Math.min(MAX_MITGLIEDER, s.mitglieder + Math.floor(slot.baseMembers * 0.3)),
+      log: pushLog(s, LOG_TEMPLATES.branch(slot.name), 'money'),
     })
   },
 
-  upgradeToFranchise: (zweigId) => {
+  hireStrohmann: (cscId) => {
     const s = get()
-    if (!hasShady(s, 'csc_franchise')) return
-    const branch = s.zweigvereine.find((z) => z.id === zweigId)
-    if (!branch) return
-    const cost = RATES.franchiseUpgradeCost
-    if (s.vereinKasse < cost && s.privatVermoegen < cost) return
-    if (s.strukturPunkte < RATES.franchiseUpgradeStruktur) return
-
-    let kasse = s.vereinKasse
+    const club = s.cscs.find((c) => c.id === cscId)
+    if (!club || club.hasStrohmann) return
+    if (s.privatVermoegen < RATES.strohmannCost && s.vereinKasse < RATES.strohmannCost) return
     let privat = s.privatVermoegen
-    if (kasse >= cost) kasse -= cost
-    else privat -= cost
-
-    const club: CscClub = {
-      id: `csc-up-${branch.id}`,
-      cityId: branch.cityId,
-      name: branch.name,
-      region: branch.region,
-      members: branch.members,
-      manager: 'none',
-      managerNpcId: null,
-    }
-
+    let kasse = s.vereinKasse
+    if (privat >= RATES.strohmannCost) privat -= RATES.strohmannCost
+    else kasse -= RATES.strohmannCost
     set({
-      vereinKasse: kasse,
       privatVermoegen: privat,
-      strukturPunkte: s.strukturPunkte - RATES.franchiseUpgradeStruktur,
-      zweigvereine: s.zweigvereine.filter((z) => z.id !== zweigId),
-      cscs: [...s.cscs, club],
-      log: pushLog(s, LOG_TEMPLATES.franchiseUpgrade(branch.name), 'money'),
+      vereinKasse: kasse,
+      cscs: s.cscs.map((c) => (c.id === cscId ? { ...c, hasStrohmann: true } : c)),
+      log: pushLog(s, LOG_TEMPLATES.strohmann(club.name), 'shady'),
     })
   },
 

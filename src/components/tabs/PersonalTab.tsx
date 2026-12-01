@@ -44,13 +44,12 @@ export function PersonalTab() {
     npcs.length < RATES.npcMaxRoster &&
     scoutCd <= 0
 
-  const franchiseReady = shadyOwned.includes('csc_franchise')
   const leadReady = shadyOwned.includes('lead_playbook')
   const loyalCost = shadyOwned.includes('lead_loyal_train')
     ? RATES.cscLoyalCost * 0.8
     : RATES.cscLoyalCost
   const openCscs = cscs.filter((c) => c.manager !== 'loyal')
-  const canAppointVorstand = franchiseReady && leadReady && openCscs.length > 0
+  const canAppointVorstand = leadReady && openCscs.length > 0
 
   const vorstandKandidaten = npcs
     .filter((n) => n.role !== 'vorstand' && isVorstandSuitable(n))
@@ -75,11 +74,8 @@ export function PersonalTab() {
           Personal · Mitglieder scannen
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Geeignete Leute stecken in der Mitgliedschaft. Scoute NPCs mit Stats{' '}
-          <span className="text-emerald-300">Körperlich</span>,{' '}
-          <span className="text-sky-300">Geistig</span>,{' '}
-          <span className="text-pink-300">Linientreue</span> – und setze sie auf Stellen.
-          Vorstand geht nur über einen Franchise-CSC (Expansion) mit Vorstands-Playbook.
+          Scoute NPCs mit Stats Körperlich, Geistig, Linientreue. Für Vorstand: eher treu, nicht zu
+          schlau – dann einem beliebigen Verein zuweisen.
         </p>
         {lawyerQuit && (
           <div className="mt-3 rounded-lg border border-rose-900/50 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
@@ -97,23 +93,15 @@ export function PersonalTab() {
         <h3 className="font-display font-bold text-pink-200">Arbeiter → Vorstand</h3>
         <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-emerald-200/65">
           <li>
-            Skilltree: <span className="text-emerald-200">CSC-Franchise-Lizenz</span> +{' '}
-            <span className="text-pink-300">Vorstands-Playbook</span>
+            Skilltree: <span className="text-pink-300">Vorstands-Playbook</span> (Pfad E)
           </li>
+          <li>Expansion: mindestens einen Verein gründen</li>
           <li>
-            Expansion: Franchise-CSC gründen oder frühen Verein mit „Zum Franchise“ hochstufen
-          </li>
-          <li>
-            Hier (oder Expansion): tauglichen Arbeiter mit{' '}
-            <span className="text-pink-300">Als Vorstand</span> einem CSC zuweisen
+            Hier: tauglichen Arbeiter mit <span className="text-pink-300">Als Vorstand</span> einem
+            Verein zuweisen
           </li>
         </ol>
         <div className="mt-3 flex flex-wrap gap-2 text-[10px]">
-          <span
-            className={`rounded border px-2 py-1 ${franchiseReady ? 'border-emerald-700 text-emerald-300' : 'border-emerald-900 text-emerald-600'}`}
-          >
-            Franchise {franchiseReady ? '✓' : '✗'}
-          </span>
           <span
             className={`rounded border px-2 py-1 ${leadReady ? 'border-pink-700 text-pink-300' : 'border-emerald-900 text-emerald-600'}`}
           >
@@ -122,7 +110,7 @@ export function PersonalTab() {
           <span
             className={`rounded border px-2 py-1 ${openCscs.length > 0 ? 'border-sky-700 text-sky-300' : 'border-emerald-900 text-emerald-600'}`}
           >
-            Freie CSCs: {openCscs.length}
+            Vereine ohne linientreuen Vorstand: {openCscs.length}
           </span>
           <span className="rounded border border-pink-800/50 px-2 py-1 text-pink-300">
             Kandidaten: {vorstandKandidaten.length}
@@ -131,18 +119,16 @@ export function PersonalTab() {
         {!canAppointVorstand && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <p className="text-xs text-amber-200/80">
-              {!franchiseReady
-                ? 'Noch keine Franchise-Lizenz – Shady-Skilltree.'
-                : !leadReady
-                  ? 'Noch kein Vorstands-Playbook (Pfad E).'
-                  : 'Kein Franchise-CSC ohne linientreuen Vorstand – Expansion öffnen.'}
+              {!leadReady
+                ? 'Noch kein Vorstands-Playbook (Pfad E).'
+                : 'Kein Verein vorhanden – zuerst in Expansion gründen.'}
             </p>
             <button
               type="button"
               className="btn btn-ghost text-[10px]"
-              onClick={() => setTab(!franchiseReady || !leadReady ? 'shady' : 'expansion')}
+              onClick={() => setTab(!leadReady ? 'shady' : 'expansion')}
             >
-              {!franchiseReady || !leadReady ? 'Zum Skilltree' : 'Zur Expansion'}
+              {!leadReady ? 'Zum Skilltree' : 'Zur Expansion'}
             </button>
           </div>
         )}
@@ -252,7 +238,7 @@ export function PersonalTab() {
                     title={
                       canAppointVorstand
                         ? `Kosten ${formatEuro(loyalCost)}`
-                        : 'Franchise-CSC + Vorstands-Playbook nötig'
+                        : 'Vorstands-Playbook + Verein nötig'
                     }
                     onClick={() => {
                       setAppointFor(showAppoint ? null : n.id)
@@ -284,7 +270,7 @@ export function PersonalTab() {
               {showAppoint && canAppointVorstand && (
                 <div className="mt-3 space-y-2 rounded-lg border border-pink-900/40 bg-pink-950/20 p-2">
                   <label className="block text-[10px] uppercase tracking-wider text-pink-300/80">
-                    CSC wählen
+                    Verein wählen
                   </label>
                   <select
                     className="w-full rounded border border-pink-900/50 bg-[#0a1210] px-2 py-1.5 text-xs text-emerald-100"

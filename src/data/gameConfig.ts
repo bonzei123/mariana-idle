@@ -1,13 +1,13 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 45_000 // 45s Realzeit = 1 Spielmonat
 export const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000 // 8h
 export const AUTOSAVE_MS = 10_000
 export const MAX_LOG_ENTRIES = 80
-/** Ein Pool: Zweigverein = CSC, insgesamt max. 180 lokale Vereine. */
+/** Ein Pool: alle lokalen CSCs/Vereine, max. 180. Kein Franchise-Sonderstatus. */
 export const MAX_VEREINE = 180
 /** @deprecated Alias – gleiche Sache wie MAX_VEREINE */
 export const MAX_ZWEIGVEREINE = MAX_VEREINE
@@ -64,15 +64,14 @@ export const RATES = {
   branchStrukturCost: 5,
   strohmannCost: 3_500,
   strohmannSiphonRate: 0.04,
-  /** CSC-Franchise */
+  /** Legacy / ungenutzt – Gründung läuft über branchFoundCost */
   cscUnlockPrivat: 250_000,
   cscBaseFoundCost: 120_000,
   cscFoundCostScale: 1.12,
   cscStrukturCost: 12,
-  /** Frühen Zweig zum Franchise-CSC upgraden (Vorstand/KI möglich) */
-  franchiseUpgradeCost: 45_000,
-  franchiseUpgradeStruktur: 6,
   cscBaseMembers: 25,
+  /** Netzwerk-Lizenz (Skill): Extra-Wachstum */
+  networkPassiveBonus: 1,
   cscLoyalCost: 45_000,
   cscKiCost: 180_000,
   cscLoyalWageMonat: 3_500,
@@ -159,7 +158,7 @@ export const CLICK_ACTIONS = {
     id: 'satzung',
     label: 'Satzungs-Trickserei',
     description:
-      'Zweck: Struktur-Punkte für Zweigvereine & neue CSCs. Ohne SP keine Expansion. Später automatisierbar.',
+      'Zweck: Struktur-Punkte für neue Vereine. Ohne SP keine Expansion. Später automatisierbar.',
     cooldownMs: 1_800,
   },
 } as const
@@ -422,7 +421,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'software',
     path: 'a',
     name: 'Software- & Token-Lizenz-GmbH',
-    description: 'Monatliche IT-Gebühr pro Zweigverein. Skaliert mit Expansion.',
+    description: 'Monatliche IT-Gebühr pro Verein. Skaliert mit Expansion.',
     cost: 60_000,
     requires: ['berater'],
     shadyPoints: 2,
@@ -449,7 +448,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'holdingdach',
     path: 'a',
     name: 'Dach-Holding DE',
-    description: 'Bündelt GmbHs. +4 % Siphon, freischaltet Franchise-Skalierung.',
+    description: 'Bündelt GmbHs. +4 % Siphon, Basis für bundesweites Netzwerk.',
     cost: 350_000,
     requires: ['darlehen', 'fuhrpark'],
     shadyPoints: 3,
@@ -457,8 +456,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'csc_franchise',
     path: 'a',
-    name: 'CSC-Franchise-Lizenz',
-    description: 'Erlaubt Gründung komplett neuer CSCs (bis 100). Kern des Imperiums.',
+    name: 'Bundesweites CSC-Netzwerk',
+    description: '+3 % Siphon und +1 Mitgliederwachstum pro Verein. Kein neuer Verein-Typ – nur Skalierung.',
     cost: 500_000,
     requires: ['holdingdach'],
     shadyPoints: 4,
@@ -467,7 +466,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'konzernbilanz',
     path: 'a',
     name: 'Konzernbilanz-Optimierer',
-    description: '+5 % Siphon über alle CSCs. Zahlen tanzen, Prüfer nicken.',
+    description: '+5 % Siphon über alle Vereine. Zahlen tanzen, Prüfer nicken.',
     cost: 2_500_000,
     requires: ['csc_franchise'],
     shadyPoints: 4,
@@ -707,7 +706,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_playbook',
     path: 'e',
     name: 'Vorstands-Playbook',
-    description: 'Grundlage: CSC-Manager einsetzen (Loyal oder KI).',
+    description: 'Grundlage: an jedem Verein Vorstand (loyal) oder später KI einsetzen.',
     cost: 95_000,
     shadyPoints: 2,
   },
@@ -933,11 +932,9 @@ export const LOG_TEMPLATES = {
   unlockStrain: (name: string) => `Sorte freigeschaltet: ${name}.`,
   hire: (name: string) => `Eingestellt: ${name}. Lohn läuft über die Vereinskasse.`,
   shady: (name: string) => `GmbH-Upgrade aktiv: ${name}. Das Geflecht verdichtet sich.`,
-  branch: (city: string) => `Zweigverein gegründet: ${city}. Strohmann optional.`,
-  strohmann: (city: string) => `Strohmann-Vorstand in ${city} eingesetzt. Haftung lokal, Cashflow zentral.`,
-  cscFound: (name: string) => `Neuer CSC gegründet: ${name}. Willkommen im Imperium.`,
-  franchiseUpgrade: (name: string) =>
-    `${name} zum Franchise-CSC hochgestuft – Vorstand oder KI können eingesetzt werden.`,
+  branch: (city: string) => `Verein gegründet: ${city}. Strohmann und Vorstand optional.`,
+  strohmann: (city: string) => `Strohmann in ${city} eingesetzt. Haftung lokal, Cashflow zentral.`,
+  cscFound: (name: string) => `Neuer Verein gegründet: ${name}.`,
   cscLoyal: (name: string, npc?: string) =>
     npc
       ? `Linientreuer Vorstand ${npc} übernimmt ${name}. Treu, nicht zu schlau.`

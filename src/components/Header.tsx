@@ -51,7 +51,6 @@ export function Header() {
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
   const vertrauen = useGameStore((s) => s.vertrauen)
   const verdacht = useGameStore((s) => s.verdacht)
-  const zweigvereine = useGameStore((s) => s.zweigvereine)
   const cscs = useGameStore((s) => s.cscs)
   const finanzhaiLevel = useGameStore((s) => s.finanzhaiLevel)
   const victoryReached = useGameStore((s) => s.victoryReached)
@@ -119,7 +118,7 @@ export function Header() {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         <Stat
           label="CSC / Vereine"
-          value={`${zweigvereine.length + cscs.length}/${MAX_VEREINE}`}
+          value={`${cscs.length}/${MAX_VEREINE}`}
         />
         <Stat label="Mitglieder" value={mitglieder.toLocaleString('de-DE')} accent="emerald" />
         <Stat label={UI_COPY.kasseLabel} value={formatEuro(vereinKasse)} accent="emerald" />
