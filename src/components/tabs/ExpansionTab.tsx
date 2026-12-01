@@ -6,11 +6,13 @@ import {
   formatEuro,
   type CscManager,
 } from '../../data/gameConfig'
+import { isVorstandSuitable, npcFitness } from '../../data/npcConfig'
 import { useGameStore } from '../../store/gameStore'
 
 export function ExpansionTab() {
   const zweigvereine = useGameStore((s) => s.zweigvereine)
   const cscs = useGameStore((s) => s.cscs)
+  const npcs = useGameStore((s) => s.npcs)
   const strukturPunkte = useGameStore((s) => s.strukturPunkte)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
@@ -43,6 +45,10 @@ export function ExpansionTab() {
     ? RATES.cscLoyalCost * 0.8
     : RATES.cscLoyalCost
 
+  const freeVorstand = npcs
+    .filter((n) => n.role === 'idle' && isVorstandSuitable(n))
+    .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))
+
   return (
     <div className="space-y-4">
       <div className="card p-4">
@@ -50,8 +56,8 @@ export function ExpansionTab() {
           Expansion · Zweigvereine & CSC-Imperium
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Lokale Zweige skalieren Mariana. Ab Franchise-Lizenz gründest du bis zu {MAX_CSC} eigene CSCs
-          – mit linientreuem Vorstand oder KI-Agent.
+          CSC-Vorstände kommen aus dem Mitglieder-Scout: linientreu und möglichst nicht zu schlau.
+          Fehlt so jemand, bleibt nur der teure KI-Agent.
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1">
@@ -60,13 +66,15 @@ export function ExpansionTab() {
           <span className="rounded border border-sky-800 px-2 py-1 text-sky-300">
             {cscs.length}/{MAX_CSC} CSCs
           </span>
+          <span className="rounded border border-pink-800 px-2 py-1 text-pink-300">
+            {freeVorstand.length} Vorstandskandidaten frei
+          </span>
           <span className="rounded border border-emerald-800 px-2 py-1">
             Struktur-Punkte: {strukturPunkte}
           </span>
         </div>
       </div>
 
-      {/* Zweigvereine */}
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">Zweigvereine</h3>
         <button
@@ -113,21 +121,15 @@ export function ExpansionTab() {
         </div>
       </div>
 
-      {/* CSC Imperium */}
       <div className="card border-sky-900/40 p-4">
         <h3 className="font-display font-bold text-sky-300">CSC-Imperium (bis {MAX_CSC})</h3>
         {!franchiseReady ? (
           <p className="mt-2 text-xs text-emerald-200/55">
-            Freischaltung: Skilltree Pfad A → <strong>CSC-Franchise-Lizenz</strong> (nach Dach-Holding).
-            Zusätzlich ≥ {formatEuro(RATES.cscUnlockPrivat)} Privatvermögen für den ersten CSC.
+            Freischaltung: Skilltree Pfad A → CSC-Franchise-Lizenz. Erster CSC ab{' '}
+            {formatEuro(RATES.cscUnlockPrivat)} Privatvermögen.
           </p>
         ) : (
           <>
-            <p className="mt-2 text-xs text-emerald-200/55">
-              Jeder CSC ist ein eigener Club. Ohne Manager läuft er schwach;{' '}
-              <span className="text-pink-300">linientreu</span> ist günstig und hält Vertrauen;{' '}
-              <span className="text-sky-300">KI-Agent</span> ist teurer, aber sofort voll einsatzfähig.
-            </p>
             <button
               type="button"
               className="btn btn-primary mt-3 text-sm"
@@ -147,7 +149,7 @@ export function ExpansionTab() {
 
         {!leadReady && franchiseReady && (
           <div className="mt-3 rounded-lg border border-pink-900/40 bg-pink-950/20 p-2 text-xs text-pink-200/80">
-            Manager freischalten: Pfad E · Vorstands-Playbook. KI zusätzlich: KI-Agent Core.
+            Manager: Pfad E · Vorstands-Playbook. KI: KI-Agent Core. Kandidaten: Personal-Tab scouten.
           </div>
         )}
 
@@ -157,56 +159,70 @@ export function ExpansionTab() {
               Noch keine CSCs gegründet.
             </div>
           )}
-          {cscs.map((c) => (
-            <div key={c.id} className="rounded-lg border border-sky-900/40 bg-[#0a1210] p-3">
-              <div className="font-display font-bold text-emerald-100">{c.name}</div>
-              <div className="text-[10px] text-emerald-600">{c.region}</div>
-              <div className="mt-2 text-xs text-emerald-200/70">Mitglieder: {c.members}</div>
-              <div className="mt-1 text-xs">
-                <ManagerBadge manager={c.manager} />
-              </div>
-              {leadReady && (
-                <div className="mt-3 flex flex-col gap-1.5">
-                  <button
-                    type="button"
-                    className="btn btn-ghost text-xs"
-                    disabled={
-                      c.manager === 'loyal' ||
-                      (privatVermoegen < loyalCost && vereinKasse < loyalCost)
-                    }
-                    onClick={() => setCscManager(c.id, 'loyal')}
-                  >
-                    Linientreuer Vorstand ({formatEuro(loyalCost)})
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-haze text-xs"
-                    disabled={
-                      !kiReady ||
-                      c.manager === 'ki' ||
-                      (privatVermoegen < RATES.cscKiCost && vereinKasse < RATES.cscKiCost)
-                    }
-                    onClick={() => setCscManager(c.id, 'ki' as CscManager)}
-                    title={!kiReady ? 'KI-Agent Core im Skilltree freischalten' : undefined}
-                  >
-                    KI-Agent ({formatEuro(RATES.cscKiCost)})
-                  </button>
+          {cscs.map((c) => {
+            const assigned = npcs.find((n) => n.id === c.managerNpcId)
+            const best = freeVorstand[0]
+            return (
+              <div key={c.id} className="rounded-lg border border-sky-900/40 bg-[#0a1210] p-3">
+                <div className="font-display font-bold text-emerald-100">{c.name}</div>
+                <div className="text-[10px] text-emerald-600">{c.region}</div>
+                <div className="mt-2 text-xs text-emerald-200/70">Mitglieder: {c.members}</div>
+                <div className="mt-1 text-xs">
+                  {c.manager === 'loyal' && assigned && (
+                    <span className="text-pink-300">
+                      Vorstand: {assigned.name} (L{assigned.linientreue}/G{assigned.geistig})
+                    </span>
+                  )}
+                  {c.manager === 'ki' && <span className="text-sky-300">KI-Agent aktiv</span>}
+                  {c.manager === 'none' && (
+                    <span className="text-emerald-600">Ungeführt – Ineffizient</span>
+                  )}
                 </div>
-              )}
-            </div>
-          ))}
+                {leadReady && (
+                  <div className="mt-3 flex flex-col gap-1.5">
+                    <button
+                      type="button"
+                      className="btn btn-ghost text-xs"
+                      disabled={
+                        !best ||
+                        c.manager === 'loyal' ||
+                        (privatVermoegen < loyalCost && vereinKasse < loyalCost)
+                      }
+                      onClick={() => best && setCscManager(c.id, 'loyal', best.id)}
+                      title={
+                        best
+                          ? `${best.name} · Fitness ${npcFitness(best, 'vorstand')}`
+                          : 'Kein geeigneter NPC (Linientreue hoch, Geistig niedrig)'
+                      }
+                    >
+                      {best
+                        ? `Linientreu: ${best.name} (${formatEuro(loyalCost)})`
+                        : 'Kein treuer/dummer Kandidat'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-haze text-xs"
+                      disabled={
+                        !kiReady ||
+                        c.manager === 'ki' ||
+                        (privatVermoegen < RATES.cscKiCost && vereinKasse < RATES.cscKiCost)
+                      }
+                      onClick={() => setCscManager(c.id, 'ki' as CscManager)}
+                      title={
+                        !best
+                          ? 'Fallback: kein menschlicher Vorstand verfügbar'
+                          : 'KI-Agent Core erforderlich'
+                      }
+                    >
+                      KI-Agent Fallback ({formatEuro(RATES.cscKiCost)})
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
     </div>
   )
-}
-
-function ManagerBadge({ manager }: { manager: CscManager }) {
-  if (manager === 'loyal') {
-    return <span className="text-pink-300">Linientreuer Vorstand</span>
-  }
-  if (manager === 'ki') {
-    return <span className="text-sky-300">KI-Agent aktiv</span>
-  }
-  return <span className="text-emerald-600">Ungeführt – Ineffizient</span>
 }

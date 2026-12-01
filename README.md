@@ -8,6 +8,8 @@ Solo-Incremental-Game im Melvor-/Cookie-Clicker-Stil: Baue einen Cannabis-Social
 - Ziel: **1 Mrd. € Privatvermögen** (Ultra: 100 Mrd. mit vollem Imperium)
 - Bis zu **100 eigene CSCs** + 180 Zweigvereine
 - Riesen-Skilltree mit 5 Pfaden: GmbH, Melken, Verschleierung, **Malta Members Holding**, **Leadership (Loyal/KI)**
+- **Mitglieder-Scout:** NPCs mit Körperlich / Geistig / Linientreue auf Stellen setzen (Anbau, Ausgabe, Vorstand…)
+- CSC-Vorstand: linientreu + eher „dumm“ – sonst **KI-Agent**-Fallback
 - Krisen-Events, Offline-Fortschritt, Auto-Save, JSON-Export/Import, Prestige („Absetzen“)
 
 ## Lokal starten

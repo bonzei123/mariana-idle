@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 45_000 // 45s Realzeit = 1 Spielmonat
@@ -81,6 +81,16 @@ export const RATES = {
   maltaFeePerMemberMonat: 4.5,
   maltaTrustBonusMonat: 1.2,
   maltaSiphonBonus: 0.05,
+  /** Mitglieder-Scout / NPCs */
+  scoutCost: 350,
+  scoutCooldownMs: 4_000,
+  scoutMinMitglieder: 50,
+  scoutBatchMin: 1,
+  scoutBatchMax: 3,
+  npcMaxRoster: 40,
+  npcWageBase: 400,
+  vorstandMinLinientreue: 70,
+  vorstandMaxGeistigIdeal: 35,
 } as const
 
 export const UI_COPY = {
@@ -813,8 +823,14 @@ export const LOG_TEMPLATES = {
   branch: (city: string) => `Zweigverein gegründet: ${city}. Strohmann optional.`,
   strohmann: (city: string) => `Strohmann-Vorstand in ${city} eingesetzt. Haftung lokal, Cashflow zentral.`,
   cscFound: (name: string) => `Neuer CSC gegründet: ${name}. Willkommen im Imperium.`,
-  cscLoyal: (name: string) => `Linientreuer Vorstand in ${name} vereidigt. Günstig, gehorsam, lokal.`,
-  cscKi: (name: string) => `KI-Agent übernimmt ${name}. Teuer, skalierbar, nie im Stammtisch.`,
+  cscLoyal: (name: string, npc?: string) =>
+    npc
+      ? `Linientreuer Vorstand ${npc} übernimmt ${name}. Treu, nicht zu schlau.`
+      : `Linientreuer Vorstand in ${name} vereidigt.`,
+  cscKi: (name: string) =>
+    `KI-Agent übernimmt ${name}. Kein geeigneter linientreuer Mensch – Algorithmus springt ein.`,
+  scout: (names: string) => `Mitglieder-Scout: entdeckt ${names}.`,
+  assignNpc: (name: string, role: string) => `${name} positioniert als ${role}.`,
   maltaFee: (amount: number) => `Malta Members Holding: +${amount.toFixed(0)} € Servicegebühren → Privat.`,
   victory: () => `Ziel erreicht: 1 Mrd. Privatvermögen. Das Geflecht spannt über das Land.`,
   lawyerQuit: () =>

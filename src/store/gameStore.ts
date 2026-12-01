@@ -34,6 +34,14 @@ import {
   type StrainId,
   type TabId,
 } from '../data/gameConfig'
+import {
+  NPC_ROLES,
+  isVorstandSuitable,
+  npcFitness,
+  randomNpcName,
+  rollNpcStats,
+  type NpcRole,
+} from '../data/npcConfig'
 
 export interface LogEntry {
   id: number
@@ -67,6 +75,17 @@ export interface CscClub {
   region: string
   members: number
   manager: CscManager
+  managerNpcId: string | null
+}
+
+export interface MemberNpc {
+  id: string
+  name: string
+  koerperlich: number
+  geistig: number
+  linientreue: number
+  role: NpcRole
+  assignedCscId: string | null
 }
 
 export interface ActiveCrisis {
@@ -109,6 +128,7 @@ export interface GameState {
   shadyOwned: string[]
   zweigvereine: Zweigverein[]
   cscs: CscClub[]
+  npcs: MemberNpc[]
   claimedMilestones: string[]
   activeTab: TabId
   log: LogEntry[]
@@ -144,7 +164,10 @@ interface GameActions {
   foundBranch: () => void
   hireStrohmann: (branchId: string) => void
   foundCsc: () => void
-  setCscManager: (cscId: string, manager: CscManager) => void
+  setCscManager: (cscId: string, manager: CscManager, npcId?: string) => void
+  scoutMembers: () => void
+  assignNpc: (npcId: string, role: NpcRole) => void
+  unassignNpc: (npcId: string) => void
   resolveCrisis: (choiceId: string) => void
   dismissOffline: () => void
   openPrestige: () => void
@@ -204,6 +227,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     shadyOwned: [],
     zweigvereine: [],
     cscs: [],
+    npcs: [],
     claimedMilestones: [],
     activeTab: 'vorstand',
     log: [
@@ -290,7 +314,11 @@ function migrateSave(raw: unknown): GameState | null {
     unlockedStrains: data.unlockedStrains?.length ? data.unlockedStrains : base.unlockedStrains,
     shadyOwned: data.shadyOwned ?? [],
     zweigvereine: data.zweigvereine ?? [],
-    cscs: data.cscs ?? [],
+    cscs: (data.cscs ?? []).map((c) => ({
+      ...c,
+      managerNpcId: c.managerNpcId ?? null,
+    })),
+    npcs: data.npcs ?? [],
     claimedMilestones: data.claimedMilestones ?? [],
     log: data.log?.length ? data.log : base.log,
     cooldowns: data.cooldowns ?? {},
@@ -338,6 +366,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     rooms: state.rooms.map((r) => ({ ...r })),
     staff: { ...state.staff },
     cscs: state.cscs.map((c) => ({ ...c })),
+    npcs: state.npcs.map((n) => ({ ...n })),
   }
   // coarse simulation in 1s steps capped
   const step = 1000
@@ -365,13 +394,21 @@ function applyDelta(state: GameState, dtMs: number): GameState {
     staff: { ...state.staff },
     zweigvereine: state.zweigvereine.map((z) => ({ ...z })),
     cscs: state.cscs.map((c) => ({ ...c })),
+    npcs: state.npcs.map((n) => ({ ...n })),
   }
 
   const monthFrac = dtMs / MONTH_MS
   s.monthAcc += dtMs
 
-  // Grow progress
-  const growSpeed = 1 + s.staff.grower * 0.08
+  // Grow progress – Staff-Counts + NPC-Anbau (Körperlich)
+  const anbauNpcs = s.npcs.filter((n) => n.role === 'anbau')
+  const anbauBonus =
+    anbauNpcs.reduce((a, n) => a + n.koerperlich, 0) / 100 / Math.max(1, anbauNpcs.length || 1)
+  const growSpeed =
+    1 +
+    s.staff.grower * 0.08 +
+    anbauNpcs.length * 0.06 +
+    (anbauNpcs.length ? anbauBonus * 0.35 : 0)
   const strainMap = Object.fromEntries(STRAINS.map((x) => [x.id, x])) as Record<StrainId, (typeof STRAINS)[0]>
 
   for (const room of s.rooms) {
@@ -409,15 +446,28 @@ function applyDelta(state: GameState, dtMs: number): GameState {
     }
   }
 
-  // Trim & distribute (bottleneck: 95% of fees stay because distribution is limited)
+  // Trim & distribute – NPCs (Körperlich/Geistig) verstärken Kapazität
+  const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
+  const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
+  const ernteStat =
+    ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
+    Math.max(1, ernteNpcs.length)
+  const ausgabeStat =
+    ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
+
   const trimCap =
-    (RATES.trimCapacityBase + s.staff.ernter * RATES.trimCapacityBase * 0.12) * monthFrac
+    (RATES.trimCapacityBase +
+      s.staff.ernter * RATES.trimCapacityBase * 0.12 +
+      ernteNpcs.length * RATES.trimCapacityBase * 0.1 * (0.5 + ernteStat / 200)) *
+    monthFrac
   const canTrim = Math.min(s.cannabisVorrat, trimCap)
   s.cannabisVorrat -= canTrim
   s.trimmedBuffer += canTrim
 
   const distCap =
-    (RATES.distributionCapacityBase + s.staff.ausgabe * RATES.distributionCapacityBase * 0.1) *
+    (RATES.distributionCapacityBase +
+      s.staff.ausgabe * RATES.distributionCapacityBase * 0.1 +
+      ausgabeNpcs.length * RATES.distributionCapacityBase * 0.12 * (0.4 + ausgabeStat / 150)) *
     monthFrac
   const distributed = Math.min(s.trimmedBuffer, distCap)
   s.trimmedBuffer -= distributed
@@ -488,6 +538,7 @@ function settleMonth(state: GameState): GameState {
     staff: { ...state.staff },
     rooms: state.rooms.map((r) => ({ ...r })),
     cscs: state.cscs.map((c) => ({ ...c })),
+    npcs: state.npcs.map((n) => ({ ...n })),
   }
 
   const branchMembers = s.zweigvereine.reduce((a, z) => a + z.members, 0)
@@ -514,6 +565,17 @@ function settleMonth(state: GameState): GameState {
   for (const c of s.cscs) {
     if (c.manager === 'loyal') expenses += loyalWage
     if (c.manager === 'ki') expenses += kiWage
+  }
+
+  // NPC wages (Mitglieder auf Stellen)
+  for (const n of s.npcs) {
+    if (n.role === 'idle') continue
+    const def = NPC_ROLES.find((r) => r.id === n.role)
+    const mult = def?.wageMult ?? 1
+    // dümmer/treuer Vorstand ist billiger
+    const vorstandDiscount =
+      n.role === 'vorstand' ? 1 - Math.max(0, (45 - n.geistig) / 200) : 1
+    expenses += RATES.npcWageBase * mult * vorstandDiscount
   }
 
   for (const room of s.rooms) {
@@ -635,11 +697,13 @@ function settleMonth(state: GameState): GameState {
   }))
   const newBranchMembers = s.zweigvereine.reduce((a, z) => a + (z.hasStrohmann ? 2 : 1), 0)
 
-  // CSC growth
+  // CSC growth – linientreue NPCs skalieren etwas mit ihrer Treue
   s.cscs = s.cscs.map((c) => {
     let add = RATES.cscPassiveMembersNone
     if (c.manager === 'loyal') {
-      add = RATES.cscPassiveMembersLoyal + (hasShady(s, 'lead_loyal_network') ? 1 : 0)
+      const npc = s.npcs.find((n) => n.id === c.managerNpcId)
+      const treueBonus = npc ? Math.floor(npc.linientreue / 40) : 0
+      add = RATES.cscPassiveMembersLoyal + (hasShady(s, 'lead_loyal_network') ? 1 : 0) + treueBonus
     } else if (c.manager === 'ki') {
       add =
         RATES.cscPassiveMembersKi +
@@ -970,6 +1034,7 @@ export const useGameStore = create<Store>((set, get) => ({
       region: slot.region,
       members: slot.baseMembers,
       manager: 'none',
+      managerNpcId: null,
     }
     set({
       vereinKasse: kasse,
@@ -981,42 +1046,167 @@ export const useGameStore = create<Store>((set, get) => ({
     })
   },
 
-  setCscManager: (cscId, manager) => {
+  setCscManager: (cscId, manager, npcId) => {
     const s = get()
     if (!hasShady(s, 'lead_playbook')) return
     if (manager === 'ki' && !hasShady(s, 'lead_ki_core')) return
-    if (manager === 'loyal' && !hasShady(s, 'lead_playbook')) return
     const club = s.cscs.find((c) => c.id === cscId)
-    if (!club || club.manager === manager) return
+    if (!club) return
 
-    let cost = 0
-    if (manager === 'loyal') {
-      cost = hasShady(s, 'lead_loyal_train') ? RATES.cscLoyalCost * 0.8 : RATES.cscLoyalCost
-    } else if (manager === 'ki') {
-      cost = RATES.cscKiCost
+    let npcs = s.npcs.map((n) => ({ ...n }))
+    // detach previous NPC vorstand
+    if (club.managerNpcId) {
+      npcs = npcs.map((n) =>
+        n.id === club.managerNpcId
+          ? { ...n, role: 'idle' as NpcRole, assignedCscId: null }
+          : n,
+      )
     }
-    if (manager !== 'none' && s.privatVermoegen < cost && s.vereinKasse < cost) return
 
-    let privat = s.privatVermoegen
-    let kasse = s.vereinKasse
-    if (manager !== 'none') {
+    if (manager === 'loyal') {
+      const candidate = npcId
+        ? npcs.find((n) => n.id === npcId)
+        : npcs
+            .filter(
+              (n) =>
+                (n.role === 'idle' || n.assignedCscId === cscId) &&
+                isVorstandSuitable(n),
+            )
+            .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))[0]
+
+      if (!candidate || !isVorstandSuitable(candidate)) return
+
+      let cost = hasShady(s, 'lead_loyal_train') ? RATES.cscLoyalCost * 0.8 : RATES.cscLoyalCost
+      if (s.privatVermoegen < cost && s.vereinKasse < cost) return
+      let privat = s.privatVermoegen
+      let kasse = s.vereinKasse
       if (privat >= cost) privat -= cost
       else kasse -= cost
+
+      npcs = npcs.map((n) =>
+        n.id === candidate.id
+          ? { ...n, role: 'vorstand' as NpcRole, assignedCscId: cscId }
+          : n,
+      )
+
+      set({
+        privatVermoegen: privat,
+        vereinKasse: kasse,
+        npcs,
+        cscs: s.cscs.map((c) =>
+          c.id === cscId
+            ? { ...c, manager: 'loyal', managerNpcId: candidate.id }
+            : c,
+        ),
+        log: pushLog(s, LOG_TEMPLATES.cscLoyal(club.name, candidate.name), 'shady'),
+      })
+      return
     }
 
-    const text =
-      manager === 'loyal'
-        ? LOG_TEMPLATES.cscLoyal(club.name)
-        : manager === 'ki'
-          ? LOG_TEMPLATES.cscKi(club.name)
-          : `${club.name}: Manager entfernt.`
+    if (manager === 'ki') {
+      const cost = RATES.cscKiCost
+      if (s.privatVermoegen < cost && s.vereinKasse < cost) return
+      let privat = s.privatVermoegen
+      let kasse = s.vereinKasse
+      if (privat >= cost) privat -= cost
+      else kasse -= cost
+      set({
+        privatVermoegen: privat,
+        vereinKasse: kasse,
+        npcs,
+        cscs: s.cscs.map((c) =>
+          c.id === cscId ? { ...c, manager: 'ki', managerNpcId: null } : c,
+        ),
+        log: pushLog(s, LOG_TEMPLATES.cscKi(club.name), 'shady'),
+      })
+      return
+    }
+
+    // none
+    set({
+      npcs,
+      cscs: s.cscs.map((c) =>
+        c.id === cscId ? { ...c, manager: 'none', managerNpcId: null } : c,
+      ),
+      log: pushLog(s, `${club.name}: Manager entfernt.`, 'info'),
+    })
+  },
+
+  scoutMembers: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.scout ?? 0) > now) return
+    if (s.mitglieder < RATES.scoutMinMitglieder) return
+    if (s.vereinKasse < RATES.scoutCost) return
+    if (s.npcs.length >= RATES.npcMaxRoster) return
+
+    const room = RATES.npcMaxRoster - s.npcs.length
+    const batch = Math.min(
+      room,
+      RATES.scoutBatchMin +
+        Math.floor(Math.random() * (RATES.scoutBatchMax - RATES.scoutBatchMin + 1)),
+    )
+    const found: MemberNpc[] = []
+    for (let i = 0; i < batch; i++) {
+      const stats = rollNpcStats()
+      found.push({
+        id: `npc-${now}-${i}-${Math.floor(Math.random() * 9999)}`,
+        name: randomNpcName(),
+        ...stats,
+        role: 'idle',
+        assignedCscId: null,
+      })
+    }
 
     set({
-      privatVermoegen: privat,
-      vereinKasse: kasse,
-      cscs: s.cscs.map((c) => (c.id === cscId ? { ...c, manager } : c)),
-      log: pushLog(s, text, 'shady'),
+      vereinKasse: s.vereinKasse - RATES.scoutCost,
+      npcs: [...s.npcs, ...found],
+      cooldowns: { ...s.cooldowns, scout: now + RATES.scoutCooldownMs },
+      log: pushLog(s, LOG_TEMPLATES.scout(found.map((f) => f.name).join(', ')), 'info'),
     })
+  },
+
+  assignNpc: (npcId, role) => {
+    const s = get()
+    const npc = s.npcs.find((n) => n.id === npcId)
+    if (!npc) return
+    if (role === 'vorstand') return // Vorstand nur über CSC-Zuweisung
+
+    if (role !== 'idle') {
+      const def = NPC_ROLES.find((r) => r.id === role)
+      if (!def) return
+      const used = s.npcs.filter((n) => n.role === role).length
+      // if reassigning same person, don't double-count
+      const already = npc.role === role ? 1 : 0
+      if (used - already >= def.maxSlots) return
+    }
+
+    // clear CSC link if leaving vorstand
+    let cscs = s.cscs
+    if (npc.role === 'vorstand' && npc.assignedCscId) {
+      cscs = s.cscs.map((c) =>
+        c.id === npc.assignedCscId ? { ...c, manager: 'none', managerNpcId: null } : c,
+      )
+    }
+
+    set({
+      cscs,
+      npcs: s.npcs.map((n) =>
+        n.id === npcId ? { ...n, role, assignedCscId: null } : n,
+      ),
+      log: pushLog(
+        s,
+        LOG_TEMPLATES.assignNpc(
+          npc.name,
+          role === 'idle' ? 'ohne Stelle' : (NPC_ROLES.find((r) => r.id === role)?.label ?? role),
+        ),
+        'info',
+      ),
+    })
+  },
+
+  unassignNpc: (npcId) => {
+    get().assignNpc(npcId, 'idle')
   },
 
   resolveCrisis: (choiceId) => {
