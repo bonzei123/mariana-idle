@@ -1,4 +1,11 @@
-import { UI_COPY, formatEuro, formatGrams, MAX_ZWEIGVEREINE } from '../data/gameConfig'
+import {
+  GOAL_PRIVAT,
+  MAX_CSC,
+  MAX_ZWEIGVEREINE,
+  UI_COPY,
+  formatEuro,
+  formatGrams,
+} from '../data/gameConfig'
 import { useGameStore } from '../store/gameStore'
 import { CannabisLeaf } from './CannabisIcons'
 
@@ -44,11 +51,14 @@ export function Header() {
   const vertrauen = useGameStore((s) => s.vertrauen)
   const verdacht = useGameStore((s) => s.verdacht)
   const zweigvereine = useGameStore((s) => s.zweigvereine)
+  const cscs = useGameStore((s) => s.cscs)
   const finanzhaiLevel = useGameStore((s) => s.finanzhaiLevel)
+  const victoryReached = useGameStore((s) => s.victoryReached)
   const openPrestige = useGameStore((s) => s.openPrestige)
   const save = useGameStore((s) => s.save)
   const exportSave = useGameStore((s) => s.exportSave)
   const importSave = useGameStore((s) => s.importSave)
+  const goalPct = Math.min(100, (privatVermoegen / GOAL_PRIVAT) * 100)
 
   const onExport = () => {
     const data = exportSave()
@@ -83,15 +93,26 @@ export function Header() {
             {UI_COPY.title}
           </div>
           <div className="text-xs text-emerald-400/70">{UI_COPY.subtitle}</div>
+          {victoryReached && (
+            <div className="text-[10px] font-display font-bold text-amber-400">1 Mrd. erreicht</div>
+          )}
         </div>
       </div>
 
       <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        <Stat label="Verein" value={`${UI_COPY.vereinName.split(' ')[0]} · ${zweigvereine.length}/${MAX_ZWEIGVEREINE}`} />
+        <Stat
+          label="Zweig / CSC"
+          value={`${zweigvereine.length}/${MAX_ZWEIGVEREINE} · ${cscs.length}/${MAX_CSC}`}
+        />
         <Stat label="Mitglieder" value={mitglieder.toLocaleString('de-DE')} accent="emerald" />
         <Stat label={UI_COPY.kasseLabel} value={formatEuro(vereinKasse)} accent="emerald" />
         <Stat label={UI_COPY.privatLabel} value={formatEuro(privatVermoegen)} accent="gold" />
         <Stat label={UI_COPY.vorratLabel} value={formatGrams(cannabisVorrat)} />
+        <Stat
+          label={UI_COPY.goalLabel}
+          value={`${goalPct.toFixed(1)}% / 1 Mrd`}
+          accent="gold"
+        />
         {finanzhaiLevel > 0 && (
           <Stat label="Finanzhai" value={`Lv. ${finanzhaiLevel}`} accent="gold" />
         )}
@@ -100,6 +121,15 @@ export function Header() {
       <div className="flex w-full flex-col gap-2 md:w-56 lg:w-64">
         <Meter label={UI_COPY.vertrauenLabel} value={vertrauen} kind="trust" />
         <Meter label={UI_COPY.verdachtLabel} value={verdacht} kind="heat" />
+        <div>
+          <div className="mb-1 flex justify-between text-[10px] uppercase tracking-wider text-amber-200/60">
+            <span>Ziel 1 Mrd</span>
+            <span>{goalPct.toFixed(0)}%</span>
+          </div>
+          <div className="progress-track">
+            <div className="progress-fill warn" style={{ width: `${goalPct}%` }} />
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-1.5 shrink-0">

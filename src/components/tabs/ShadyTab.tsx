@@ -15,7 +15,7 @@ export function ShadyTab() {
   const buyShady = useGameStore((s) => s.buyShady)
   const siphonPreview = useGameStore((s) => getSiphonPreview(s))
 
-  const paths: ShadyPath[] = ['a', 'b', 'c']
+  const paths: ShadyPath[] = ['a', 'b', 'c', 'd', 'e']
 
   return (
     <div className="space-y-4">
@@ -27,7 +27,7 @@ export function ShadyTab() {
               Shady Skilltree & GmbH-Geflecht
             </h2>
             <p className="mt-1 text-sm text-emerald-200/60">
-              Das Herzstück: Vereinsgeld legal-grauzonig aufs Privatkonto schöpfen.
+              Fünf Pfade: GmbH, Melken, Verschleierung, Malta Holding, Leadership (Loyal/KI).
             </p>
           </div>
         </div>
@@ -40,6 +40,9 @@ export function ShadyTab() {
           </span>
           <span className="rounded border border-amber-700/40 px-2 py-1 text-amber-400">
             Privat {formatEuro(privatVermoegen)}
+          </span>
+          <span className="rounded border border-sky-800/50 px-2 py-1 text-sky-300">
+            5 Pfade · {['a', 'b', 'c', 'd', 'e'].length} Bäume
           </span>
         </div>
       </div>

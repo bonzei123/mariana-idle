@@ -5,7 +5,9 @@ Solo-Incremental-Game im Melvor-/Cookie-Clicker-Stil: Baue einen Cannabis-Social
 ## Features
 
 - Zwei Währungen: Vereinskasse (gemeinützig) vs. Privatvermögen / Offshore (Highscore)
-- Klick-Akquise, Grow-Hallen mit Schimmel-Risiko, Personal, Shady-Skilltree, bis zu 180 Zweigvereine
+- Ziel: **1 Mrd. € Privatvermögen** (Ultra: 100 Mrd. mit vollem Imperium)
+- Bis zu **100 eigene CSCs** + 180 Zweigvereine
+- Riesen-Skilltree mit 5 Pfaden: GmbH, Melken, Verschleierung, **Malta Members Holding**, **Leadership (Loyal/KI)**
 - Krisen-Events, Offline-Fortschritt, Auto-Save, JSON-Export/Import, Prestige („Absetzen“)
 
 ## Lokal starten

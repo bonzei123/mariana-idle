@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 1
+export const SAVE_VERSION = 2
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 45_000 // 45s Realzeit = 1 Spielmonat
@@ -8,7 +8,12 @@ export const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000 // 8h
 export const AUTOSAVE_MS = 10_000
 export const MAX_LOG_ENTRIES = 80
 export const MAX_ZWEIGVEREINE = 180
+export const MAX_CSC = 100
 export const MAX_MITGLIEDER = 18_000
+/** Primäres Endziel (erreichbar mit Skilltree + ~30–50 CSCs). */
+export const GOAL_PRIVAT = 1_000_000_000
+/** Ultra-Endgame-Marke mit vollem 100-CSC-Imperium. */
+export const GOAL_PRIVAT_ULTRA = 100_000_000_000
 
 export const START = {
   vereinKasse: 500,
@@ -55,6 +60,27 @@ export const RATES = {
   branchStrukturCost: 5,
   strohmannCost: 3_500,
   strohmannSiphonRate: 0.04,
+  /** CSC-Franchise */
+  cscUnlockPrivat: 250_000,
+  cscBaseFoundCost: 120_000,
+  cscFoundCostScale: 1.12,
+  cscStrukturCost: 12,
+  cscBaseMembers: 25,
+  cscLoyalCost: 45_000,
+  cscKiCost: 180_000,
+  cscLoyalWageMonat: 3_500,
+  cscKiWageMonat: 12_000,
+  cscLoyalSiphon: 0.06,
+  cscKiSiphon: 0.11,
+  cscLoyalTrustBonus: 0.8,
+  cscKiVerdachtMonat: 0.35,
+  cscPassiveMembersLoyal: 3,
+  cscPassiveMembersKi: 5,
+  cscPassiveMembersNone: 1,
+  /** Malta Members Holding */
+  maltaFeePerMemberMonat: 4.5,
+  maltaTrustBonusMonat: 1.2,
+  maltaSiphonBonus: 0.05,
 } as const
 
 export const UI_COPY = {
@@ -75,6 +101,10 @@ export const UI_COPY = {
   exportOk: 'Save als JSON exportiert.',
   importOk: 'Save importiert.',
   importFail: 'Import fehlgeschlagen – Datei ungültig.',
+  goalLabel: 'Ziel: Privatvermögen',
+  cscLabel: 'CSC-Imperium',
+  victoryTitle: 'Imperium erreicht',
+  victoryBody: '1 Milliarde Privatvermögen. Das Firmengeflecht ist flächendeckend.',
 } as const
 
 export type TabId =
@@ -271,7 +301,7 @@ export const STAFF: StaffDef[] = [
 
 export const LAWYER_QUIT_SHADY_LEVEL = 6
 
-export type ShadyPath = 'a' | 'b' | 'c'
+export type ShadyPath = 'a' | 'b' | 'c' | 'd' | 'e'
 
 export interface ShadyUpgradeDef {
   id: string
@@ -312,6 +342,15 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     shadyPoints: 2,
   },
   {
+    id: 'fuhrpark',
+    path: 'a',
+    name: 'Fuhrpark-Leasing-GmbH',
+    description: '+2 % Siphon. Jeder Grow-Raum „braucht“ Leasingfahrzeuge.',
+    cost: 85_000,
+    requires: ['immobilien'],
+    shadyPoints: 2,
+  },
+  {
     id: 'darlehen',
     path: 'a',
     name: 'Darlehens-Karussell',
@@ -320,6 +359,34 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     requires: ['immobilien', 'software'],
     shadyPoints: 3,
   },
+  {
+    id: 'holdingdach',
+    path: 'a',
+    name: 'Dach-Holding DE',
+    description: 'Bündelt GmbHs. +4 % Siphon, freischaltet Franchise-Skalierung.',
+    cost: 350_000,
+    requires: ['darlehen', 'fuhrpark'],
+    shadyPoints: 3,
+  },
+  {
+    id: 'csc_franchise',
+    path: 'a',
+    name: 'CSC-Franchise-Lizenz',
+    description: 'Erlaubt Gründung komplett neuer CSCs (bis 100). Kern des Imperiums.',
+    cost: 500_000,
+    requires: ['holdingdach'],
+    shadyPoints: 4,
+  },
+  {
+    id: 'konzernbilanz',
+    path: 'a',
+    name: 'Konzernbilanz-Optimierer',
+    description: '+5 % Siphon über alle CSCs. Zahlen tanzen, Prüfer nicken.',
+    cost: 2_500_000,
+    requires: ['csc_franchise'],
+    shadyPoints: 4,
+  },
+
   // Path B – Mitglieder-Melkmaschine
   {
     id: 'autoverlaengerung',
@@ -356,6 +423,34 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     requires: ['mahnwesen', 'rhetorik'],
     shadyPoints: 3,
   },
+  {
+    id: 'warteliste',
+    path: 'b',
+    name: 'Wartelisten-Premium',
+    description: 'Mitglieder zahlen für „Priorität“. +10 % Beiträge, leichtes Vertrauen+.',
+    cost: 150_000,
+    requires: ['tokenupsell'],
+    shadyPoints: 2,
+  },
+  {
+    id: 'communityapp',
+    path: 'b',
+    name: 'Community-App mit In-App-Käufen',
+    description: '+8 % Beiträge. Digitale Tokens, analoge Enttäuschung.',
+    cost: 280_000,
+    requires: ['warteliste'],
+    shadyPoints: 3,
+  },
+  {
+    id: 'loyalitytrap',
+    path: 'b',
+    name: 'Treuepunkte-Falle',
+    description: 'Austritt kostet Punkte. −Vertrauensverlust, +Inkasso-Druck.',
+    cost: 420_000,
+    requires: ['communityapp', 'mahnwesen'],
+    shadyPoints: 3,
+  },
+
   // Path C – Verschleierung
   {
     id: 'kontovollmacht',
@@ -392,12 +487,175 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     requires: ['schimmel', 'strohmann_skill'],
     shadyPoints: 4,
   },
+  {
+    id: 'aktenkeller',
+    path: 'c',
+    name: 'Aktenkeller-Protokoll',
+    description: 'Krisen-Timeouts halbieren Verdachtszuwachs.',
+    cost: 160_000,
+    requires: ['schimmel'],
+    shadyPoints: 2,
+  },
+  {
+    id: 'pr_schild',
+    path: 'c',
+    name: 'PR-Schild & Gutachten-Abo',
+    description: '−0.4 Verdacht/Monat dauerhaft. Teure Legitimität.',
+    cost: 320_000,
+    requires: ['aktenkeller', 'offshore'],
+    shadyPoints: 3,
+  },
+  {
+    id: 'schattenbuch',
+    path: 'c',
+    name: 'Schattenbuchhaltung 2.0',
+    description: '+3 % Siphon, prüfungssicher formatiert.',
+    cost: 750_000,
+    requires: ['pr_schild'],
+    shadyPoints: 4,
+  },
+
+  // Path D – Malta Members Holding
+  {
+    id: 'malta_shell',
+    path: 'd',
+    name: 'Malta Members Holding (Shell)',
+    description: 'Briefkastenfirma in Malta. Schaltet Holding-Gebühren & Zufriedenheits-Layer frei.',
+    cost: 220_000,
+    shadyPoints: 3,
+  },
+  {
+    id: 'malta_fees',
+    path: 'd',
+    name: 'EU-Mitglieder-Servicegebühr',
+    description: 'Pro Mitglied monatlich Holding-Gebühr → Privatvermögen. Vertrauen steigt leicht.',
+    cost: 380_000,
+    requires: ['malta_shell'],
+    shadyPoints: 3,
+  },
+  {
+    id: 'malta_passport',
+    path: 'd',
+    name: '„Digital Membership Passport“',
+    description: '+Vertrauen/Monat. Mitglieder fühlen sich europäisch betreut.',
+    cost: 450_000,
+    requires: ['malta_shell'],
+    shadyPoints: 2,
+  },
+  {
+    id: 'malta_siphon',
+    path: 'd',
+    name: 'Cross-Border Cost Sharing',
+    description: '+5 % globaler Siphon über Malta-Routing.',
+    cost: 900_000,
+    requires: ['malta_fees', 'malta_passport'],
+    shadyPoints: 4,
+  },
+  {
+    id: 'malta_vault',
+    path: 'd',
+    name: 'Valletta Vault',
+    description: 'Privatvermögen +3 %/Monat zusätzlich zur Offshore-Holding.',
+    cost: 1_800_000,
+    requires: ['malta_siphon'],
+    shadyPoints: 4,
+  },
+  {
+    id: 'malta_loyalty',
+    path: 'd',
+    name: 'Mediterranean Loyalty Desk',
+    description: 'Starke Vertrauensregeneration. Beschwerden landen in der Warteschlange auf Maltesisch.',
+    cost: 1_200_000,
+    requires: ['malta_passport', 'malta_fees'],
+    shadyPoints: 3,
+  },
+  {
+    id: 'malta_empire',
+    path: 'd',
+    name: 'Pan-EU Members Hub',
+    description: 'Jeder CSC zahlt Malta-Lizenz. Skaliert hart mit CSC-Anzahl.',
+    cost: 5_000_000,
+    requires: ['malta_vault', 'malta_loyalty'],
+    shadyPoints: 5,
+  },
+
+  // Path E – Leadership: Loyal vs KI
+  {
+    id: 'lead_playbook',
+    path: 'e',
+    name: 'Vorstands-Playbook',
+    description: 'Grundlage: CSC-Manager einsetzen (Loyal oder KI).',
+    cost: 95_000,
+    shadyPoints: 2,
+  },
+  {
+    id: 'lead_loyal_train',
+    path: 'e',
+    name: 'Linientreue-Schulung',
+    description: 'Loyal-Vorstände günstiger (−20 %) und +Vertrauen vor Ort.',
+    cost: 140_000,
+    requires: ['lead_playbook'],
+    shadyPoints: 2,
+  },
+  {
+    id: 'lead_loyal_network',
+    path: 'e',
+    name: 'Linientreue-Netzwerk',
+    description: 'Loyal-Manager: +2 % Siphon, Mitgliederwachstum +1.',
+    cost: 320_000,
+    requires: ['lead_loyal_train'],
+    shadyPoints: 3,
+  },
+  {
+    id: 'lead_ki_core',
+    path: 'e',
+    name: 'KI-Agent Core („Vorstands-LLM“)',
+    description: 'Schaltet KI-Manager frei. Teurer, aber CSC sofort vollautomatisch leitbar.',
+    cost: 400_000,
+    requires: ['lead_playbook'],
+    shadyPoints: 3,
+  },
+  {
+    id: 'lead_ki_ops',
+    path: 'e',
+    name: 'KI-Ops Autopilot',
+    description: 'KI-Manager: +Siphon, mehr Mitglieder/Monat, leichter Verdacht+.',
+    cost: 650_000,
+    requires: ['lead_ki_core'],
+    shadyPoints: 3,
+  },
+  {
+    id: 'lead_ki_swarm',
+    path: 'e',
+    name: 'KI-Agenten-Schwarm',
+    description: 'KI-Kosten −25 %, alle KI-CSCs +Mitglieder-Tick.',
+    cost: 2_200_000,
+    requires: ['lead_ki_ops'],
+    shadyPoints: 4,
+  },
+  {
+    id: 'lead_hybrid',
+    path: 'e',
+    name: 'Hybrid-Governance',
+    description: 'Loyal + KI kombiniert: global +4 % Siphon wenn beide Typen im Imperium.',
+    cost: 3_500_000,
+    requires: ['lead_loyal_network', 'lead_ki_ops'],
+    shadyPoints: 5,
+  },
 ]
 
 export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; color: string }> = {
   a: { title: 'Pfad A · GmbH-Konstrukt', color: '#10b981' },
   b: { title: 'Pfad B · Mitglieder-Melkmaschine', color: '#f59e0b' },
   c: { title: 'Pfad C · Verschleierung & Konten', color: '#a855f7' },
+  d: { title: 'Pfad D · Malta Members Holding', color: '#38bdf8' },
+  e: { title: 'Pfad E · Leadership (Loyal / KI)', color: '#f472b6' },
+}
+
+export type CscManager = 'none' | 'loyal' | 'ki'
+
+export function cscFoundCost(ownedCount: number): number {
+  return Math.floor(RATES.cscBaseFoundCost * Math.pow(RATES.cscFoundCostScale, ownedCount))
 }
 
 export interface CityDef {
@@ -450,6 +708,16 @@ export function getBranchSlot(index: number): CityDef {
     name: `${base.name} ${wave + 1}`,
     region: base.region,
     baseMembers: Math.max(15, Math.floor(base.baseMembers * (0.7 - wave * 0.05))),
+  }
+}
+
+export function getCscSlot(index: number): CityDef {
+  const slot = getBranchSlot(index + 3) // offset so first CSC isn't always Göttingen clone
+  return {
+    ...slot,
+    id: `csc-${slot.id}`,
+    name: `CSC ${slot.name}`,
+    baseMembers: Math.max(RATES.cscBaseMembers, Math.floor(slot.baseMembers * 0.7)),
   }
 }
 
@@ -544,6 +812,11 @@ export const LOG_TEMPLATES = {
   shady: (name: string) => `GmbH-Upgrade aktiv: ${name}. Das Geflecht verdichtet sich.`,
   branch: (city: string) => `Zweigverein gegründet: ${city}. Strohmann optional.`,
   strohmann: (city: string) => `Strohmann-Vorstand in ${city} eingesetzt. Haftung lokal, Cashflow zentral.`,
+  cscFound: (name: string) => `Neuer CSC gegründet: ${name}. Willkommen im Imperium.`,
+  cscLoyal: (name: string) => `Linientreuer Vorstand in ${name} vereidigt. Günstig, gehorsam, lokal.`,
+  cscKi: (name: string) => `KI-Agent übernimmt ${name}. Teuer, skalierbar, nie im Stammtisch.`,
+  maltaFee: (amount: number) => `Malta Members Holding: +${amount.toFixed(0)} € Servicegebühren → Privat.`,
+  victory: () => `Ziel erreicht: 1 Mrd. Privatvermögen. Das Geflecht spannt über das Land.`,
   lawyerQuit: () =>
     'Vereins-Anwalt legt Mandat nieder: „Das überschreitet meine Compliance-Grenze.“',
   crisis: (title: string) => `Krise: ${title}`,
