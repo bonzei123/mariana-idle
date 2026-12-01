@@ -35,24 +35,25 @@ export function VorstandTab() {
   }, [])
 
   useEffect(() => {
-    floating.forEach((f) => {
-      const t = window.setTimeout(() => clearFloating(f.id), 1100)
-      return () => clearTimeout(t)
-    })
+    if (floating.length === 0) return
+    const timers = floating.map((f) =>
+      window.setTimeout(() => clearFloating(f.id), 1600),
+    )
+    return () => timers.forEach((t) => clearTimeout(t))
   }, [floating, clearFloating])
 
   const spawnParticles = useCallback((cx: number, cy: number) => {
-    const batch: Particle[] = Array.from({ length: 8 }, () => ({
+    const batch: Particle[] = Array.from({ length: 10 }, () => ({
       id: particleSeq++,
-      x: cx,
-      y: cy,
-      dx: (Math.random() - 0.5) * 80,
-      dy: -20 - Math.random() * 60,
+      x: cx + (Math.random() - 0.5) * 8,
+      y: cy + (Math.random() - 0.5) * 6,
+      dx: (Math.random() - 0.5) * 100,
+      dy: -30 - Math.random() * 70,
     }))
     setParticles((p) => [...p, ...batch])
     window.setTimeout(() => {
       setParticles((p) => p.filter((x) => !batch.find((b) => b.id === x.id)))
-    }, 900)
+    }, 1200)
   }, [])
 
   const onBudClick = (e: React.MouseEvent) => {
@@ -101,16 +102,16 @@ export function VorstandTab() {
         {particles.map((p) => (
           <div
             key={p.id}
-            className="pointer-events-none absolute z-20 transition-all duration-700"
+            className="pointer-events-none absolute z-20"
             style={{
               left: `${p.x}%`,
               top: `${p.y}%`,
-              transform: `translate(${p.dx}px, ${p.dy}px)`,
-              opacity: 0,
-              animation: 'float-up 0.9s ease-out forwards',
+              ['--fx-dx' as string]: `${p.dx}px`,
+              ['--fx-dy' as string]: `${p.dy}px`,
+              animation: 'leaf-burst 1.1s ease-out forwards',
             }}
           >
-            <ParticleLeaf size={14 + Math.random() * 8} />
+            <ParticleLeaf size={12 + (p.id % 8)} />
           </div>
         ))}
 
@@ -118,7 +119,11 @@ export function VorstandTab() {
           <div
             key={f.id}
             className="float-num absolute z-30"
-            style={{ left: `${f.x}%`, top: `${f.y}%`, color: f.color }}
+            style={{
+              left: `calc(${f.x}% + ${(f.id % 5) * 6 - 12}px)`,
+              top: `calc(${f.y}% - 8px)`,
+              color: f.color,
+            }}
           >
             {f.text}
           </div>
