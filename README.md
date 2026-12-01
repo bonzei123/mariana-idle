@@ -2,48 +2,52 @@
 
 Solo-Incremental-Game im Melvor-/Cookie-Clicker-Stil: Baue einen Cannabis-Social-Club auf, fülle die **Vereinskasse** – und schöpfe über ein satirisches **GmbH-Firmengeflecht** Privatvermögen ab.
 
-## Features
+## Starten (Docker)
 
-- Zwei Währungen: Vereinskasse (gemeinützig) vs. Privatvermögen / Offshore (Highscore)
-- Ziel: **1 Mrd. € Privatvermögen** (Ultra: 100 Mrd. mit vollem Imperium)
-- Bis zu **100 eigene CSCs** + 180 Zweigvereine
-- Riesen-Skilltree mit 5 Pfaden: GmbH, Melken, Verschleierung, **Malta Members Holding**, **Leadership (Loyal/KI)**
-- **Mitglieder-Scout:** NPCs mit Körperlich / Geistig / Linientreue auf Stellen setzen (Anbau, Ausgabe, Vorstand…)
-- CSC-Vorstand: linientreu + eher „dumm“ – sonst **KI-Agent**-Fallback
-- Krisen-Events, Offline-Fortschritt, Auto-Save, JSON-Export/Import, Prestige („Absetzen“)
-
-## Lokal starten
+Voraussetzung: Docker + Docker Compose.
 
 ```bash
-npm install
-npm run dev
-```
-
-Dev-Server: Port **3847** (`http://localhost:3847`).
-
-```bash
-npm run build
-npm run preview
-```
-
-## Docker
-
-```bash
+git clone https://github.com/bonzei123/mariana-idle.git
+cd mariana-idle
 docker compose up --build
 ```
 
-App unter **http://localhost:4200**.
+Im Browser: **http://localhost:4200**
+
+Stoppen:
+
+```bash
+docker compose down
+```
+
+Im Hintergrund:
+
+```bash
+docker compose up --build -d
+```
+
+Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. Lokal brauchst du kein Node/npm.
+
+## Features
+
+- Zwei Währungen: Vereinskasse vs. Privatvermögen (Highscore)
+- Ziel: **1 Mrd. € Privatvermögen**
+- Bis zu **100 eigene CSCs** + 180 Zweigvereine
+- Skilltree: GmbH, Melken, Verschleierung, Malta Holding, Leadership (Loyal/KI)
+- Mitglieder-Scout mit NPC-Stats (Körperlich / Geistig / Linientreue)
+- Krisen, Offline-Fortschritt, Auto-Save, Export/Import, Prestige
 
 ## Architektur
 
 | Pfad | Inhalt |
 |------|--------|
-| `src/data/gameConfig.ts` | Balance, Texte, Upgrades, Events |
-| `src/store/gameStore.ts` | Spiellogik, Loop, Save/Load |
-| `src/components/` | UI, Icons, Tabs |
+| `Dockerfile` / `docker-compose.yml` | Produktion: Multi-Stage Build → nginx |
+| `src/data/gameConfig.ts` | Balance & Texte |
+| `src/store/gameStore.ts` | Spiellogik |
+| `src/components/` | UI |
 
-Save-Key: `localStorage` → `mariana-csc-tycoon-save-v1` (abwärtskompatibel laden).
+Save: `localStorage` → `mariana-csc-tycoon-save-v1`
 
 ## Hinweis
 
-Reine Satire / Fiction. Keine Handlungsanleitung.
+Reine Satire / Fiction.

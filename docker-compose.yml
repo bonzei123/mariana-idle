@@ -1,6 +1,8 @@
 services:
   mariana-idle:
     build: .
+    image: mariana-csc-tycoon:latest
+    container_name: mariana-idle
     ports:
       - "4200:80"
     restart: unless-stopped

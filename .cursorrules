@@ -9,8 +9,9 @@
 - Alle Balance-Zahlen, Preise, Raten, Event-Texte und Upgrade-Beschreibungen strikt in `src/data/gameConfig.ts` auslagern.
 - Keine Magic Numbers in Store- oder UI-Komponenten (außer reine Layout-/CSS-Werte).
 
-## Build
-- Nach inhaltlichen Änderungen immer `npm run build` ausführen und TypeScript-Fehler beheben.
+## Build / Start
+- Primärer Startweg ist Docker: `docker compose up --build` (Port 4200).
+- Nach inhaltlichen Änderungen `docker compose build` bzw. `npm run build` (nur im Image/CI) und TypeScript-Fehler beheben.
 
 ## Architektur
 - Spiellogik: `src/store/gameStore.ts`
