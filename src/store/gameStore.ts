@@ -526,6 +526,10 @@ function migrateSave(raw: unknown): GameState | null {
   } else {
     merged.scoutUnlocked = merged.shadyOwned.includes('auto_scout')
   }
+  // Milestone-ID m80 → m42 (früherer Skilltree-Unlock)
+  if (merged.claimedMilestones.includes('m80') && !merged.claimedMilestones.includes('m42')) {
+    merged.claimedMilestones = merged.claimedMilestones.map((id) => (id === 'm80' ? 'm42' : id))
+  }
   // ensure all room defs exist
   const roomMap = new Map(merged.rooms.map((r) => [r.id, r]))
   merged.rooms = GROW_ROOMS.map((def) => {
