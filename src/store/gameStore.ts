@@ -67,13 +67,23 @@ import {
 import {
   clubCanOperate,
   createStarterCsc,
+  freeStaffSlotsOnCsc,
   getActiveClub,
   pickRandomOperableClub,
   stripLegacyHq,
   syncMitgliederFromClubs,
   totalEmpireMembers,
+  totalStaffSlots,
+  usedStaffSlots,
   vorstandGrowthBonus,
   vorstandSiphonShare,
+} from './vereinLogic'
+
+export {
+  freeStaffSlotsOnCsc,
+  staffSlotsForMembers,
+  totalStaffSlots,
+  usedStaffSlots,
 } from './vereinLogic'
 
 export interface LogEntry {
@@ -140,11 +150,26 @@ export interface OfflineReport {
   cannabisDelta: number
   clubDeltas: { id: string; name: string; membersDelta: number }[]
   notes: string[]
+  scoutFinds: number
+  scoutKandidaten: number
+  scoutBlocked: number
   /** Legacy-Felder für alte UI */
   kasseGain: number
   privatGain: number
   membersGain: number
   cannabisGain: number
+}
+
+export interface UiToast {
+  id: number
+  text: string
+  tone: 'info' | 'shady' | 'warn'
+}
+
+export interface UiSettings {
+  reducedMotion: boolean
+  /** 1 = normal, 1.5 = schneller Tick */
+  tickSpeed: number
 }
 
 export interface GameState {
@@ -197,6 +222,8 @@ export interface GameState {
   /** Passives Mitglieder-Scouting freigeschaltet */
   scoutUnlocked: boolean
   lastPassiveScoutAt: number
+  uiToast: UiToast | null
+  settings: UiSettings
 }
 
 interface GameActions {
@@ -217,8 +244,11 @@ interface GameActions {
   hireStrohmann: (cscId: string) => void
   setCscManager: (cscId: string, manager: CscManager, npcId?: string) => void
   dismissNpc: (npcId: string) => void
-  assignNpc: (npcId: string, role: NpcRole) => void
+  assignNpc: (npcId: string, role: NpcRole, cscId?: string) => void
+  bulkAssignIdle: (role: NpcRole) => void
   unassignNpc: (npcId: string) => void
+  clearToast: () => void
+  setSettings: (patch: Partial<UiSettings>) => void
   doPrPress: () => void
   activateBlackbox: () => void
   fightRival: (rivalId: string) => void
@@ -319,6 +349,8 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     activeCscId: starter.id,
     scoutUnlocked: false,
     lastPassiveScoutAt: now,
+    uiToast: null,
+    settings: { reducedMotion: false, tickSpeed: 1 },
     ...overrides,
   }
 }
@@ -339,7 +371,20 @@ export function effectiveScoutChance(state: GameState): number {
 function tryPassiveScout(s: GameState, now: number): GameState {
   // Scouting nur über Skilltree (auto_scout)
   if (!hasShady(s, 'auto_scout')) return s
-  if (s.npcs.length >= RATES.npcMaxRoster) return s
+  const caps = totalStaffSlots(s.cscs)
+  const used = usedStaffSlots(s.npcs)
+  if (used >= caps || usedStaffSlots(s.npcs) >= RATES.npcMaxRoster) {
+    // Intervall trotzdem verbrauchen, sonst Spam-Checks
+    if (now - s.lastPassiveScoutAt >= effectiveScoutIntervalMs(s)) {
+      s.lastPassiveScoutAt = now
+      s.log = pushLog(
+        s,
+        `Passiv-Scout: keine freien Mitarbeiter-Slots (${used}/${caps}). Wegschicken oder CSC wachsen lassen.`,
+        'warn',
+      )
+    }
+    return s
+  }
   const interval = effectiveScoutIntervalMs(s)
   if (now - s.lastPassiveScoutAt < interval) return s
 
@@ -367,7 +412,11 @@ function tryPassiveScout(s: GameState, now: number): GameState {
   }
   s.npcs = [...s.npcs, npc]
   const note = npc.vorstandKandidat ? ` · Vorstandskandidat!` : ''
-  s.log = pushLog(s, `${LOG_TEMPLATES.scout(npc.name)}${note}`, 'info')
+  s.log = pushLog(
+    s,
+    `${LOG_TEMPLATES.scout(npc.name)}${note} · Slots ${used + 1}/${caps}`,
+    'info',
+  )
   return s
 }
 
@@ -516,6 +565,11 @@ function migrateSave(raw: unknown): GameState | null {
     activeCscId: data.activeCscId ?? 'csc-starter',
     scoutUnlocked: (data.shadyOwned ?? []).includes('auto_scout'),
     lastPassiveScoutAt: (data as Partial<GameState>).lastPassiveScoutAt ?? Date.now(),
+    uiToast: null,
+    settings: {
+      reducedMotion: !!(data as Partial<GameState>).settings?.reducedMotion,
+      tickSpeed: Math.min(2, Math.max(0.75, (data as Partial<GameState>).settings?.tickSpeed ?? 1)),
+    },
   }
   // Legacy: Personal-Unlock → Skilltree auto_scout migrieren
   const legacyScout = !!(data as Partial<GameState>).scoutUnlocked
@@ -594,14 +648,24 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   const scoutEnd = Date.now()
   let scoutCursor = s.lastPassiveScoutAt || scoutEnd - elapsedMs
   let scoutFinds = 0
+  let scoutKandidaten = 0
+  let scoutBlocked = 0
   let guard = 0
   while (guard++ < 500) {
     const interval = effectiveScoutIntervalMs(s)
     if (scoutCursor + interval > scoutEnd) break
     scoutCursor += interval
     const beforeCount = s.npcs.length
+    const beforeCaps = totalStaffSlots(s.cscs)
+    const beforeUsed = usedStaffSlots(s.npcs)
     s = tryPassiveScout({ ...s, lastPassiveScoutAt: scoutCursor - interval }, scoutCursor)
-    if (s.npcs.length > beforeCount) scoutFinds += 1
+    if (s.npcs.length > beforeCount) {
+      scoutFinds += 1
+      const added = s.npcs[s.npcs.length - 1]
+      if (added?.vorstandKandidat) scoutKandidaten += 1
+    } else if (beforeUsed >= beforeCaps) {
+      scoutBlocked += 1
+    }
   }
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   s.lastTick = Date.now()
@@ -621,9 +685,15 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   if (privatDelta > 0) notes.push('Privatvermögen durch Siphon/Holding gestiegen')
   if (clubDeltas.some((c) => c.membersDelta > 0)) notes.push('CSCs haben passiv Mitglieder gewonnen')
   if (hasShady(s, 'auto_scout') && scoutFinds > 0) {
-    notes.push(`Passiv-Scout: ${scoutFinds} Treffer offline`)
+    notes.push(
+      `Passiv-Scout: ${scoutFinds} Treffer offline` +
+        (scoutKandidaten > 0 ? ` · ${scoutKandidaten} Vorstandskandidat(en)` : ''),
+    )
   } else if (hasShady(s, 'auto_scout')) {
     notes.push('Passiv-Scout aktiv, diesmal keine Treffer')
+  }
+  if (scoutBlocked > 0) {
+    notes.push(`Scout blockiert: ${scoutBlocked}× keine freien Mitarbeiter-Slots`)
   }
   s.offlineReport = {
     elapsedMs,
@@ -634,6 +704,9 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     cannabisDelta,
     clubDeltas,
     notes,
+    scoutFinds,
+    scoutKandidaten,
+    scoutBlocked,
     kasseGain: Math.max(0, kasseDelta),
     privatGain: Math.max(0, privatDelta),
     membersGain: Math.max(0, membersDelta),
@@ -1103,15 +1176,21 @@ function settleMonth(state: GameState): GameState {
 
 function persist(state: GameState) {
   try {
-    const { floating, offlineReport, prestigeOpen, clickPulse, ...rest } = state
+    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, ...rest } = state
     void floating
     void offlineReport
     void prestigeOpen
     void clickPulse
+    void uiToast
     localStorage.setItem(SAVE_KEY, JSON.stringify({ ...rest, lastTick: Date.now() }))
   } catch {
     /* ignore quota */
   }
+}
+
+let toastSeq = 1
+function makeToast(text: string, tone: UiToast['tone'] = 'info'): UiToast {
+  return { id: toastSeq++, text, tone }
 }
 
 export const useGameStore = create<Store>((set, get) => ({
@@ -1337,6 +1416,10 @@ export const useGameStore = create<Store>((set, get) => ({
 
     const shadyLevel = s.shadyLevel + def.shadyPoints
     const nextOwned = [...s.shadyOwned, id]
+    const msg =
+      id === 'auto_scout'
+        ? `${LOG_TEMPLATES.shady(def.name)} Passiv-Scout läuft (~alle 5 Min).`
+        : LOG_TEMPLATES.shady(def.name)
     set({
       vereinKasse: kasse,
       privatVermoegen: privat,
@@ -1345,13 +1428,8 @@ export const useGameStore = create<Store>((set, get) => ({
       scoutUnlocked: nextOwned.includes('auto_scout'),
       lastPassiveScoutAt:
         id === 'auto_scout' ? Date.now() : s.lastPassiveScoutAt,
-      log: pushLog(
-        s,
-        id === 'auto_scout'
-          ? `${LOG_TEMPLATES.shady(def.name)} Passiv-Scout läuft (~alle 5 Min).`
-          : LOG_TEMPLATES.shady(def.name),
-        'shady',
-      ),
+      uiToast: makeToast(`Skill aktiv: ${def.name}`, 'shady'),
+      log: pushLog(s, msg, 'shady'),
     })
   },
 
@@ -1609,7 +1687,7 @@ export const useGameStore = create<Store>((set, get) => ({
     })
   },
 
-  assignNpc: (npcId, role) => {
+  assignNpc: (npcId, role, cscId) => {
     const s = get()
     const npc = s.npcs.find((n) => n.id === npcId)
     if (!npc) return
@@ -1630,9 +1708,25 @@ export const useGameStore = create<Store>((set, get) => ({
       )
     }
 
-    const targetClub = getActiveClub(s.cscs, s.activeCscId)
-    const assignedCscId =
+    const targetClub =
+      (cscId ? s.cscs.find((c) => c.id === cscId) : null) ??
+      getActiveClub(s.cscs, s.activeCscId)
+    let assignedCscId: string | null =
       role === 'idle' ? null : clubCanOperate(targetClub) ? (targetClub?.id ?? null) : s.activeCscId
+
+    if (role !== 'idle' && assignedCscId) {
+      const sameSpot =
+        npc.role === role && npc.assignedCscId === assignedCscId
+      if (!sameSpot && freeStaffSlotsOnCsc(cscs, s.npcs, assignedCscId) <= 0) {
+        set({
+          uiToast: makeToast(
+            `Keine freien Slots bei ${targetClub?.name ?? 'CSC'}. Wegschicken oder CSC wachsen lassen.`,
+            'warn',
+          ),
+        })
+        return
+      }
+    }
 
     set({
       cscs,
@@ -1650,8 +1744,66 @@ export const useGameStore = create<Store>((set, get) => ({
     })
   },
 
+  bulkAssignIdle: (role) => {
+    const s = get()
+    if (role === 'idle' || role === 'vorstand') return
+    const club = getActiveClub(s.cscs, s.activeCscId)
+    if (!club || !clubCanOperate(club)) return
+    let free = freeStaffSlotsOnCsc(s.cscs, s.npcs, club.id)
+    if (free <= 0) {
+      set({
+        uiToast: makeToast(`Keine freien Slots bei ${club.name}.`, 'warn'),
+      })
+      return
+    }
+    const def = NPC_ROLES.find((r) => r.id === role)
+    if (!def) return
+    let roleUsed = s.npcs.filter((n) => n.role === role).length
+    const idle = s.npcs
+      .filter((n) => n.role === 'idle')
+      .sort(
+        (a, b) =>
+          npcFitness(b, role) - npcFitness(a, role),
+      )
+    let npcs = s.npcs
+    let placed = 0
+    for (const cand of idle) {
+      if (free <= 0 || roleUsed >= def.maxSlots) break
+      npcs = npcs.map((n) =>
+        n.id === cand.id ? { ...n, role, assignedCscId: club.id } : n,
+      )
+      free -= 1
+      roleUsed += 1
+      placed += 1
+    }
+    if (placed === 0) {
+      set({ uiToast: makeToast('Keine Idle-NPCs zum Zuweisen.', 'warn') })
+      return
+    }
+    set({
+      npcs,
+      uiToast: makeToast(
+        `${placed}× → ${def.label} bei ${club.name}`,
+        'info',
+      ),
+      log: pushLog(s, `Bulk: ${placed} Idle → ${def.label} (${club.name}).`, 'info'),
+    })
+  },
+
   unassignNpc: (npcId) => {
     get().assignNpc(npcId, 'idle')
+  },
+
+  clearToast: () => set({ uiToast: null }),
+
+  setSettings: (patch) => {
+    const s = get()
+    const next = {
+      reducedMotion: patch.reducedMotion ?? s.settings.reducedMotion,
+      tickSpeed: Math.min(2, Math.max(0.75, patch.tickSpeed ?? s.settings.tickSpeed)),
+    }
+    set({ settings: next })
+    persist({ ...s, settings: next })
   },
 
   resolveCrisis: (choiceId) => {

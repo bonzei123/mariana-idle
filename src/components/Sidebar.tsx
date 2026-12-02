@@ -43,7 +43,11 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
                     ? 'text-emerald-900'
                     : 'text-emerald-200/70'
               }`}
-              title={locked ? `Ab ${tab.unlockAtMitglieder}` : tab.label}
+              title={
+                locked
+                  ? `Gesperrt · ab ${tab.unlockAtMitglieder} Mitglieder (aktuell ${mitglieder})`
+                  : tab.label
+              }
             >
               <Icon size={16} />
               <span className="font-display font-semibold max-w-full truncate leading-tight">
@@ -78,12 +82,18 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
                   ? 'text-emerald-900'
                   : 'text-emerald-200/70 hover:bg-[#122019] hover:text-emerald-100'
             }`}
-            title={locked ? `Ab ${tab.unlockAtMitglieder} Mitglieder` : tab.label}
+            title={
+              locked
+                ? `Gesperrt · ab ${tab.unlockAtMitglieder} Mitglieder (aktuell ${mitglieder})`
+                : tab.label
+            }
           >
             <Icon size={16} className={active ? 'text-emerald-400' : ''} />
             <span className="font-display font-semibold truncate">{tab.label}</span>
             {locked && (
-              <span className="ml-auto text-[9px] text-emerald-800">{tab.unlockAtMitglieder}+</span>
+              <span className="ml-auto text-[9px] text-emerald-800">
+                {tab.unlockAtMitglieder}+ · fehlt {tab.unlockAtMitglieder - mitglieder}
+              </span>
             )}
           </button>
         )

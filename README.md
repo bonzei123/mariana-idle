@@ -38,6 +38,8 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Offline-Nachrechnung mit Übersicht
 - Skilltree (Knoten/Zweige): GmbH, Büro, Verschleierung, Malta, Leadership
 - Mitglieder-Scouting **nur** über Skilltree-Pfad Büro (danach passiv ~5 Min)
+- Mitarbeiter-Slots pro CSC nach Mitgliederzahl (scouten → behalten/zuweisen oder wegschicken)
+- QoL: Live-Scout-Countdown, Soft-Gates, Bulk-Zuweisung, Save-Zeitstempel, Optionen (Tick/Motion), Offline-Scout-Report
 - Krisen, Offline-Fortschritt, Auto-Save, Export/Import, Prestige
 
 ## Architektur

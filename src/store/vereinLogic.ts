@@ -1,4 +1,4 @@
-import { UI_COPY, clamp, type CscManager } from '../data/gameConfig'
+import { RATES, UI_COPY, clamp, type CscManager } from '../data/gameConfig'
 
 export interface ClubLike {
   id: string
@@ -72,6 +72,47 @@ export function vorstandGrowthBonus(npc: NpcLike | undefined): number {
   const geist = npc.geistig / 100
   const treue = npc.linientreue / 100
   return Math.floor(1 + geist * 4 + treue * 1)
+}
+
+/** Mitarbeiter-Slots eines CSC anhand der Mitgliederzahl. */
+export function staffSlotsForMembers(members: number): number {
+  const raw =
+    RATES.staffSlotsBase + Math.floor(Math.max(0, members) / RATES.staffSlotsPerMembers)
+  return clamp(raw, RATES.staffSlotsBase, RATES.staffSlotsMaxPerCsc)
+}
+
+export function totalStaffSlots(cscs: ClubLike[]): number {
+  return cscs.reduce((sum, c) => sum + staffSlotsForMembers(c.members), 0)
+}
+
+/** Scout-/Stellen-NPCs (Vorstand zählt nicht als Mitarbeiter-Slot). */
+export function isStaffNpc(npc: { role: string }): boolean {
+  return npc.role !== 'vorstand'
+}
+
+export function usedStaffSlots(
+  npcs: { role: string; assignedCscId: string | null }[],
+): number {
+  return npcs.filter(isStaffNpc).length
+}
+
+export function usedStaffSlotsOnCsc(
+  npcs: { role: string; assignedCscId: string | null }[],
+  cscId: string,
+): number {
+  return npcs.filter(
+    (n) => isStaffNpc(n) && n.role !== 'idle' && n.assignedCscId === cscId,
+  ).length
+}
+
+export function freeStaffSlotsOnCsc(
+  cscs: ClubLike[],
+  npcs: { role: string; assignedCscId: string | null }[],
+  cscId: string,
+): number {
+  const club = cscs.find((c) => c.id === cscId)
+  if (!club) return 0
+  return Math.max(0, staffSlotsForMembers(club.members) - usedStaffSlotsOnCsc(npcs, cscId))
 }
 
 /** Alte HQ-CSCs aus Saves entfernen / zu normalen CSCs machen. */

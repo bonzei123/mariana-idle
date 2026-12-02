@@ -272,3 +272,14 @@ h3,
   }
 }
 
+.reduce-motion .bud-pulse,
+.reduce-motion .mold-fog,
+.reduce-motion .led-cone,
+.reduce-motion .float-num {
+  animation: none !important;
+}
+
+.reduce-motion .btn:active:not(:disabled) {
+  transform: none;
+}
+

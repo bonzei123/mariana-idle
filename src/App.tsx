@@ -6,6 +6,7 @@ import { LiveTicker } from './components/LiveTicker'
 import { OfflineModal } from './components/OfflineModal'
 import { CrisisModal } from './components/CrisisModal'
 import { PrestigeModal } from './components/PrestigeModal'
+import { Toast } from './components/Toast'
 import { VorstandTab } from './components/tabs/VorstandTab'
 import { AnbauTab } from './components/tabs/AnbauTab'
 import { ErnteTab } from './components/tabs/ErnteTab'
@@ -19,11 +20,17 @@ export default function App() {
   const init = useGameStore((s) => s.init)
   const tick = useGameStore((s) => s.tick)
   const activeTab = useGameStore((s) => s.activeTab)
+  const tickSpeed = useGameStore((s) => s.settings.tickSpeed)
+  const reducedMotion = useGameStore((s) => s.settings.reducedMotion)
   const [tickerOpen, setTickerOpen] = useState(false)
 
   useEffect(() => {
     init()
-    const id = window.setInterval(() => tick(), TICK_MS)
+  }, [init])
+
+  useEffect(() => {
+    const ms = Math.max(50, Math.floor(TICK_MS / tickSpeed))
+    const id = window.setInterval(() => tick(), ms)
     const onVis = () => {
       if (document.visibilityState === 'visible') tick()
     }
@@ -32,10 +39,14 @@ export default function App() {
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVis)
     }
-  }, [init, tick])
+  }, [tick, tickSpeed])
 
   return (
-    <div className="app-shell flex min-h-[100svh] flex-col gap-2 p-2 pb-20 md:h-[100svh] md:gap-3 md:overflow-hidden md:p-3 md:pb-3">
+    <div
+      className={`app-shell flex min-h-[100svh] flex-col gap-2 p-2 pb-20 md:h-[100svh] md:gap-3 md:overflow-hidden md:p-3 md:pb-3 ${
+        reducedMotion ? 'reduce-motion' : ''
+      }`}
+    >
       <Header />
       <ClubSwitcher />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-row md:gap-3">
@@ -79,6 +90,7 @@ export default function App() {
       <OfflineModal />
       <CrisisModal />
       <PrestigeModal />
+      <Toast />
     </div>
   )
 }

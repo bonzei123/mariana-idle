@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import {
   LAWYER_QUIT_SHADY_LEVEL,
   RATES,
@@ -12,11 +13,18 @@ import {
   roleLabel,
   type NpcRole,
 } from '../../data/npcConfig'
-import { useGameStore } from '../../store/gameStore'
+import {
+  staffSlotsForMembers,
+  totalStaffSlots,
+  usedStaffSlots,
+  useGameStore,
+} from '../../store/gameStore'
 
 export function PersonalTab() {
   const staff = useGameStore((s) => s.staff)
   const npcs = useGameStore((s) => s.npcs)
+  const cscs = useGameStore((s) => s.cscs)
+  const activeCscId = useGameStore((s) => s.activeCscId)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const lawyerQuit = useGameStore((s) => s.lawyerQuit)
@@ -26,6 +34,7 @@ export function PersonalTab() {
   const hireStaff = useGameStore((s) => s.hireStaff)
   const dismissNpc = useGameStore((s) => s.dismissNpc)
   const assignNpc = useGameStore((s) => s.assignNpc)
+  const bulkAssignIdle = useGameStore((s) => s.bulkAssignIdle)
   const setCscManager = useGameStore((s) => s.setCscManager)
   const setTab = useGameStore((s) => s.setTab)
 
@@ -41,10 +50,23 @@ export function PersonalTab() {
     RATES.scoutPassiveChance *
       (shadyOwned.includes('scout_radar') ? RATES.scoutRadarChanceMult : 1),
   )
+
+  const [, setTick] = useState(0)
+  useEffect(() => {
+    if (!unlocked) return
+    const id = window.setInterval(() => setTick((n) => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [unlocked])
+
   const now = Date.now()
   const nextIn = unlocked ? Math.max(0, intervalMs - (now - lastPassiveScoutAt)) : 0
 
+  const totalSlots = totalStaffSlots(cscs)
+  const usedSlots = usedStaffSlots(npcs)
+  const slotsFull = usedSlots >= totalSlots
+
   const kandidaten = npcs.filter((n) => n.role === 'idle' && isVorstandKandidat(n))
+  const idleCount = npcs.filter((n) => n.role === 'idle').length
 
   const contractStaff = STAFF.filter((d) =>
     ['inkasso', 'anwalt', 'verteidiger'].includes(d.id),
@@ -55,9 +77,45 @@ export function PersonalTab() {
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Personal</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Scouting läuft nur über den Skilltree (Pfad Büro → Mitglieder-Scouting). Danach passiv
-          (~alle {(intervalMs / 60_000).toFixed(1)} Min). Wegschicken kostet −
-          {RATES.scoutDismissTrustHit} % Vertrauen.
+          Mitarbeiter-Slots pro CSC nach Mitgliederzahl. Scoutete NPCs belegen Slots – behalten und
+          zuweisen oder wegschicken (−{RATES.scoutDismissTrustHit} % Vertrauen).
+        </p>
+      </div>
+
+      <div className="card border-amber-900/40 p-4">
+        <h3 className="font-display font-bold text-amber-200">Mitarbeiter-Slots</h3>
+        <p className="mt-1 text-xs text-emerald-200/65">
+          Gesamt {usedSlots}/{totalSlots}
+          {slotsFull ? ' · VOLL – Scout pausiert, bis du freiräumst oder CSCs wachsen' : ''}
+        </p>
+        <ul className="mt-2 space-y-1 text-xs text-emerald-200/75">
+          {cscs.map((c) => {
+            const cap = staffSlotsForMembers(c.members)
+            const used = npcs.filter(
+              (n) => n.role !== 'vorstand' && n.role !== 'idle' && n.assignedCscId === c.id,
+            ).length
+            const active = c.id === activeCscId
+            return (
+              <li
+                key={c.id}
+                className={`flex justify-between gap-2 rounded border px-2 py-1 ${
+                  active ? 'border-amber-700/50 bg-amber-950/20' : 'border-emerald-950'
+                }`}
+              >
+                <span className="truncate">
+                  {c.name}
+                  <span className="text-emerald-600"> · {c.members} Mitgl.</span>
+                </span>
+                <span className={used >= cap ? 'text-rose-300' : 'text-amber-300'}>
+                  {used}/{cap} belegt
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+        <p className="mt-2 text-[10px] text-emerald-600">
+          +1 Slot je {RATES.staffSlotsPerMembers} Mitglieder (max. {RATES.staffSlotsMaxPerCsc}/CSC).
+          Idle zählen gegen das Gesamt-Kontingent.
         </p>
       </div>
 
@@ -81,14 +139,16 @@ export function PersonalTab() {
           <>
             <p className="mt-1 text-xs text-emerald-200/65">
               Aktiv · Intervall {(intervalMs / 60_000).toFixed(1)} Min · Trefferchance{' '}
-              {Math.round(chance * 100)} % · Roster {npcs.length}/{RATES.npcMaxRoster}
-              {shadyOwned.includes('scout_tempo') ? ' · Tempo-Skill' : ''}
-              {shadyOwned.includes('scout_radar') ? ' · Radar-Skill' : ''}
+              {Math.round(chance * 100)} % · Roster {usedSlots}/{totalSlots}
+              {shadyOwned.includes('scout_tempo') ? ' · Tempo' : ''}
+              {shadyOwned.includes('scout_radar') ? ' · Radar' : ''}
             </p>
             <p className="mt-2 text-[11px] text-sky-300/80">
-              {nextIn > 0
-                ? `Nächster Scan in ca. ${(nextIn / 1000).toFixed(0)}s`
-                : 'Scan steht an…'}
+              {slotsFull
+                ? 'Slots voll – kein neuer Scout bis Wegschicken oder Wachstum.'
+                : nextIn > 0
+                  ? `Nächster Scan in ca. ${Math.ceil(nextIn / 1000)}s`
+                  : 'Scan steht an…'}
             </p>
           </>
         )}
@@ -122,6 +182,26 @@ export function PersonalTab() {
         </button>
       </div>
 
+      {idleCount > 0 && (
+        <div className="card p-3">
+          <h3 className="font-display text-sm font-bold text-emerald-100">
+            Bulk → aktiver CSC ({idleCount} Idle)
+          </h3>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {NPC_ROLES.filter((r) => r.id !== 'vorstand').map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                className="btn btn-primary text-[10px] px-2 py-1"
+                onClick={() => bulkAssignIdle(r.id as NpcRole)}
+              >
+                Alle Idle → {r.label.split(' ')[0]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid gap-2 md:grid-cols-2">
         {npcs.length === 0 && (
           <div className="card col-span-full p-6 text-center text-sm text-emerald-200/40">
@@ -136,12 +216,19 @@ export function PersonalTab() {
           return (
             <div
               key={n.id}
-              className={`card p-3 ${kandidat ? 'border-pink-800/50' : ''}`}
+              className={`card p-3 ${kandidat ? 'border-pink-800/50' : ''} ${
+                n.role === 'idle' ? 'border-sky-900/40' : ''
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-display font-bold text-emerald-100">{n.name}</div>
-                  <div className="text-[10px] text-emerald-600">{roleLabel(n.role)}</div>
+                  <div className="text-[10px] text-emerald-600">
+                    {roleLabel(n.role)}
+                    {n.assignedCscId
+                      ? ` · ${cscs.find((c) => c.id === n.assignedCscId)?.name ?? n.assignedCscId}`
+                      : ''}
+                  </div>
                 </div>
                 {kandidat && !isVorstand && (
                   <span className="rounded border border-pink-600 px-1.5 py-0.5 text-[9px] text-pink-200">

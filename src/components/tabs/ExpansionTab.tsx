@@ -6,7 +6,7 @@ import {
 } from '../../data/gameConfig'
 import { isVorstandKandidat, npcFitness } from '../../data/npcConfig'
 import { RIVAL_RATES } from '../../data/systemsConfig'
-import { useGameStore } from '../../store/gameStore'
+import { staffSlotsForMembers, useGameStore } from '../../store/gameStore'
 import { clubCanOperate } from '../../store/vereinLogic'
 
 export function ExpansionTab() {
@@ -152,7 +152,16 @@ export function ExpansionTab() {
                 </button>
               </div>
               <div className="mt-2 text-xs text-emerald-200/70">
-                Mitglieder: {c.members.toLocaleString('de-DE')}
+                Mitglieder: {c.members.toLocaleString('de-DE')} · Slots{' '}
+                {
+                  npcs.filter(
+                    (n) =>
+                      n.role !== 'vorstand' &&
+                      n.role !== 'idle' &&
+                      n.assignedCscId === c.id,
+                  ).length
+                }
+                /{staffSlotsForMembers(c.members)}
               </div>
               <div className="mt-1 space-y-0.5 text-xs">
                 {c.manager === 'player' && (

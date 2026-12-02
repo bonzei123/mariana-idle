@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   GOAL_PRIVAT,
   MAX_VEREINE,
@@ -61,8 +62,15 @@ export function Header() {
   const doPrPress = useGameStore((s) => s.doPrPress)
   const prBarometer = useGameStore((s) => s.prBarometer)
   const chargeQuality = useGameStore((s) => s.chargeQuality)
+  const lastSave = useGameStore((s) => s.lastSave)
+  const settings = useGameStore((s) => s.settings)
+  const setSettings = useGameStore((s) => s.setSettings)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const goalPct = Math.min(100, (privatVermoegen / GOAL_PRIVAT) * 100)
   const empire = totalEmpireMembers(cscs)
+  const saveAgeSec = Math.max(0, Math.floor((Date.now() - lastSave) / 1000))
+  const saveLabel =
+    saveAgeSec < 5 ? 'gerade eben' : saveAgeSec < 60 ? `vor ${saveAgeSec}s` : `vor ${Math.floor(saveAgeSec / 60)} Min`
 
   const onExport = () => {
     const data = exportSave()
@@ -103,11 +111,16 @@ export function Header() {
             )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" className="btn btn-ghost text-xs" onClick={() => doPrPress()}>
             PR ({prBarometer.toFixed(0)})
           </button>
-          <button type="button" className="btn btn-ghost text-xs" onClick={() => save()}>
+          <button
+            type="button"
+            className="btn btn-primary text-xs"
+            onClick={() => save()}
+            title={`Zuletzt gespeichert ${saveLabel}`}
+          >
             Speichern
           </button>
           <button type="button" className="btn btn-ghost text-xs" onClick={onExport}>
@@ -116,11 +129,51 @@ export function Header() {
           <button type="button" className="btn btn-ghost text-xs" onClick={onImport}>
             Import
           </button>
+          <button
+            type="button"
+            className="btn btn-ghost text-xs"
+            onClick={() => setSettingsOpen((v) => !v)}
+          >
+            Optionen
+          </button>
           <button type="button" className="btn btn-gold text-xs" onClick={() => openPrestige()}>
             Absetzen
           </button>
         </div>
       </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-emerald-600">
+        <span>Autosave · zuletzt {saveLabel}</span>
+        {settings.reducedMotion && <span>Bewegung reduziert</span>}
+        {settings.tickSpeed !== 1 && <span>Tick ×{settings.tickSpeed}</span>}
+      </div>
+
+      {settingsOpen && (
+        <div className="rounded-lg border border-emerald-900/50 bg-[#0a1210] p-3 text-xs">
+          <div className="font-display font-bold text-emerald-100">Optionen</div>
+          <label className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-emerald-200/70">Weniger Animationen</span>
+            <input
+              type="checkbox"
+              checked={settings.reducedMotion}
+              onChange={(e) => setSettings({ reducedMotion: e.target.checked })}
+            />
+          </label>
+          <label className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-emerald-200/70">Tick-Tempo</span>
+            <select
+              className="rounded border border-emerald-800 bg-[#070d0a] px-2 py-1 text-emerald-100"
+              value={settings.tickSpeed}
+              onChange={(e) => setSettings({ tickSpeed: Number(e.target.value) })}
+            >
+              <option value={0.75}>0.75×</option>
+              <option value={1}>1×</option>
+              <option value={1.5}>1.5×</option>
+              <option value={2}>2×</option>
+            </select>
+          </label>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         <Stat label="Vereine" value={`${cscs.length}/${MAX_VEREINE}`} />

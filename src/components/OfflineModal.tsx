@@ -44,6 +44,20 @@ export function OfflineModal() {
               {report.cannabisDelta < 0 ? ' (netto)' : ''}
             </span>
           </li>
+          <li className="flex justify-between border-b border-emerald-900/40 py-1">
+            <span>Passiv-Scout Treffer</span>
+            <span className="text-sky-300">{report.scoutFinds ?? 0}</span>
+          </li>
+          <li className="flex justify-between border-b border-emerald-900/40 py-1">
+            <span>davon Vorstandskandidaten</span>
+            <span className="text-pink-300">{report.scoutKandidaten ?? 0}</span>
+          </li>
+          {(report.scoutBlocked ?? 0) > 0 && (
+            <li className="flex justify-between border-b border-emerald-900/40 py-1">
+              <span>Scout blockiert (keine Slots)</span>
+              <span className="text-amber-300">{report.scoutBlocked}</span>
+            </li>
+          )}
         </ul>
 
         {report.clubDeltas.length > 0 && (

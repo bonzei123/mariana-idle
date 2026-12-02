@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 8
+export const SAVE_VERSION = 9
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -112,8 +112,13 @@ export const RATES = {
   scoutPassiveChance: 0.48,
   scoutBatchMin: 1,
   scoutBatchMax: 1,
-  npcMaxRoster: 40,
+  /** Soft-Cap Fallback; echte Cap = Summe der CSC-Slots */
+  npcMaxRoster: 80,
   npcWageBase: 280,
+  /** Mitarbeiter-Slots pro CSC: Basis + je X Mitglieder ein Slot */
+  staffSlotsBase: 1,
+  staffSlotsPerMembers: 28,
+  staffSlotsMaxPerCsc: 10,
   /** Vertrauenstreffer, wenn man einen Scout-NPC ablehnt/wegschickt */
   scoutDismissTrustHit: 5,
   vorstandMinLinientreue: 40,

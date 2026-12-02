@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   SHADY_PATH_LABELS,
   SHADY_UPGRADES,
@@ -12,12 +12,26 @@ import { GmbHBriefcase } from '../CannabisIcons'
 
 const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e']
 
-const NODE_W = 148
-const NODE_H = 92
-const COL_GAP = 28
-const ROW_GAP = 56
+type TreeMetrics = { nodeW: number; nodeH: number; colGap: number; rowGap: number }
 
-function layoutPath(upgrades: ShadyUpgradeDef[]) {
+const DESKTOP_METRICS: TreeMetrics = { nodeW: 148, nodeH: 92, colGap: 28, rowGap: 56 }
+const MOBILE_METRICS: TreeMetrics = { nodeW: 118, nodeH: 78, colGap: 16, rowGap: 40 }
+
+function useCompactTree() {
+  const [compact, setCompact] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
+  )
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)')
+    const onChange = () => setCompact(mq.matches)
+    onChange()
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return compact
+}
+
+function layoutPath(upgrades: ShadyUpgradeDef[], m: TreeMetrics) {
   const byTier = new Map<number, ShadyUpgradeDef[]>()
   for (const u of upgrades) {
     const list = byTier.get(u.tier) ?? []
@@ -33,19 +47,19 @@ function layoutPath(upgrades: ShadyUpgradeDef[]) {
 
   for (const tier of tiers) {
     const list = byTier.get(tier)!
-    const totalW = list.length * NODE_W + (list.length - 1) * COL_GAP
-    const startX = (maxCols * NODE_W + (maxCols - 1) * COL_GAP - totalW) / 2
+    const totalW = list.length * m.nodeW + (list.length - 1) * m.colGap
+    const startX = (maxCols * m.nodeW + (maxCols - 1) * m.colGap - totalW) / 2
     list.forEach((u, i) => {
       positions.set(u.id, {
-        x: startX + i * (NODE_W + COL_GAP),
-        y: tier * (NODE_H + ROW_GAP),
+        x: startX + i * (m.nodeW + m.colGap),
+        y: tier * (m.nodeH + m.rowGap),
         tier,
       })
     })
   }
 
-  const width = maxCols * NODE_W + (maxCols - 1) * COL_GAP
-  const height = (tiers.length ? Math.max(...tiers) + 1 : 1) * (NODE_H + ROW_GAP) - ROW_GAP
+  const width = maxCols * m.nodeW + (maxCols - 1) * m.colGap
+  const height = (tiers.length ? Math.max(...tiers) + 1 : 1) * (m.nodeH + m.rowGap) - m.rowGap
   return { positions, width, height, byTier }
 }
 
@@ -60,13 +74,15 @@ export function ShadyTab() {
   const siphonPreview = useGameStore((s) => getSiphonPreview(s))
   const [path, setPath] = useState<ShadyPath>('b')
   const [focusId, setFocusId] = useState<string | null>(null)
+  const compact = useCompactTree()
+  const metrics = compact ? MOBILE_METRICS : DESKTOP_METRICS
 
   const meta = SHADY_PATH_LABELS[path]
   const upgrades = useMemo(
     () => SHADY_UPGRADES.filter((u) => u.path === path),
     [path],
   )
-  const layout = useMemo(() => layoutPath(upgrades), [upgrades])
+  const layout = useMemo(() => layoutPath(upgrades, metrics), [upgrades, metrics])
   const focus = focusId ? upgrades.find((u) => u.id === focusId) : null
 
   const ownedInPath = upgrades.filter((u) => shadyOwned.includes(u.id)).length
@@ -212,9 +228,9 @@ export function ShadyTab() {
                     const fromUp = upgrades.find((u) => u.id === reqId)
                     const from = fromUp ? layout.positions.get(reqId) : null
                     if (!from) return null
-                    const x1 = from.x + NODE_W / 2
-                    const y1 = from.y + NODE_H
-                    const x2 = to.x + NODE_W / 2
+                    const x1 = from.x + metrics.nodeW / 2
+                    const y1 = from.y + metrics.nodeH
+                    const x2 = to.x + metrics.nodeW / 2
                     const y2 = to.y
                     const midY = (y1 + y2) / 2
                     const ownedEdge =
@@ -258,8 +274,8 @@ export function ShadyTab() {
                   style={{
                     left: pos.x,
                     top: pos.y,
-                    width: NODE_W,
-                    height: NODE_H,
+                    width: metrics.nodeW,
+                    height: metrics.nodeH,
                     borderColor: owned
                       ? meta.color
                       : reqOk
