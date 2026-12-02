@@ -36,8 +36,8 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Weitere CSCs nur mit seltenem Trait **Vorstandskandidat**
 - Einziger manueller Klick: Mitglieder-Akquise (Zufalls-CSC)
 - Offline-Nachrechnung mit Übersicht
-- Skilltree: GmbH, Melken, Verschleierung, Malta Holding, Leadership (Loyal/KI)
-- Mitglieder-Scout mit NPC-Stats (Körperlich / Geistig / Linientreue)
+- Skilltree (Knoten/Zweige): GmbH, Büro, Verschleierung, Malta, Leadership
+- Mitglieder-Scouting **nur** über Skilltree-Pfad Büro (danach passiv ~5 Min)
 - Krisen, Offline-Fortschritt, Auto-Save, Export/Import, Prestige
 
 ## Architektur

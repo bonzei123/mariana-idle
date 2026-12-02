@@ -253,3 +253,22 @@ h3,
   padding: 0.55rem 0.7rem;
 }
 
+.skilltree-scroll {
+  max-height: min(58vh, 520px);
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 0%, rgba(16, 185, 129, 0.06), transparent 55%),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 27px,
+      rgba(6, 78, 59, 0.12) 28px
+    ),
+    #0d1712;
+}
+
+@media (max-width: 767px) {
+  .skilltree-scroll {
+    max-height: min(52vh, 420px);
+  }
+}
+

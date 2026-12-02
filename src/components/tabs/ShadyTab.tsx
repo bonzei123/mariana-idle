@@ -1,12 +1,53 @@
+import { useMemo, useState } from 'react'
 import {
   SHADY_PATH_LABELS,
   SHADY_UPGRADES,
   formatEuro,
   type ShadyPath,
+  type ShadyUpgradeDef,
 } from '../../data/gameConfig'
 import { BLACKBOX_RATES } from '../../data/systemsConfig'
 import { getSiphonPreview, useGameStore } from '../../store/gameStore'
 import { GmbHBriefcase } from '../CannabisIcons'
+
+const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e']
+
+const NODE_W = 148
+const NODE_H = 92
+const COL_GAP = 28
+const ROW_GAP = 56
+
+function layoutPath(upgrades: ShadyUpgradeDef[]) {
+  const byTier = new Map<number, ShadyUpgradeDef[]>()
+  for (const u of upgrades) {
+    const list = byTier.get(u.tier) ?? []
+    list.push(u)
+    byTier.set(u.tier, list)
+  }
+  for (const list of byTier.values()) {
+    list.sort((a, b) => (a.branch ?? 0) - (b.branch ?? 0))
+  }
+  const tiers = [...byTier.keys()].sort((a, b) => a - b)
+  const maxCols = Math.max(1, ...[...byTier.values()].map((l) => l.length))
+  const positions = new Map<string, { x: number; y: number; tier: number }>()
+
+  for (const tier of tiers) {
+    const list = byTier.get(tier)!
+    const totalW = list.length * NODE_W + (list.length - 1) * COL_GAP
+    const startX = (maxCols * NODE_W + (maxCols - 1) * COL_GAP - totalW) / 2
+    list.forEach((u, i) => {
+      positions.set(u.id, {
+        x: startX + i * (NODE_W + COL_GAP),
+        y: tier * (NODE_H + ROW_GAP),
+        tier,
+      })
+    })
+  }
+
+  const width = maxCols * NODE_W + (maxCols - 1) * COL_GAP
+  const height = (tiers.length ? Math.max(...tiers) + 1 : 1) * (NODE_H + ROW_GAP) - ROW_GAP
+  return { positions, width, height, byTier }
+}
 
 export function ShadyTab() {
   const shadyOwned = useGameStore((s) => s.shadyOwned)
@@ -17,8 +58,18 @@ export function ShadyTab() {
   const buyShady = useGameStore((s) => s.buyShady)
   const activateBlackbox = useGameStore((s) => s.activateBlackbox)
   const siphonPreview = useGameStore((s) => getSiphonPreview(s))
+  const [path, setPath] = useState<ShadyPath>('b')
+  const [focusId, setFocusId] = useState<string | null>(null)
 
-  const paths: ShadyPath[] = ['a', 'b', 'c', 'd', 'e']
+  const meta = SHADY_PATH_LABELS[path]
+  const upgrades = useMemo(
+    () => SHADY_UPGRADES.filter((u) => u.path === path),
+    [path],
+  )
+  const layout = useMemo(() => layoutPath(upgrades), [upgrades])
+  const focus = focusId ? upgrades.find((u) => u.id === focusId) : null
+
+  const ownedInPath = upgrades.filter((u) => shadyOwned.includes(u.id)).length
 
   return (
     <div className="space-y-4">
@@ -26,15 +77,13 @@ export function ShadyTab() {
         <div className="flex flex-wrap items-center gap-3">
           <GmbHBriefcase size={44} />
           <div>
-            <h2 className="font-display text-lg font-bold text-amber-300">
-              Shady Skilltree & GmbH-Geflecht
-            </h2>
+            <h2 className="font-display text-lg font-bold text-amber-300">Skilltree</h2>
             <p className="mt-1 text-sm text-emerald-200/60">
-              Fünf Pfade: GmbH, Melken, Verschleierung, Malta Holding, Leadership (Loyal/KI).
+              Fünf Pfade mit Verzweigungen. Scouting nur hier unter Büro → Mitglieder-Scouting.
             </p>
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-3 text-xs">
+        <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-amber-800/50 bg-amber-950/30 px-2 py-1 text-amber-300">
             Shady-Level {shadyLevel}
           </span>
@@ -43,9 +92,6 @@ export function ShadyTab() {
           </span>
           <span className="rounded border border-amber-700/40 px-2 py-1 text-amber-400">
             Privat {formatEuro(privatVermoegen)}
-          </span>
-          <span className="rounded border border-sky-800/50 px-2 py-1 text-sky-300">
-            5 Pfade · {['a', 'b', 'c', 'd', 'e'].length} Bäume
           </span>
         </div>
         {shadyOwned.includes(BLACKBOX_RATES.upgradeId) && (
@@ -72,67 +118,208 @@ export function ShadyTab() {
         )}
       </div>
 
-      {paths.map((path) => {
-        const meta = SHADY_PATH_LABELS[path]
-        const upgrades = SHADY_UPGRADES.filter((u) => u.path === path)
-        return (
-          <div key={path} className="card p-4">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {PATHS.map((p) => {
+          const m = SHADY_PATH_LABELS[p]
+          const count = SHADY_UPGRADES.filter(
+            (u) => u.path === p && shadyOwned.includes(u.id),
+          ).length
+          const total = SHADY_UPGRADES.filter((u) => u.path === p).length
+          const active = path === p
+          return (
+            <button
+              key={p}
+              type="button"
+              onClick={() => {
+                setPath(p)
+                setFocusId(null)
+              }}
+              className={`shrink-0 rounded-lg border px-3 py-2 text-left transition ${
+                active
+                  ? 'border-transparent bg-[#122019] shadow-[inset_0_0_0_1px]'
+                  : 'border-emerald-950/80 bg-[#0a1210] opacity-75 hover:opacity-100'
+              }`}
+              style={
+                active
+                  ? { boxShadow: `inset 0 0 0 1px ${m.color}`, color: m.color }
+                  : undefined
+              }
+            >
+              <div className="font-display text-xs font-bold" style={{ color: m.color }}>
+                {m.short}
+              </div>
+              <div className="text-[10px] text-emerald-200/50">
+                {count}/{total}
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="card overflow-hidden p-0">
+        <div
+          className="flex items-center justify-between gap-2 border-b border-emerald-950/80 px-4 py-3"
+          style={{ borderBottomColor: `${meta.color}33` }}
+        >
+          <div>
             <h3 className="font-display font-bold" style={{ color: meta.color }}>
               {meta.title}
             </h3>
-            <div className="mt-3 grid gap-2">
-              {upgrades.map((up, idx) => {
-                const owned = shadyOwned.includes(up.id)
-                const reqOk = !up.requires || up.requires.every((r) => shadyOwned.includes(r))
-                const canPay = vereinKasse >= up.cost || privatVermoegen >= up.cost
-                return (
-                  <div key={up.id} className="relative">
-                    {idx > 0 && (
-                      <div
-                        className="absolute -top-2 left-6 h-2 w-0.5"
-                        style={{ background: meta.color, opacity: 0.4 }}
+            <p className="text-[11px] text-emerald-200/50">
+              {ownedInPath}/{upgrades.length} freigeschaltet · Tippe einen Knoten
+            </p>
+          </div>
+        </div>
+
+        <div className="skilltree-scroll overflow-x-auto overflow-y-auto px-3 py-5 md:px-6">
+          <div
+            className="relative mx-auto"
+            style={{
+              width: Math.max(layout.width, 280),
+              height: layout.height,
+              minHeight: 180,
+            }}
+          >
+            <svg
+              className="pointer-events-none absolute inset-0"
+              width={layout.width}
+              height={layout.height}
+              aria-hidden
+            >
+              {upgrades.flatMap((up) => {
+                const to = layout.positions.get(up.id)
+                if (!to || !up.requires?.length) return []
+                return up.requires
+                  .map((reqId) => {
+                    const fromUp = upgrades.find((u) => u.id === reqId)
+                    const from = fromUp ? layout.positions.get(reqId) : null
+                    if (!from) return null
+                    const x1 = from.x + NODE_W / 2
+                    const y1 = from.y + NODE_H
+                    const x2 = to.x + NODE_W / 2
+                    const y2 = to.y
+                    const midY = (y1 + y2) / 2
+                    const ownedEdge =
+                      shadyOwned.includes(reqId) && shadyOwned.includes(up.id)
+                    const unlockedEdge = shadyOwned.includes(reqId)
+                    return (
+                      <path
+                        key={`${reqId}-${up.id}`}
+                        d={`M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`}
+                        fill="none"
+                        stroke={meta.color}
+                        strokeWidth={ownedEdge ? 2.5 : 1.5}
+                        strokeOpacity={ownedEdge ? 0.85 : unlockedEdge ? 0.45 : 0.2}
+                        strokeDasharray={unlockedEdge ? undefined : '4 4'}
                       />
-                    )}
-                    <div
-                      className={`rounded-lg border p-3 ${
-                        owned
-                          ? 'border-amber-700/40 bg-amber-950/20'
-                          : reqOk
-                            ? 'border-emerald-900/50 bg-[#0a1210]'
-                            : 'border-emerald-950 bg-[#080e0b] opacity-50'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <div className="font-display text-sm font-bold text-emerald-100">{up.name}</div>
-                          <p className="mt-1 text-xs text-emerald-200/55">{up.description}</p>
-                          {up.requires && (
-                            <p className="mt-1 text-[10px] text-emerald-700">
-                              Voraussetzung: {up.requires.join(', ')}
-                            </p>
-                          )}
-                        </div>
-                        {owned ? (
-                          <span className="text-xs text-amber-400">aktiv</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="btn btn-gold text-xs"
-                            disabled={!reqOk || !canPay}
-                            onClick={() => buyShady(up.id)}
-                          >
-                            {formatEuro(up.cost)}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )
+                    )
+                  })
+                  .filter(Boolean)
               })}
+            </svg>
+
+            {upgrades.map((up) => {
+              const pos = layout.positions.get(up.id)!
+              const owned = shadyOwned.includes(up.id)
+              const reqOk = !up.requires || up.requires.every((r) => shadyOwned.includes(r))
+              const canPay = vereinKasse >= up.cost || privatVermoegen >= up.cost
+              const locked = !owned && !reqOk
+              const selected = focusId === up.id
+              return (
+                <button
+                  key={up.id}
+                  type="button"
+                  onClick={() => setFocusId(up.id)}
+                  className={`absolute rounded-xl border px-2.5 py-2 text-left transition duration-150 ${
+                    owned
+                      ? 'shadow-[0_0_18px_rgba(245,158,11,0.15)]'
+                      : locked
+                        ? 'opacity-45'
+                        : 'hover:-translate-y-0.5'
+                  }`}
+                  style={{
+                    left: pos.x,
+                    top: pos.y,
+                    width: NODE_W,
+                    height: NODE_H,
+                    borderColor: owned
+                      ? meta.color
+                      : reqOk
+                        ? `${meta.color}88`
+                        : '#064e3a66',
+                    background: owned
+                      ? `linear-gradient(160deg, ${meta.color}22, #0a1210 55%)`
+                      : '#0a1210',
+                    outlineColor: selected ? meta.color : undefined,
+                    outlineWidth: selected ? 2 : undefined,
+                    outlineStyle: selected ? 'solid' : undefined,
+                    outlineOffset: selected ? 2 : undefined,
+                  }}
+                >
+                  <div
+                    className="truncate font-display text-[11px] font-bold leading-tight"
+                    style={{ color: owned || reqOk ? meta.color : '#6ee7b780' }}
+                  >
+                    {up.name}
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-emerald-200/55">
+                    {up.description}
+                  </p>
+                  <div className="absolute bottom-1.5 left-2.5 right-2.5 flex items-center justify-between text-[9px]">
+                    <span className="text-emerald-600">T{up.tier}</span>
+                    {owned ? (
+                      <span className="font-bold text-amber-400">aktiv</span>
+                    ) : (
+                      <span className={canPay && reqOk ? 'text-emerald-300' : 'text-emerald-700'}>
+                        {formatEuro(up.cost)}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {focus && (
+          <div className="border-t border-emerald-950/80 bg-[#0a1210] px-4 py-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="font-display text-sm font-bold text-emerald-100">{focus.name}</div>
+                <p className="mt-1 text-xs text-emerald-200/65">{focus.description}</p>
+                {focus.requires && focus.requires.length > 0 && (
+                  <p className="mt-1 text-[10px] text-emerald-700">
+                    Braucht:{' '}
+                    {focus.requires
+                      .map((id) => SHADY_UPGRADES.find((u) => u.id === id)?.name ?? id)
+                      .join(' · ')}
+                  </p>
+                )}
+                <p className="mt-1 text-[10px] text-amber-500/80">
+                  +{focus.shadyPoints} Shady-Punkt{focus.shadyPoints === 1 ? '' : 'e'}
+                </p>
+              </div>
+              {shadyOwned.includes(focus.id) ? (
+                <span className="rounded border border-amber-700/50 px-3 py-1.5 text-xs text-amber-300">
+                  freigeschaltet
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-gold text-xs"
+                  disabled={
+                    !!(focus.requires?.some((r) => !shadyOwned.includes(r))) ||
+                    (vereinKasse < focus.cost && privatVermoegen < focus.cost)
+                  }
+                  onClick={() => buyShady(focus.id)}
+                >
+                  Freischalten · {formatEuro(focus.cost)}
+                </button>
+              )}
             </div>
           </div>
-        )
-      })}
+        )}
+      </div>
     </div>
   )
 }

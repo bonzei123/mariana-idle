@@ -70,7 +70,9 @@ export function VorstandTab() {
 
   const now = Date.now()
   const cdLeft = Math.max(0, (cooldowns.werbung ?? 0) - now)
-  const cdFrac = cdLeft / CLICK_ACTIONS.werbung.cooldownMs
+  const cdTotal =
+    CLICK_ACTIONS.werbung.cooldownMs * (shadyOwned.includes('click_desk') ? 0.75 : 1)
+  const cdFrac = cdLeft / cdTotal
   const lastAkquise = log.find((l) => l.text.startsWith('Akquise:'))
   const empire = totalEmpireMembers(cscs)
 

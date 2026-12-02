@@ -17,28 +17,32 @@ import { useGameStore } from '../../store/gameStore'
 export function PersonalTab() {
   const staff = useGameStore((s) => s.staff)
   const npcs = useGameStore((s) => s.npcs)
-  const mitglieder = useGameStore((s) => s.mitglieder)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const lawyerQuit = useGameStore((s) => s.lawyerQuit)
   const shadyLevel = useGameStore((s) => s.shadyLevel)
-  const scoutUnlocked = useGameStore((s) => s.scoutUnlocked)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
   const lastPassiveScoutAt = useGameStore((s) => s.lastPassiveScoutAt)
   const hireStaff = useGameStore((s) => s.hireStaff)
-  const unlockScout = useGameStore((s) => s.unlockScout)
   const dismissNpc = useGameStore((s) => s.dismissNpc)
   const assignNpc = useGameStore((s) => s.assignNpc)
   const setCscManager = useGameStore((s) => s.setCscManager)
   const setTab = useGameStore((s) => s.setTab)
 
-  const unlocked = scoutUnlocked || shadyOwned.includes('auto_scout')
+  const unlocked = shadyOwned.includes('auto_scout')
+  const intervalMs = unlocked
+    ? Math.floor(
+        RATES.scoutIntervalMs *
+          (shadyOwned.includes('scout_tempo') ? RATES.scoutTempoMult : 1),
+      )
+    : RATES.scoutIntervalMs
+  const chance = Math.min(
+    0.92,
+    RATES.scoutPassiveChance *
+      (shadyOwned.includes('scout_radar') ? RATES.scoutRadarChanceMult : 1),
+  )
   const now = Date.now()
-  const nextIn = Math.max(0, RATES.scoutIntervalMs - (now - lastPassiveScoutAt))
-  const canUnlock =
-    !unlocked &&
-    mitglieder >= RATES.scoutUnlockMinMitglieder &&
-    vereinKasse >= RATES.scoutUnlockCost
+  const nextIn = unlocked ? Math.max(0, intervalMs - (now - lastPassiveScoutAt)) : 0
 
   const kandidaten = npcs.filter((n) => n.role === 'idle' && isVorstandKandidat(n))
 
@@ -51,9 +55,9 @@ export function PersonalTab() {
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Personal</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Scouting einmal freischalten – danach läuft es passiv (~alle 5 Min, nicht immer ein Treffer).
-          Ungewollte Leute <span className="text-amber-300">wegschicken</span> kostet Vertrauen (−
-          {RATES.scoutDismissTrustHit} %).
+          Scouting läuft nur über den Skilltree (Pfad Büro → Mitglieder-Scouting). Danach passiv
+          (~alle {(intervalMs / 60_000).toFixed(1)} Min). Wegschicken kostet −
+          {RATES.scoutDismissTrustHit} % Vertrauen.
         </p>
       </div>
 
@@ -62,24 +66,24 @@ export function PersonalTab() {
         {!unlocked ? (
           <>
             <p className="mt-1 text-xs text-emerald-200/65">
-              Noch gesperrt. Ab {RATES.scoutUnlockMinMitglieder} Mitgliedern freischaltbar – oder im
-              Skilltree „Mitglieder-Scouting (Büro)“.
+              Gesperrt. Freischaltung ausschließlich im Skilltree unter{' '}
+              <span className="text-amber-300">Firmengeflecht → Büro → Mitglieder-Scouting</span>.
             </p>
             <button
               type="button"
-              className="btn btn-primary mt-3 text-sm"
-              disabled={!canUnlock}
-              onClick={() => unlockScout()}
+              className="btn btn-gold mt-3 text-sm"
+              onClick={() => setTab('shady')}
             >
-              Scouting freischalten ({formatEuro(RATES.scoutUnlockCost)})
+              Zum Skilltree
             </button>
           </>
         ) : (
           <>
             <p className="mt-1 text-xs text-emerald-200/65">
-              Aktiv · Intervall {(RATES.scoutIntervalMs / 60_000).toFixed(0)} Min · Trefferchance{' '}
-              {Math.round(RATES.scoutPassiveChance * 100)} % · Roster {npcs.length}/
-              {RATES.npcMaxRoster}
+              Aktiv · Intervall {(intervalMs / 60_000).toFixed(1)} Min · Trefferchance{' '}
+              {Math.round(chance * 100)} % · Roster {npcs.length}/{RATES.npcMaxRoster}
+              {shadyOwned.includes('scout_tempo') ? ' · Tempo-Skill' : ''}
+              {shadyOwned.includes('scout_radar') ? ' · Radar-Skill' : ''}
             </p>
             <p className="mt-2 text-[11px] text-sky-300/80">
               {nextIn > 0
@@ -106,7 +110,7 @@ export function PersonalTab() {
           </ul>
         ) : (
           <p className="mt-2 text-[11px] text-amber-200/70">
-            {unlocked ? 'Noch keiner – warte auf Passiv-Scout.' : 'Zuerst Scouting freischalten.'}
+            {unlocked ? 'Noch keiner – warte auf Passiv-Scout.' : 'Zuerst Scouting im Skilltree freischalten.'}
           </p>
         )}
         <button
@@ -123,7 +127,7 @@ export function PersonalTab() {
           <div className="card col-span-full p-6 text-center text-sm text-emerald-200/40">
             {unlocked
               ? 'Noch keine NPCs. Der nächste Passiv-Scan kommt…'
-              : 'Scouting freischalten, dann kommen Kandidaten von allein.'}
+              : 'Skilltree → Mitglieder-Scouting, dann kommen Kandidaten von allein.'}
           </div>
         )}
         {npcs.map((n) => {
