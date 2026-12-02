@@ -5,7 +5,6 @@ import { totalEmpireMembers } from '../../store/vereinLogic'
 export function ErnteTab() {
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
   const trimmedBuffer = useGameStore((s) => s.trimmedBuffer)
-  const mitglieder = useGameStore((s) => s.mitglieder)
   const cscs = useGameStore((s) => s.cscs)
   const npcs = useGameStore((s) => s.npcs)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
@@ -25,7 +24,7 @@ export function ErnteTab() {
   const distCap =
     RATES.distributionCapacityBase +
     ausgabeNpcs.length * RATES.distributionCapacityBase * 0.12 * (0.4 + ausgabeStat / 150)
-  const demand = totalEmpireMembers(mitglieder, cscs) * 0.5
+  const demand = totalEmpireMembers(cscs) * 0.5
   const coverage = demand > 0 ? Math.min(100, (distCap / demand) * 100) : 100
 
   return (

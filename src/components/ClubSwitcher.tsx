@@ -1,10 +1,10 @@
 import { clubCanOperate } from '../store/vereinLogic'
 import { useGameStore } from '../store/gameStore'
 
+/** Übersicht / Fokus für Zuweisungen – Akquise ist zufällig, nicht fokusgebunden. */
 export function ClubSwitcher() {
   const cscs = useGameStore((s) => s.cscs)
   const activeCscId = useGameStore((s) => s.activeCscId)
-  const mitglieder = useGameStore((s) => s.mitglieder)
   const setActiveCsc = useGameStore((s) => s.setActiveCsc)
 
   if (cscs.length <= 1) return null
@@ -12,13 +12,12 @@ export function ClubSwitcher() {
   return (
     <div className="card shrink-0 p-2">
       <div className="mb-1.5 px-1 text-[10px] uppercase tracking-wider text-emerald-500/70">
-        Aktiver Verein
+        CSCs (Fokus für Personal-Zuweisung)
       </div>
       <div className="flex gap-1.5 overflow-x-auto pb-0.5">
         {cscs.map((c) => {
           const active = c.id === activeCscId
           const locked = !clubCanOperate(c)
-          const members = c.isHq ? mitglieder : c.members
           return (
             <button
               key={c.id}
@@ -34,9 +33,15 @@ export function ClubSwitcher() {
             >
               <div className="font-display truncate text-xs font-bold">{c.name}</div>
               <div className="mt-0.5 text-[10px] opacity-70">
-                {c.isHq ? 'HQ · du' : locked ? 'Vorstand fehlt' : c.manager === 'ki' ? 'KI' : 'Vorstand'}
+                {c.manager === 'player'
+                  ? 'du'
+                  : locked
+                    ? 'ohne Leitung'
+                    : c.manager === 'ki'
+                      ? 'KI'
+                      : 'Vorstand'}
                 {' · '}
-                {members.toLocaleString('de-DE')} Mitgl.
+                {c.members.toLocaleString('de-DE')} Mitgl.
               </div>
             </button>
           )

@@ -32,7 +32,10 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 
 - Zwei Währungen: Vereinskasse vs. Privatvermögen (Highscore)
 - Ziel: **1 Mrd. € Privatvermögen**
-- Bis zu **180 lokale Vereine** (ein Typ – mit optionalem Vorstand/KI)
+- **Gesamtverein** = Zentrale (Skills global); Start mit **1 CSC**
+- Weitere CSCs nur mit seltenem Trait **Vorstandskandidat**
+- Einziger manueller Klick: Mitglieder-Akquise (Zufalls-CSC)
+- Offline-Nachrechnung mit Übersicht
 - Skilltree: GmbH, Melken, Verschleierung, Malta Holding, Leadership (Loyal/KI)
 - Mitglieder-Scout mit NPC-Stats (Körperlich / Geistig / Linientreue)
 - Krisen, Offline-Fortschritt, Auto-Save, Export/Import, Prestige

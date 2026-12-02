@@ -1,4 +1,4 @@
-/** NPC-Mitglieder: Stats, Rollen, Eignung – Balance ausgelagert. */
+/** NPC-Mitglieder: Stats, Rollen, Traits */
 
 import { RATES } from './gameConfig'
 
@@ -21,9 +21,8 @@ export const NPC_ROLES: NpcRoleDef[] = [
     id: 'vorstand',
     label: 'Vorstand',
     description:
-      'Jeder Scout kann Vorstand werden. Hohe Linientreue schöpft mehr Privatvermögen; hoher Geist lässt den Verein schneller wachsen (Geld bleibt eher in der Kasse).',
+      'Nur NPCs mit Trait „Vorstandskandidat“ dürfen einen neuen CSC eröffnen. Linientreue → Privat, Geist → Vereinswachstum.',
     primary: ['linientreue', 'geistig'],
-    minLinientreue: RATES.vorstandMinLinientreue,
     maxSlots: 180,
     wageMult: 1.5,
   },
@@ -71,6 +70,7 @@ export interface MemberNpcSeed {
   koerperlich: number
   geistig: number
   linientreue: number
+  vorstandKandidat: boolean
 }
 
 export function rollNpcStats(rng = Math.random): Omit<MemberNpcSeed, 'name'> {
@@ -78,11 +78,12 @@ export function rollNpcStats(rng = Math.random): Omit<MemberNpcSeed, 'name'> {
   let koerperlich = roll()
   let geistig = roll()
   let linientreue = roll()
+  let vorstandKandidat = rng() < RATES.vorstandKandidatChance
 
-  if (rng() < 0.18) {
-    linientreue = 55 + Math.floor(rng() * 40)
-    geistig = 15 + Math.floor(rng() * 50)
-    koerperlich = 20 + Math.floor(rng() * 50)
+  if (vorstandKandidat) {
+    // Kandidaten sind etwas „brauchbarer“, aber nicht immer ideal
+    linientreue = Math.max(linientreue, 45 + Math.floor(rng() * 40))
+    geistig = 20 + Math.floor(rng() * 60)
   }
   if (rng() < 0.1) {
     koerperlich = 78 + Math.floor(rng() * 21)
@@ -91,7 +92,7 @@ export function rollNpcStats(rng = Math.random): Omit<MemberNpcSeed, 'name'> {
     geistig = 78 + Math.floor(rng() * 21)
   }
 
-  return { koerperlich, geistig, linientreue }
+  return { koerperlich, geistig, linientreue, vorstandKandidat }
 }
 
 export function randomNpcName(rng = Math.random): string {
@@ -109,7 +110,6 @@ export function npcFitness(
   if (!def) return 0
 
   if (role === 'vorstand') {
-    // Anzeige: Mischung – treu vs schlau sind beide „fit“, nur anders
     return Math.round(stats.linientreue * 0.55 + stats.geistig * 0.45 + stats.koerperlich * 0.1)
   }
 
@@ -121,10 +121,19 @@ export function npcFitness(
   return Math.round(score)
 }
 
-/** Fast jeder Scout ist einsetzbar; sehr niedrige Linientreue blockt nur Extremfälle. */
-export function isVorstandSuitable(stats: { linientreue: number; geistig: number }): boolean {
+/** Für Rollen-Zuweisung an bestehende CSCs (nicht Gründung). */
+export function isVorstandSuitable(stats: {
+  linientreue: number
+  geistig: number
+  vorstandKandidat?: boolean
+}): boolean {
   void stats.geistig
+  if (stats.vorstandKandidat) return true
   return stats.linientreue >= RATES.vorstandMinLinientreue
+}
+
+export function isVorstandKandidat(npc: { vorstandKandidat?: boolean }): boolean {
+  return !!npc.vorstandKandidat
 }
 
 export function roleLabel(role: NpcRole): string {

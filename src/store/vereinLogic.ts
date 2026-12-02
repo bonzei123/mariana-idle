@@ -9,7 +9,8 @@ export interface ClubLike {
   manager: CscManager
   managerNpcId: string | null
   hasStrohmann: boolean
-  isHq: boolean
+  /** @deprecated Gesamtverein ist kein CSC mehr */
+  isHq?: boolean
 }
 
 export interface NpcLike {
@@ -17,48 +18,44 @@ export interface NpcLike {
   geistig: number
 }
 
-export function createHqClub(members: number): ClubLike {
+/** Erster CSC beim Spielstart – du leitest ihn persönlich. */
+export function createStarterCsc(members: number): ClubLike {
   return {
-    id: 'csc-hq',
+    id: 'csc-starter',
     cityId: 'goettingen',
-    name: UI_COPY.vereinName,
+    name: `CSC ${UI_COPY.vereinName.split(' ')[0] ?? 'Göttingen'}`,
     region: 'Niedersachsen',
     members,
     manager: 'player',
     managerNpcId: null,
     hasStrohmann: false,
-    isHq: true,
+    isHq: false,
   }
 }
 
 export function clubCanOperate(club: ClubLike | undefined | null): boolean {
   if (!club) return false
-  if (club.isHq || club.manager === 'player') return true
-  return club.manager === 'loyal' || club.manager === 'ki'
+  return club.manager === 'player' || club.manager === 'loyal' || club.manager === 'ki'
 }
 
-export function getActiveClub<T extends ClubLike>(
-  cscs: T[],
-  activeCscId: string,
-): T | undefined {
-  return cscs.find((c) => c.id === activeCscId) ?? cscs.find((c) => c.isHq) ?? cscs[0]
+export function getActiveClub<T extends ClubLike>(cscs: T[], activeCscId: string): T | undefined {
+  return cscs.find((c) => c.id === activeCscId) ?? cscs[0]
 }
 
-/** HQ-Mitglieder = globales `mitglieder`; Filialen zählen separat. */
-export function totalEmpireMembers(mitglieder: number, cscs: ClubLike[]): number {
-  const branches = cscs.filter((c) => !c.isHq).reduce((a, c) => a + c.members, 0)
-  return mitglieder + branches
+/** Imperium = Summe aller CSC-Mitglieder (Gesamtverein hat keine eigenen). */
+export function totalEmpireMembers(cscs: ClubLike[]): number {
+  return cscs.reduce((a, c) => a + c.members, 0)
 }
 
-export function syncHqMembers<T extends ClubLike>(
-  mitglieder: number,
-  cscs: T[],
-): T[] {
-  return cscs.map((c) =>
-    c.isHq
-      ? { ...c, members: mitglieder, manager: 'player' as CscManager, managerNpcId: null }
-      : c,
-  )
+export function syncMitgliederFromClubs(cscs: ClubLike[]): number {
+  return totalEmpireMembers(cscs)
+}
+
+/** Zufälliger operativer CSC für Mitglieder-Akquise. */
+export function pickRandomOperableClub<T extends ClubLike>(cscs: T[], rng = Math.random): T | undefined {
+  const pool = cscs.filter((c) => clubCanOperate(c))
+  if (pool.length === 0) return cscs[0]
+  return pool[Math.floor(rng() * pool.length)]
 }
 
 /** Linientreue → mehr Privat-Abfluss; Geistig → weniger Abfluss. */
@@ -74,17 +71,24 @@ export function vorstandGrowthBonus(npc: NpcLike | undefined): number {
   if (!npc) return 0
   const geist = npc.geistig / 100
   const treue = npc.linientreue / 100
-  return Math.floor(1 + geist * 6 + treue * 1.5)
+  return Math.floor(1 + geist * 4 + treue * 1)
 }
 
-export function ensureHqPresent<T extends ClubLike>(cscs: T[], mitglieder: number): T[] {
-  const hq = createHqClub(mitglieder) as T
-  if (cscs.some((c) => c.isHq || c.id === 'csc-hq')) {
-    return cscs.map((c) =>
-      c.isHq || c.id === 'csc-hq'
-        ? ({ ...c, isHq: true, manager: 'player' as CscManager, members: mitglieder, managerNpcId: null } as T)
-        : ({ ...c, isHq: false } as T),
-    )
-  }
-  return [hq, ...cscs.map((c) => ({ ...c, isHq: false }) as T)]
+/** Alte HQ-CSCs aus Saves entfernen / zu normalen CSCs machen. */
+export function stripLegacyHq<T extends ClubLike>(cscs: T[]): T[] {
+  const cleaned = cscs
+    .filter((c) => !(c.isHq || c.id === 'csc-hq') || cscs.length === 1)
+    .map((c) => {
+      if (c.isHq || c.id === 'csc-hq') {
+        return {
+          ...c,
+          id: c.id === 'csc-hq' ? 'csc-starter' : c.id,
+          isHq: false,
+          manager: (c.manager === 'player' ? 'player' : c.manager) as CscManager,
+          name: c.name.includes('Gesamtverein') ? 'CSC Göttingen' : c.name,
+        } as T
+      }
+      return { ...c, isHq: false } as T
+    })
+  return cleaned
 }

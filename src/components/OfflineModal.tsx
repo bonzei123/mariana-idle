@@ -7,31 +7,69 @@ export function OfflineModal() {
   if (!report) return null
 
   const hours = report.elapsedMs / 3_600_000
+  const fmtDelta = (n: number, money = false) => {
+    const sign = n >= 0 ? '+' : ''
+    return money ? `${sign}${formatEuro(n)}` : `${sign}${n.toLocaleString('de-DE')}`
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="card max-w-md w-full p-5 shadow-2xl shadow-emerald-950/50">
+      <div className="card max-h-[90svh] w-full max-w-lg overflow-y-auto p-5 shadow-2xl shadow-emerald-950/50">
         <h2 className="font-display text-xl font-bold text-emerald-100">{UI_COPY.offlineTitle}</h2>
         <p className="mt-2 text-sm text-emerald-200/70">{UI_COPY.offlineBody}</p>
-        <p className="mt-1 text-xs text-emerald-500">Offline: {hours.toFixed(1)} Stunden</p>
+        <p className="mt-1 text-xs text-emerald-500">
+          Offline: {hours.toFixed(1)} Stunden · {report.monthsSimulated} Spielmonat(e)
+        </p>
+
         <ul className="mt-4 space-y-2 text-sm">
           <li className="flex justify-between border-b border-emerald-900/40 py-1">
             <span>Vereinskasse</span>
-            <span className="text-emerald-300">+{formatEuro(report.kasseGain)}</span>
+            <span className={report.kasseDelta >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+              {fmtDelta(report.kasseDelta, true)}
+            </span>
           </li>
           <li className="flex justify-between border-b border-emerald-900/40 py-1">
             <span>Privatvermögen</span>
-            <span className="text-amber-400">+{formatEuro(report.privatGain)}</span>
+            <span className="text-amber-400">{fmtDelta(report.privatDelta, true)}</span>
           </li>
           <li className="flex justify-between border-b border-emerald-900/40 py-1">
-            <span>Mitglieder</span>
-            <span>+{report.membersGain}</span>
+            <span>Mitglieder (Imperium)</span>
+            <span>{fmtDelta(report.membersDelta)}</span>
           </li>
-          <li className="flex justify-between py-1">
+          <li className="flex justify-between border-b border-emerald-900/40 py-1">
             <span>Cannabis</span>
-            <span>+{formatGrams(report.cannabisGain)}</span>
+            <span>
+              {report.cannabisDelta >= 0 ? '+' : ''}
+              {formatGrams(Math.abs(report.cannabisDelta))}
+              {report.cannabisDelta < 0 ? ' (netto)' : ''}
+            </span>
           </li>
         </ul>
+
+        {report.clubDeltas.length > 0 && (
+          <div className="mt-4">
+            <h3 className="font-display text-sm font-bold text-emerald-200">CSCs</h3>
+            <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
+              {report.clubDeltas.map((c) => (
+                <li key={c.id} className="flex justify-between">
+                  <span className="truncate pr-2">{c.name}</span>
+                  <span className={c.membersDelta >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                    {fmtDelta(c.membersDelta)} Mitgl.
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {report.notes.length > 0 && (
+          <ul className="mt-4 list-disc space-y-1 pl-4 text-[11px] text-emerald-500">
+            {report.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        )}
+
         <button type="button" className="btn btn-primary mt-5 w-full" onClick={() => dismiss()}>
           Zurück ins Geflecht
         </button>

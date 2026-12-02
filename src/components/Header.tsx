@@ -46,7 +46,6 @@ function Meter({
 }
 
 export function Header() {
-  const mitglieder = useGameStore((s) => s.mitglieder)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
@@ -63,7 +62,7 @@ export function Header() {
   const prBarometer = useGameStore((s) => s.prBarometer)
   const chargeQuality = useGameStore((s) => s.chargeQuality)
   const goalPct = Math.min(100, (privatVermoegen / GOAL_PRIVAT) * 100)
-  const empire = totalEmpireMembers(mitglieder, cscs)
+  const empire = totalEmpireMembers(cscs)
 
   const onExport = () => {
     const data = exportSave()

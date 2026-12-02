@@ -34,6 +34,7 @@ import {
 } from '../data/gameConfig'
 import {
   NPC_ROLES,
+  isVorstandKandidat,
   isVorstandSuitable,
   npcFitness,
   randomNpcName,
@@ -65,10 +66,11 @@ import {
 } from './systemsLogic'
 import {
   clubCanOperate,
-  createHqClub,
-  ensureHqPresent,
+  createStarterCsc,
   getActiveClub,
-  syncHqMembers,
+  pickRandomOperableClub,
+  stripLegacyHq,
+  syncMitgliederFromClubs,
   totalEmpireMembers,
   vorstandGrowthBonus,
   vorstandSiphonShare,
@@ -99,8 +101,8 @@ export interface CscClub {
   manager: CscManager
   managerNpcId: string | null
   hasStrohmann: boolean
-  /** Erster Verein: du bist Vorstand; Mitglieder = globales `mitglieder` */
-  isHq: boolean
+  /** @deprecated Gesamtverein ist kein CSC */
+  isHq?: boolean
 }
 
 export interface MemberNpc {
@@ -109,6 +111,8 @@ export interface MemberNpc {
   koerperlich: number
   geistig: number
   linientreue: number
+  /** Selten: darf neuen CSC gründen */
+  vorstandKandidat: boolean
   role: NpcRole
   assignedCscId: string | null
 }
@@ -129,6 +133,14 @@ export interface FloatingNumber {
 
 export interface OfflineReport {
   elapsedMs: number
+  monthsSimulated: number
+  kasseDelta: number
+  privatDelta: number
+  membersDelta: number
+  cannabisDelta: number
+  clubDeltas: { id: string; name: string; membersDelta: number }[]
+  notes: string[]
+  /** Legacy-Felder für alte UI */
   kasseGain: number
   privatGain: number
   membersGain: number
@@ -249,7 +261,7 @@ function initialRooms(): GrowRoomState[] {
 
 export function createInitialState(overrides: Partial<GameState> = {}): GameState {
   const now = Date.now()
-  const hq = createHqClub(START.mitglieder)
+  const starter = createStarterCsc(START.mitglieder)
   return {
     version: SAVE_VERSION,
     vereinKasse: START.vereinKasse,
@@ -266,7 +278,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     rooms: initialRooms(),
     staff: emptyStaff(),
     shadyOwned: [],
-    cscs: [hq],
+    cscs: [starter],
     npcs: [],
     claimedMilestones: [],
     activeTab: 'vorstand',
@@ -274,7 +286,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
       {
         id: logSeq++,
         ts: now,
-        text: 'Gesamtverein gegründet. Du bist Vorstand des ersten CSC. Filialen brauchen später eigene Vorstände.',
+        text: 'Gesamtverein steht. Erster CSC läuft unter deiner Leitung. Skills gelten global – neuer CSC nur mit seltenem Vorstandskandidaten.',
         tone: 'info',
       },
     ],
@@ -301,7 +313,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     weeklyPrivatStart: START.privatVermoegen,
     tutorialStartAt: now,
     tutorialDismissed: [],
-    activeCscId: hq.id,
+    activeCscId: starter.id,
     ...overrides,
   }
 }
@@ -404,23 +416,33 @@ function migrateSave(raw: unknown): GameState | null {
         ...c,
         managerNpcId: c.managerNpcId ?? null,
         hasStrohmann: !!(c as CscClub).hasStrohmann,
-        isHq: !!(c as CscClub).isHq || c.id === 'csc-hq',
-        manager:
-          (c as CscClub).isHq || c.id === 'csc-hq'
-            ? ('player' as CscManager)
-            : c.manager === 'player'
-              ? ('player' as CscManager)
-              : c.manager,
+        isHq: false,
+        manager: c.manager === 'player' || c.id === 'csc-hq' || (c as CscClub).isHq
+          ? ('player' as CscManager)
+          : c.manager,
       }))
       const seen = new Set<string>()
-      const mergedClubs = [...fromZweig, ...fromCsc].filter((c) => {
+      let mergedClubs = [...fromZweig, ...fromCsc].filter((c) => {
         if (seen.has(c.id)) return false
         seen.add(c.id)
         return true
       })
-      return ensureHqPresent(mergedClubs, data.mitglieder ?? START.mitglieder)
+      mergedClubs = stripLegacyHq(mergedClubs)
+      if (mergedClubs.length === 0) {
+        mergedClubs = [createStarterCsc(data.mitglieder ?? START.mitglieder) as CscClub]
+      }
+      // Sicherstellen: mindestens ein player-geleiteter Starter
+      if (!mergedClubs.some((c) => c.manager === 'player')) {
+        mergedClubs = mergedClubs.map((c, i) =>
+          i === 0 ? { ...c, manager: 'player' as CscManager, managerNpcId: null } : c,
+        )
+      }
+      return mergedClubs
     })(),
-    npcs: data.npcs ?? [],
+    npcs: (data.npcs ?? []).map((n) => ({
+      ...n,
+      vorstandKandidat: !!(n as MemberNpc).vorstandKandidat,
+    })),
     claimedMilestones: data.claimedMilestones ?? [],
     log: data.log?.length ? data.log : base.log,
     cooldowns: data.cooldowns ?? {},
@@ -438,7 +460,7 @@ function migrateSave(raw: unknown): GameState | null {
     weeklyPrivatStart: data.weeklyPrivatStart ?? data.privatVermoegen ?? 0,
     tutorialStartAt: data.tutorialStartAt ?? Date.now(),
     tutorialDismissed: data.tutorialDismissed ?? [],
-    activeCscId: data.activeCscId ?? 'csc-hq',
+    activeCscId: data.activeCscId ?? 'csc-starter',
   }
   // ensure all room defs exist
   const roomMap = new Map(merged.rooms.map((r) => [r.id, r]))
@@ -455,16 +477,16 @@ function migrateSave(raw: unknown): GameState | null {
       }
     )
   })
-  merged.cscs = syncHqMembers(merged.mitglieder, ensureHqPresent(merged.cscs, merged.mitglieder))
+  merged.cscs = stripLegacyHq(merged.cscs)
+  merged.mitglieder = syncMitgliederFromClubs(merged.cscs)
   if (!merged.cscs.some((c) => c.id === merged.activeCscId)) {
-    merged.activeCscId = merged.cscs.find((c) => c.isHq)?.id ?? merged.cscs[0]?.id ?? 'csc-hq'
+    merged.activeCscId = merged.cscs[0]?.id ?? 'csc-starter'
   }
-  // Alte Saves oft tief verschuldet – Notrettung einmalig
   if (merged.vereinKasse < RATES.kasseHardFloor) {
     merged.vereinKasse = Math.max(merged.vereinKasse, -5_000)
     merged.log = pushLog(
       merged,
-      'Sanierung: Vereinskasse aus dem Totalschaden geholt. Beiträge zählen jetzt korrekt.',
+      'Sanierung: Vereinskasse aus dem Totalschaden geholt.',
       'warn',
     )
   }
@@ -483,8 +505,9 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   const before = {
     kasse: state.vereinKasse,
     privat: state.privatVermoegen,
-    members: state.mitglieder,
+    members: syncMitgliederFromClubs(state.cscs),
     cannabis: state.cannabisVorrat,
+    clubs: Object.fromEntries(state.cscs.map((c) => [c.id, c.members])),
   }
   let s = {
     ...state,
@@ -493,19 +516,43 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     cscs: state.cscs.map((c) => ({ ...c })),
     npcs: state.npcs.map((n) => ({ ...n })),
   }
-  // coarse simulation in 1s steps capped
-  const step = 1000
-  const steps = Math.min(Math.floor(elapsedMs / step), 8 * 3600)
+  // 2s-Schritte: schnell genug, deckt bis MAX_OFFLINE_MS
+  const step = 2_000
+  const steps = Math.min(Math.floor(elapsedMs / step), Math.floor(MAX_OFFLINE_MS / step))
   for (let i = 0; i < steps; i++) {
     s = applyDelta(s, step)
   }
+  s.mitglieder = syncMitgliederFromClubs(s.cscs)
   s.lastTick = Date.now()
+  const monthsSimulated = Math.floor(elapsedMs / MONTH_MS)
+  const kasseDelta = s.vereinKasse - before.kasse
+  const privatDelta = s.privatVermoegen - before.privat
+  const membersDelta = s.mitglieder - before.members
+  const cannabisDelta = s.cannabisVorrat - before.cannabis
+  const clubDeltas = s.cscs.map((c) => ({
+    id: c.id,
+    name: c.name,
+    membersDelta: c.members - (before.clubs[c.id] ?? 0),
+  }))
+  const notes: string[] = []
+  notes.push(`${monthsSimulated} Spielmonat(e) nachgerechnet`)
+  if (kasseDelta < 0) notes.push('Kasse ist offline geschrumpft (Löhne/Miete)')
+  if (privatDelta > 0) notes.push('Privatvermögen durch Siphon/Holding gestiegen')
+  if (clubDeltas.some((c) => c.membersDelta > 0)) notes.push('CSCs haben passiv Mitglieder gewonnen')
+  if (hasShady(s, 'auto_scout')) notes.push('HR-Scanner lief mit')
   s.offlineReport = {
     elapsedMs,
-    kasseGain: Math.max(0, s.vereinKasse - before.kasse),
-    privatGain: Math.max(0, s.privatVermoegen - before.privat),
-    membersGain: Math.max(0, s.mitglieder - before.members),
-    cannabisGain: Math.max(0, s.cannabisVorrat - before.cannabis),
+    monthsSimulated,
+    kasseDelta,
+    privatDelta,
+    membersDelta,
+    cannabisDelta,
+    clubDeltas,
+    notes,
+    kasseGain: Math.max(0, kasseDelta),
+    privatGain: Math.max(0, privatDelta),
+    membersGain: Math.max(0, membersDelta),
+    cannabisGain: Math.max(0, cannabisDelta),
   }
   s.log = pushLog(s, LOG_TEMPLATES.offline(elapsedMs / 3_600_000), 'info')
   return s
@@ -523,17 +570,11 @@ function applyDelta(state: GameState, dtMs: number): GameState {
 
   const monthFrac = dtMs / MONTH_MS
   s.monthAcc += dtMs
-  s.cscs = syncHqMembers(s.mitglieder, s.cscs)
+  s.mitglieder = syncMitgliederFromClubs(s.cscs)
 
-  const activeClub = getActiveClub(s.cscs, s.activeCscId)
-  const canGrow = clubCanOperate(activeClub)
-
-  // Grow progress – nur wenn aktiver Verein operativ (HQ oder Filiale mit Vorstand)
-  const anbauNpcs = s.npcs.filter(
-    (n) =>
-      n.role === 'anbau' &&
-      (!n.assignedCscId || n.assignedCscId === activeClub?.id || activeClub?.isHq),
-  )
+  // Grow ist Gesamtverein-global (Einstellungen für alle CSCs)
+  const canGrow = s.cscs.some((c) => clubCanOperate(c))
+  const anbauNpcs = s.npcs.filter((n) => n.role === 'anbau')
   const anbauBonus =
     anbauNpcs.reduce((a, n) => a + n.koerperlich, 0) / 100 / Math.max(1, anbauNpcs.length || 1)
   const growSpeed =
@@ -635,7 +676,7 @@ function applyDelta(state: GameState, dtMs: number): GameState {
     : RATES.vertrauenDecayPerMonth
   trustDecay *= season.trustDecayMult
   // low distribution relative to empire members hurts trust
-  const demand = totalEmpireMembers(s.mitglieder, s.cscs) * 0.5 * monthFrac * season.demandMult
+  const demand = totalEmpireMembers(s.cscs) * 0.5 * monthFrac * season.demandMult
   if (distributed < demand * 0.3) {
     s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.5, 0, 100)
   } else {
@@ -695,8 +736,8 @@ function settleMonth(state: GameState): GameState {
     npcs: state.npcs.map((n) => ({ ...n })),
   }
 
-  s.cscs = syncHqMembers(s.mitglieder, s.cscs)
-  const empireMembers = totalEmpireMembers(s.mitglieder, s.cscs)
+  s.mitglieder = syncMitgliederFromClubs(s.cscs)
+  const empireMembers = totalEmpireMembers(s.cscs)
   const payingMembers = Math.floor(empireMembers * (1 - RATES.unpaidMemberFraction))
   const fee = payingMembers * RATES.mitgliedsbeitragMonat * contributionMultiplier(s)
 
@@ -767,7 +808,7 @@ function settleMonth(state: GameState): GameState {
     }
   }
   if (hasShady(s, 'software')) {
-    const soft = s.cscs.filter((c) => !c.isHq).length * RATES.softwareFeePerZweig
+    const soft = Math.max(0, s.cscs.length - 1) * RATES.softwareFeePerZweig
     expenses += soft
     if (!inDebt && soft > 0) {
       s.privatVermoegen += soft * 0.85
@@ -868,44 +909,32 @@ function settleMonth(state: GameState): GameState {
     s.verdacht = clamp(s.verdacht + 5, 0, 100)
   }
 
-  // Verein-Wachstum: HQ über globales mitglieder; Filialen nur mit Vorstand/KI
-  let hqGain = 0
+  // Passives CSC-Wachstum (langsamer); ohne Vorstand = kein Wachstum
   s.cscs = s.cscs.map((c) => {
-    if (c.isHq) {
-      hqGain = Math.max(1, Math.floor(1 + s.vertrauen / 40))
-      if (c.hasStrohmann) hqGain += 1
-      if (hasShady(s, 'csc_franchise')) hqGain += RATES.networkPassiveBonus
-      return c
-    }
-    if (!clubCanOperate(c)) {
-      // ohne Vorstand: kein Ausbau, kaum Mitglieder
-      return { ...c, members: c.members + (c.hasStrohmann ? 1 : 0) }
-    }
+    if (!clubCanOperate(c)) return c
     let add = RATES.cscPassiveMembersNone
     if (c.hasStrohmann) add += 1
     if (hasShady(s, 'csc_franchise')) add += RATES.networkPassiveBonus
-    if (c.manager === 'loyal') {
+    if (c.manager === 'player') {
+      add += RATES.cscPassiveMembersPlayer
+      if (s.vertrauen > 60) add += 1
+    } else if (c.manager === 'loyal') {
       const npc = s.npcs.find((n) => n.id === c.managerNpcId)
-      add =
+      add +=
         RATES.cscPassiveMembersLoyal +
-        vorstandGrowthBonus(npc) +
-        (hasShady(s, 'lead_loyal_network') ? 1 : 0) +
-        (c.hasStrohmann ? 1 : 0)
-      // Automatisierte Akquise: Vorstand wirbt ohne UI-Wechsel
-      add += Math.max(1, Math.floor((npc?.geistig ?? 30) / 25))
+        Math.max(0, Math.floor(vorstandGrowthBonus(npc) / 2)) +
+        (hasShady(s, 'lead_loyal_network') ? 1 : 0)
+      // Automatisierte Akquise durch Vorstand
+      add += Math.max(0, Math.floor((npc?.geistig ?? 20) / 35))
     } else if (c.manager === 'ki') {
-      add =
+      add +=
         RATES.cscPassiveMembersKi +
         (hasShady(s, 'lead_ki_ops') ? 1 : 0) +
-        (hasShady(s, 'lead_ki_swarm') ? 2 : 0) +
-        (c.hasStrohmann ? 1 : 0) +
-        3
+        (hasShady(s, 'lead_ki_swarm') ? 1 : 0)
     }
-    return { ...c, members: c.members + add }
+    return { ...c, members: Math.min(MAX_MITGLIEDER, c.members + add) }
   })
-
-  s.mitglieder = Math.min(MAX_MITGLIEDER, s.mitglieder + hqGain)
-  s.cscs = syncHqMembers(s.mitglieder, s.cscs)
+  s.mitglieder = syncMitgliederFromClubs(s.cscs)
 
   // Charge quality → trust
   if (s.chargeQuality >= 75) {
@@ -928,7 +957,7 @@ function settleMonth(state: GameState): GameState {
   }
 
   // Rival clubs
-  if (totalEmpireMembers(s.mitglieder, s.cscs) >= RIVAL_RATES.unlockAtMitglieder) {
+  if (totalEmpireMembers(s.cscs) >= RIVAL_RATES.unlockAtMitglieder) {
     if (s.rivals.length < RIVAL_RATES.maxRivals && Math.random() < 0.25) {
       const rival = spawnRival(s.rivals)
       if (rival) {
@@ -942,10 +971,16 @@ function settleMonth(state: GameState): GameState {
         RIVAL_RATES.stealMembersMin +
         Math.floor(Math.random() * (RIVAL_RATES.stealMembersMax - RIVAL_RATES.stealMembersMin + 1)) *
           thief.power
-      const lost = Math.min(s.mitglieder - 12, stolen)
-      if (lost > 0) {
-        s.mitglieder -= lost
-        s.log = pushLog(s, `${thief.name} wirbt ${lost} Mitglieder ab.`, 'warn')
+      const target = pickRandomOperableClub(s.cscs)
+      if (target && target.members > 8) {
+        const lost = Math.min(target.members - 5, stolen)
+        if (lost > 0) {
+          s.cscs = s.cscs.map((c) =>
+            c.id === target.id ? { ...c, members: c.members - lost } : c,
+          )
+          s.mitglieder = syncMitgliederFromClubs(s.cscs)
+          s.log = pushLog(s, `${thief.name} wirbt ${lost} Mitglieder von ${target.name} ab.`, 'warn')
+        }
       }
     }
   }
@@ -1096,20 +1131,24 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     const now = Date.now()
     if ((s.cooldowns.werbung ?? 0) > now) return
-    const club = getActiveClub(s.cscs, s.activeCscId)
-    if (!clubCanOperate(club)) return
+    const club = pickRandomOperableClub(s.cscs)
+    if (!club || !clubCanOperate(club)) return
 
     const min = RATES.clickMitgliederMin
     const max = RATES.clickMitgliederMax + Math.floor(s.finanzhaiLevel / 3)
     const n = min + Math.floor(Math.random() * (max - min + 1))
     const tokenBase = RATES.clickTokenBonus * n
     const token = hasShady(s, 'tokenupsell') ? tokenBase * 2 : tokenBase
+    const cscs = s.cscs.map((c) =>
+      c.id === club.id ? { ...c, members: Math.min(MAX_MITGLIEDER, c.members + n) } : c,
+    )
+    const mitglieder = syncMitgliederFromClubs(cscs)
     const floating: FloatingNumber[] = [
       {
         id: floatSeq++,
         x,
         y,
-        text: `+${n} Mitgl. (${club?.name ?? 'HQ'})`,
+        text: `+${n} → ${club.name}`,
         color: '#10b981',
       },
       {
@@ -1121,63 +1160,33 @@ export const useGameStore = create<Store>((set, get) => ({
       },
     ]
 
-    let mitglieder = s.mitglieder
-    let cscs = s.cscs
-    if (!club || club.isHq) {
-      mitglieder = Math.min(MAX_MITGLIEDER, s.mitglieder + n)
-      cscs = syncHqMembers(mitglieder, cscs)
-    } else {
-      cscs = cscs.map((c) =>
-        c.id === club.id ? { ...c, members: c.members + n } : c,
-      )
-    }
-
     set({
       mitglieder,
       cscs,
       vereinKasse: s.vereinKasse + token,
       cooldowns: { ...s.cooldowns, werbung: now + CLICK_ACTIONS.werbung.cooldownMs },
-      log: pushLog(s, LOG_TEMPLATES.clickWerbung(n, token), 'money'),
+      log: pushLog(s, LOG_TEMPLATES.clickWerbung(n, token, club.name), 'money'),
       floating: [...floating, ...s.floating].slice(0, 20),
       clickPulse: s.clickPulse + 1,
     })
   },
 
   clickStammtisch: () => {
-    const s = get()
-    const now = Date.now()
-    if ((s.cooldowns.stammtisch ?? 0) > now) return
-    const gain = RATES.clickVertrauenGain
-    set({
-      vertrauen: clamp(s.vertrauen + gain, 0, 100),
-      cooldowns: { ...s.cooldowns, stammtisch: now + CLICK_ACTIONS.stammtisch.cooldownMs },
-      log: pushLog(s, LOG_TEMPLATES.clickStammtisch(gain), 'info'),
-    })
+    // Nur noch via Automation – manueller Klick deaktiviert
   },
 
   clickSatzung: () => {
-    const s = get()
-    const now = Date.now()
-    if ((s.cooldowns.satzung ?? 0) > now) return
-    const gain = RATES.clickStrukturGain
-    set({
-      strukturPunkte: s.strukturPunkte + gain,
-      cooldowns: { ...s.cooldowns, satzung: now + CLICK_ACTIONS.satzung.cooldownMs },
-      log: pushLog(s, LOG_TEMPLATES.clickSatzung(gain), 'info'),
-    })
+    // Nur noch via Automation – manueller Klick deaktiviert
   },
 
   unlockRoom: (roomId) => {
     const s = get()
-    const club = getActiveClub(s.cscs, s.activeCscId)
-    if (!clubCanOperate(club)) return
+    if (!s.cscs.some((c) => clubCanOperate(c))) return
     const def = GROW_ROOMS.find((r) => r.id === roomId)
     if (!def) return
     const room = s.rooms.find((r) => r.id === roomId)
     if (!room || room.unlocked) return
-    const membersForGate = club?.isHq
-      ? s.mitglieder
-      : (club?.members ?? 0)
+    const membersForGate = syncMitgliederFromClubs(s.cscs)
     if (membersForGate < def.unlockMitglieder || s.vereinKasse < def.unlockCost) return
     set({
       vereinKasse: s.vereinKasse - def.unlockCost,
@@ -1272,30 +1281,39 @@ export const useGameStore = create<Store>((set, get) => ({
     if (s.cscs.length >= MAX_VEREINE) return
     if (s.vereinKasse < RATES.branchFoundCost) return
     if (s.strukturPunkte < RATES.branchStrukturCost) return
+    const candidate = s.npcs
+      .filter((n) => n.role === 'idle' && isVorstandKandidat(n))
+      .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))[0]
+    if (!candidate) return
+
     const slot = getBranchSlot(s.cscs.length)
     const club: CscClub = {
       id: `csc-${s.cscs.length}-${slot.id}`,
       cityId: slot.id,
-      name: slot.name,
+      name: `CSC ${slot.name}`,
       region: slot.region,
       members: RATES.branchStartMembers,
-      manager: 'none',
-      managerNpcId: null,
+      manager: 'loyal',
+      managerNpcId: candidate.id,
       hasStrohmann: false,
       isHq: false,
     }
-    const shadyOwned = s.shadyOwned.includes('lead_playbook')
-      ? s.shadyOwned
-      : [...s.shadyOwned, 'lead_playbook']
+    const npcs = s.npcs.map((n) =>
+      n.id === candidate.id
+        ? { ...n, role: 'vorstand' as NpcRole, assignedCscId: club.id, vorstandKandidat: false }
+        : n,
+    )
+    const cscs = [...s.cscs, club]
     set({
       vereinKasse: s.vereinKasse - RATES.branchFoundCost,
       strukturPunkte: s.strukturPunkte - RATES.branchStrukturCost,
-      cscs: [...s.cscs, club],
-      shadyOwned,
+      cscs,
+      npcs,
+      mitglieder: syncMitgliederFromClubs(cscs),
       activeCscId: club.id,
       log: pushLog(
         s,
-        `${LOG_TEMPLATES.branch(slot.name)} Ohne Vorstand kein Anbau/Akquise – Personal zuweisen.`,
+        `${LOG_TEMPLATES.branch(club.name)} Vorstand: ${candidate.name} (Vorstandskandidat).`,
         'money',
       ),
     })
@@ -1322,7 +1340,7 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     if (manager === 'ki' && !hasShady(s, 'lead_ki_core')) return
     const club = s.cscs.find((c) => c.id === cscId)
-    if (!club || club.isHq) return // HQ = immer du
+    if (!club || club.manager === 'player') return // Starter-CSC: du bleibst Leitung
 
     let npcs = s.npcs.map((n) => ({ ...n }))
     let cscs = s.cscs.map((c) => ({ ...c }))
@@ -1506,12 +1524,18 @@ export const useGameStore = create<Store>((set, get) => ({
         assignedCscId: null,
       })
     }
+    const kandidatNames = found.filter((f) => f.vorstandKandidat).map((f) => f.name)
+    const scoutMsg =
+      LOG_TEMPLATES.scout(found.map((f) => f.name).join(', ')) +
+      (kandidatNames.length
+        ? ` · Vorstandskandidat: ${kandidatNames.join(', ')}`
+        : '')
 
     set({
       vereinKasse: s.vereinKasse - RATES.scoutCost,
       npcs: [...s.npcs, ...found],
       cooldowns: { ...s.cooldowns, scout: now + RATES.scoutCooldownMs },
-      log: pushLog(s, LOG_TEMPLATES.scout(found.map((f) => f.name).join(', ')), 'info'),
+      log: pushLog(s, scoutMsg, 'info'),
     })
   },
 

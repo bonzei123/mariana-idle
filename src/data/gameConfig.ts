@@ -1,10 +1,10 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
-export const MONTH_MS = 45_000 // 45s Realzeit = 1 Spielmonat
-export const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000 // 8h
+export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
+export const MAX_OFFLINE_MS = 12 * 60 * 60 * 1000 // 12h
 export const AUTOSAVE_MS = 10_000
 export const MAX_LOG_ENTRIES = 80
 /** Ein Pool: alle lokalen CSCs/Vereine, max. 180. Kein Franchise-Sonderstatus. */
@@ -20,13 +20,14 @@ export const GOAL_PRIVAT = 1_000_000_000
 export const GOAL_PRIVAT_ULTRA = 100_000_000_000
 
 export const START = {
-  vereinKasse: 500,
+  vereinKasse: 800,
   privatVermoegen: 0,
-  mitglieder: 12,
+  /** Start-Mitglieder des ersten CSC */
+  mitglieder: 18,
   cannabisVorrat: 0,
   vertrauen: 72,
   verdacht: 5,
-  strukturPunkte: 0,
+  strukturPunkte: 3,
   finanzhaiLevel: 0,
   shadyLevel: 0,
   lawyerQuit: false,
@@ -36,9 +37,9 @@ export const RATES = {
   mitgliedsbeitragMonat: 32,
   tokenVorauszahlungProMitglied: 8,
   clickMitgliederMin: 1,
-  clickMitgliederMax: 3,
-  clickTokenBonus: 40,
-  clickVertrauenGain: 4,
+  clickMitgliederMax: 2,
+  clickTokenBonus: 28,
+  clickVertrauenGain: 3,
   clickStrukturGain: 1,
   vertrauenDecayPerMonth: 1.2,
   verdachtIdlePerMonth: 0.15,
@@ -65,10 +66,12 @@ export const RATES = {
   lawyerVerdachtReduction: 8,
   lawyerCostPerMonth: 2_500,
   defenseLawyerCost: 15_000,
-  branchFoundCost: 8_000,
-  branchStrukturCost: 5,
+  branchFoundCost: 12_000,
+  branchStrukturCost: 8,
   strohmannCost: 3_500,
   strohmannSiphonRate: 0.04,
+  /** Chance beim Scout auf Trait „Vorstandskandidat“ */
+  vorstandKandidatChance: 0.055,
   /** Legacy / ungenutzt – Gründung läuft über branchFoundCost */
   cscUnlockPrivat: 250_000,
   cscBaseFoundCost: 120_000,
@@ -83,23 +86,25 @@ export const RATES = {
   cscKiWageMonat: 4_500,
   cscLoyalSiphon: 0.04,
   cscKiSiphon: 0.09,
-  /** Filiale ohne Vorstand startet klein */
-  branchStartMembers: 8,
+  /** Neuer CSC startet klein */
+  branchStartMembers: 6,
   cscLoyalTrustBonus: 0.8,
   cscKiVerdachtMonat: 0.35,
-  cscPassiveMembersLoyal: 3,
-  cscPassiveMembersKi: 5,
-  cscPassiveMembersNone: 1,
+  cscPassiveMembersLoyal: 2,
+  cscPassiveMembersKi: 3,
+  cscPassiveMembersNone: 0,
+  /** Passives HQ-ähnliches Wachstum am Starter-CSC (player) */
+  cscPassiveMembersPlayer: 1,
   /** Malta Members Holding */
   maltaFeePerMemberMonat: 4.5,
   maltaTrustBonusMonat: 1.2,
   maltaSiphonBonus: 0.05,
   /** Mitglieder-Scout / NPCs */
-  scoutCost: 350,
-  scoutCooldownMs: 4_000,
-  scoutMinMitglieder: 25,
+  scoutCost: 450,
+  scoutCooldownMs: 14_000,
+  scoutMinMitglieder: 30,
   scoutBatchMin: 1,
-  scoutBatchMax: 3,
+  scoutBatchMax: 2,
   npcMaxRoster: 40,
   npcWageBase: 280,
   vorstandMinLinientreue: 40,
@@ -116,8 +121,9 @@ export const UI_COPY = {
   vertrauenLabel: 'Mitglieder-Vertrauen',
   verdachtLabel: 'StA-Verdacht',
   tickerTitle: 'Stammtisch & Konto-Log',
-  offlineTitle: 'Willkommen zurück, Vorstand',
-  offlineBody: 'Während du „unterwegs“ warst, hat das Firmengeflecht fleißig weitergeschöpft.',
+  offlineTitle: 'Offline-Abrechnung',
+  offlineBody:
+    'Der Gesamtverein hat weitergerechnet: Beiträge, Grow, Filialen und Abschöpfung – hier die Übersicht.',
   prestigeTitle: 'Absetzen & Neustart',
   prestigeBody:
     'Der Druck wird zu groß. Sichere dein Offshore-Privatvermögen und starte mit permanenten Finanzhai-Multiplikatoren neu.',
@@ -139,41 +145,41 @@ export type TabId =
   | 'expansion'
 
 export const TABS: { id: TabId; label: string; unlockAtMitglieder: number }[] = [
-  { id: 'vorstand', label: 'Vorstandsbüro', unlockAtMitglieder: 0 },
-  { id: 'anbau', label: 'Anbaustelle', unlockAtMitglieder: 20 },
-  { id: 'ernte', label: 'Ernte & Ausgabe', unlockAtMitglieder: 35 },
-  { id: 'personal', label: 'Personal', unlockAtMitglieder: 50 },
+  { id: 'vorstand', label: 'Gesamtverein', unlockAtMitglieder: 0 },
+  { id: 'anbau', label: 'Anbaustelle', unlockAtMitglieder: 22 },
+  { id: 'ernte', label: 'Ernte & Ausgabe', unlockAtMitglieder: 40 },
+  { id: 'personal', label: 'Personal', unlockAtMitglieder: 30 },
   { id: 'shady', label: 'Firmengeflecht', unlockAtMitglieder: 80 },
-  { id: 'expansion', label: 'Expansion', unlockAtMitglieder: 150 },
+  { id: 'expansion', label: 'CSCs', unlockAtMitglieder: 55 },
 ]
 
+/** Einzig aktiver Klick: Mitglieder-Akquise (Zufalls-CSC). */
 export const CLICK_ACTIONS = {
   werbung: {
     id: 'werbung',
-    label: 'Mitglieder-Werbung & Token-Verkauf',
-    description: 'Sofort neue zahlende Mitglieder + Token in die Vereinskasse (auch per Knospen-Klick).',
-    cooldownMs: 800,
+    label: 'Mitglieder-Akquise',
+    description:
+      'Einziger manueller Klick. Findet 1–2 Mitglieder zufällig für einen deiner CSCs + Token in die Gesamtvereins-Kasse.',
+    cooldownMs: 3_600,
   },
   stammtisch: {
     id: 'stammtisch',
-    label: 'Video-Stammtisch-Beschwichtigung',
-    description:
-      'Zweck: Mitglieder-Vertrauen hochhalten. Ohne Stammtisch sinkt Vertrauen und Leute treten aus. Später automatisierbar.',
-    cooldownMs: 2_500,
+    label: 'Video-Stammtisch (nur Automation)',
+    description: 'Nicht mehr klickbar – läuft über Auto-Stammtisch im Skilltree.',
+    cooldownMs: 99_000,
   },
   satzung: {
     id: 'satzung',
-    label: 'Satzungs-Trickserei',
-    description:
-      'Zweck: Struktur-Punkte für neue Vereine. Ohne SP keine Expansion. Später automatisierbar.',
-    cooldownMs: 1_800,
+    label: 'Satzungs-Trickserei (nur Automation)',
+    description: 'Nicht mehr klickbar – läuft über Notar-Bot im Skilltree.',
+    cooldownMs: 99_000,
   },
 } as const
 
 /** Automations-Raten (pro Spielmonat), wenn Upgrades gekauft. */
 export const AUTO_OFFICE = {
-  stammtischTrustPerMonth: 3.5,
-  satzungStrukturPerMonth: 2,
+  stammtischTrustPerMonth: 2.5,
+  satzungStrukturPerMonth: 1,
 } as const
 
 export interface MilestoneDef {
@@ -925,8 +931,10 @@ export const CRISES: CrisisDef[] = [
 ]
 
 export const LOG_TEMPLATES = {
-  clickWerbung: (n: number, token: number) =>
-    `+${n} Mitglieder angeworben. Token-Vorauszahlung +${token.toFixed(0)} € in der Vereinskasse.`,
+  clickWerbung: (n: number, token: number, club?: string) =>
+    club
+      ? `Akquise: +${n} für ${club}. Token +${token.toFixed(0)} € in die Gesamtvereins-Kasse.`
+      : `+${n} Mitglieder angeworben. Token +${token.toFixed(0)} € in die Vereinskasse.`,
   clickStammtisch: (v: number) => `Video-Stammtisch: Vertrauen +${v.toFixed(0)} %. Mikrofon aus, Applaus an.`,
   clickSatzung: (p: number) => `Satzungsparagraph umformuliert: +${p} Struktur-Punkt(e).`,
   monthIncome: (fee: number, members: number) =>

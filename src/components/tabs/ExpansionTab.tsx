@@ -1,12 +1,11 @@
-import { useState } from 'react'
 import {
   MAX_VEREINE,
   RATES,
   formatEuro,
   type CscManager,
 } from '../../data/gameConfig'
+import { isVorstandKandidat, npcFitness } from '../../data/npcConfig'
 import { RIVAL_RATES } from '../../data/systemsConfig'
-import { isVorstandSuitable, npcFitness } from '../../data/npcConfig'
 import { useGameStore } from '../../store/gameStore'
 import { clubCanOperate } from '../../store/vereinLogic'
 
@@ -16,7 +15,6 @@ export function ExpansionTab() {
   const strukturPunkte = useGameStore((s) => s.strukturPunkte)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
-  const mitglieder = useGameStore((s) => s.mitglieder)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
   const activeCscId = useGameStore((s) => s.activeCscId)
   const foundBranch = useGameStore((s) => s.foundBranch)
@@ -27,42 +25,37 @@ export function ExpansionTab() {
   const rivals = useGameStore((s) => s.rivals)
   const fightRival = useGameStore((s) => s.fightRival)
 
-  const [npcPick, setNpcPick] = useState<Record<string, string>>({})
+  const kandidaten = npcs
+    .filter((n) => n.role === 'idle' && isVorstandKandidat(n))
+    .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))
 
-  const total = cscs.length
   const canFound =
-    total < MAX_VEREINE &&
+    cscs.length < MAX_VEREINE &&
     vereinKasse >= RATES.branchFoundCost &&
-    strukturPunkte >= RATES.branchStrukturCost
+    strukturPunkte >= RATES.branchStrukturCost &&
+    kandidaten.length > 0
 
   const strohmannReady =
     shadyOwned.includes('strohmann_skill') || shadyOwned.includes('kontovollmacht')
   const kiReady = shadyOwned.includes('lead_ki_core')
 
-  let loyalCost = RATES.cscLoyalCost
-  if (shadyOwned.includes('lead_loyal_train')) loyalCost *= 0.8
-  if (shadyOwned.includes('lead_playbook')) loyalCost *= 0.75
-
-  const freeVorstand = npcs
-    .filter((n) => n.role !== 'vorstand' && isVorstandSuitable(n))
-    .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))
-
   return (
     <div className="space-y-4">
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">
-          Expansion · bis {MAX_VEREINE} Vereine
+          CSCs · bis {MAX_VEREINE}
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Der erste Verein bist du. Jede weitere Filiale startet gesperrt, bis ein Vorstand (oder KI)
-          sitzt – erst dann Akquise und Anbau.
+          Der Gesamtverein ist die Zentrale (Skills global). Du startest mit einem CSC unter deiner
+          Leitung. Einen weiteren CSC gründest du nur mit einem freien NPC, der den seltenen Trait{' '}
+          <span className="text-pink-300">Vorstandskandidat</span> hat – der wird sofort Vorstand.
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-200">
-            {total}/{MAX_VEREINE}
+            {cscs.length}/{MAX_VEREINE}
           </span>
           <span className="rounded border border-pink-800 px-2 py-1 text-pink-300">
-            {freeVorstand.length} Kandidaten
+            Vorstandskandidaten frei: {kandidaten.length}
           </span>
           <span className="rounded border border-emerald-800 px-2 py-1">SP: {strukturPunkte}</span>
         </div>
@@ -71,18 +64,32 @@ export function ExpansionTab() {
           className="btn btn-primary mt-3 text-sm"
           disabled={!canFound}
           onClick={() => foundBranch()}
+          title={
+            kandidaten.length === 0
+              ? 'Kein freier Vorstandskandidat – weiter scouten'
+              : undefined
+          }
         >
-          Filiale gründen ({formatEuro(RATES.branchFoundCost)} + {RATES.branchStrukturCost} SP)
+          Neuen CSC gründen ({formatEuro(RATES.branchFoundCost)} + {RATES.branchStrukturCost} SP)
         </button>
-        {freeVorstand.length === 0 && (
-          <button
-            type="button"
-            className="btn btn-ghost mt-2 text-xs"
-            onClick={() => setTab('personal')}
-          >
-            Kandidaten scouten (Personal)
-          </button>
+        {kandidaten.length === 0 && (
+          <p className="mt-2 text-[11px] text-amber-200/80">
+            Kein Vorstandskandidat im Roster. Scouten unter Personal (Trait ist selten, ~5 %).
+          </p>
         )}
+        {kandidaten.length > 0 && (
+          <p className="mt-2 text-[11px] text-pink-200/70">
+            Nächster Kandidat: {kandidaten[0].name} (L{kandidaten[0].linientreue}/G
+            {kandidaten[0].geistig})
+          </p>
+        )}
+        <button
+          type="button"
+          className="btn btn-ghost mt-2 text-xs"
+          onClick={() => setTab('personal')}
+        >
+          Zum Scout
+        </button>
       </div>
 
       {rivals.length > 0 && (
@@ -115,9 +122,6 @@ export function ExpansionTab() {
       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {cscs.map((c) => {
           const assigned = npcs.find((n) => n.id === c.managerNpcId)
-          const selectedId = npcPick[c.id] || freeVorstand[0]?.id || ''
-          const selected = freeVorstand.find((n) => n.id === selectedId) ?? freeVorstand[0]
-          const members = c.isHq ? mitglieder : c.members
           const operable = clubCanOperate(c)
           return (
             <div
@@ -127,23 +131,23 @@ export function ExpansionTab() {
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="font-display font-bold text-emerald-100">{c.name}</div>
-                  <div className="text-[10px] text-emerald-600">
-                    {c.region} · {c.isHq ? 'HQ' : 'Filiale'}
-                  </div>
+                  <div className="text-[10px] text-emerald-600">{c.region}</div>
                 </div>
                 <button
                   type="button"
                   className="btn btn-ghost text-[10px] px-2 py-1"
                   onClick={() => setActiveCsc(c.id)}
                 >
-                  Öffnen
+                  Fokus
                 </button>
               </div>
               <div className="mt-2 text-xs text-emerald-200/70">
-                Mitglieder: {members.toLocaleString('de-DE')}
+                Mitglieder: {c.members.toLocaleString('de-DE')}
               </div>
               <div className="mt-1 space-y-0.5 text-xs">
-                {c.isHq && <div className="text-emerald-300">Vorstand: du</div>}
+                {c.manager === 'player' && (
+                  <div className="text-emerald-300">Leitung: du (Starter-CSC)</div>
+                )}
                 {c.hasStrohmann && <div className="text-purple-300">Strohmann aktiv</div>}
                 {c.manager === 'loyal' && assigned && (
                   <div className="text-pink-300">
@@ -151,15 +155,15 @@ export function ExpansionTab() {
                   </div>
                 )}
                 {c.manager === 'ki' && <div className="text-sky-300">KI-Agent</div>}
-                {!c.isHq && c.manager === 'none' && (
-                  <div className="text-amber-300">Gesperrt – Vorstand fehlt</div>
+                {c.manager === 'none' && (
+                  <div className="text-amber-300">Ohne Leitung – kein Wachstum</div>
                 )}
-                {operable && !c.isHq && (
-                  <div className="text-emerald-500">Operativ (Akquise/Anbau frei)</div>
+                {operable && c.manager !== 'player' && (
+                  <div className="text-emerald-500">Operativ</div>
                 )}
               </div>
 
-              {!c.isHq && !c.hasStrohmann && (
+              {c.manager !== 'player' && !c.hasStrohmann && (
                 <button
                   type="button"
                   className="btn btn-haze mt-3 w-full text-xs"
@@ -173,61 +177,18 @@ export function ExpansionTab() {
                 </button>
               )}
 
-              {!c.isHq && (
-                <div className="mt-3 flex flex-col gap-1.5">
-                  {c.manager !== 'loyal' && freeVorstand.length > 0 && (
-                    <select
-                      className="w-full rounded border border-pink-900/40 bg-[#070d0a] px-2 py-1.5 text-[11px] text-emerald-100"
-                      value={selected?.id ?? ''}
-                      onChange={(e) =>
-                        setNpcPick((prev) => ({ ...prev, [c.id]: e.target.value }))
-                      }
-                    >
-                      {freeVorstand.map((n) => (
-                        <option key={n.id} value={n.id}>
-                          {n.name} · L{n.linientreue}/G{n.geistig}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-primary text-xs"
-                    disabled={
-                      !selected ||
-                      c.manager === 'loyal' ||
-                      (privatVermoegen < loyalCost && vereinKasse + 8000 < loyalCost)
-                    }
-                    onClick={() => selected && setCscManager(c.id, 'loyal', selected.id)}
-                  >
-                    {c.manager === 'loyal'
-                      ? 'Vorstand sitzt'
-                      : selected
-                        ? `Vorstand einsetzen (${formatEuro(loyalCost)})`
-                        : 'Kein Kandidat – scouten'}
-                  </button>
-                  {c.manager === 'loyal' && (
-                    <button
-                      type="button"
-                      className="btn btn-danger text-xs"
-                      onClick={() => setCscManager(c.id, 'none')}
-                    >
-                      Ablösen
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-haze text-xs"
-                    disabled={
-                      !kiReady ||
-                      c.manager === 'ki' ||
-                      (privatVermoegen < RATES.cscKiCost && vereinKasse < RATES.cscKiCost)
-                    }
-                    onClick={() => setCscManager(c.id, 'ki' as CscManager)}
-                  >
-                    KI-Agent ({formatEuro(RATES.cscKiCost)})
-                  </button>
-                </div>
+              {c.manager !== 'player' && c.manager !== 'loyal' && kiReady && (
+                <button
+                  type="button"
+                  className="btn btn-haze mt-2 w-full text-xs"
+                  disabled={
+                    c.manager === 'ki' ||
+                    (privatVermoegen < RATES.cscKiCost && vereinKasse < RATES.cscKiCost)
+                  }
+                  onClick={() => setCscManager(c.id, 'ki' as CscManager)}
+                >
+                  KI-Fallback ({formatEuro(RATES.cscKiCost)})
+                </button>
               )}
             </div>
           )

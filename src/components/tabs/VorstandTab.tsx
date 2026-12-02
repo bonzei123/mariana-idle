@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CLICK_ACTIONS, MILESTONES, TABS } from '../../data/gameConfig'
+import { CLICK_ACTIONS, MILESTONES, TABS, UI_COPY } from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
-import { clubCanOperate, getActiveClub } from '../../store/vereinLogic'
+import { totalEmpireMembers } from '../../store/vereinLogic'
 import { ParticleLeaf, ResinousBud, VereinStamp } from '../CannabisIcons'
 
 interface Particle {
@@ -16,23 +16,15 @@ let particleSeq = 1
 
 export function VorstandTab() {
   const clickWerbung = useGameStore((s) => s.clickWerbung)
-  const clickStammtisch = useGameStore((s) => s.clickStammtisch)
-  const clickSatzung = useGameStore((s) => s.clickSatzung)
   const mitglieder = useGameStore((s) => s.mitglieder)
   const strukturPunkte = useGameStore((s) => s.strukturPunkte)
   const floating = useGameStore((s) => s.floating)
   const clearFloating = useGameStore((s) => s.clearFloating)
   const clickPulse = useGameStore((s) => s.clickPulse)
   const cooldowns = useGameStore((s) => s.cooldowns)
-  const shadyOwned = useGameStore((s) => s.shadyOwned)
   const cscs = useGameStore((s) => s.cscs)
-  const activeCscId = useGameStore((s) => s.activeCscId)
-  const setTab = useGameStore((s) => s.setTab)
-  const autoStammtisch = shadyOwned.includes('auto_stammtisch')
-  const autoSatzung = shadyOwned.includes('auto_satzung')
-  const club = getActiveClub(cscs, activeCscId)
-  const operable = clubCanOperate(club)
-  const clubMembers = club?.isHq ? mitglieder : (club?.members ?? 0)
+  const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const log = useGameStore((s) => s.log)
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -77,53 +69,40 @@ export function VorstandTab() {
   }
 
   const now = Date.now()
-  const cd = (key: string, ms: number) => Math.max(0, (cooldowns[key] ?? 0) - now) / ms
+  const cdLeft = Math.max(0, (cooldowns.werbung ?? 0) - now)
+  const cdFrac = cdLeft / CLICK_ACTIONS.werbung.cooldownMs
+  const lastAkquise = log.find((l) => l.text.startsWith('Akquise:'))
+  const empire = totalEmpireMembers(cscs)
 
   return (
     <div className="space-y-4">
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">
-          Akquise · {club?.name ?? 'Verein'}
+          {UI_COPY.vereinName} · Zentrale
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          {club?.isHq
-            ? 'HQ: Du bist Vorstand. Tippen wirbt für den Gesamtverein – Beiträge füllen die Kasse.'
-            : operable
-              ? 'Filiale mit Vorstand: Tippen wirbt lokal. Mit gutem Vorstand läuft das später auch ohne Wechsel.'
-              : 'Diese Filiale braucht erst einen Vorstand (Personal/Expansion), bevor Akquise und Anbau laufen.'}
+          Hier gelten Skills und globale Einstellungen für alle CSCs. Der einzige manuelle Klick ist
+          Mitglieder-Akquise – das neue Mitglied landet zufällig bei einem deiner Vereine.
         </p>
-        <div className="mt-2 text-xs text-emerald-400/80">
-          Mitglieder hier: {clubMembers.toLocaleString('de-DE')}
-          {club?.isHq ? ` · Imperium gesamt folgt aus HQ + Filialen` : ''}
+        <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
+          <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
+          <span>{cscs.length} CSC(s)</span>
+          <span>Struktur-Punkte: {strukturPunkte}</span>
+          {shadyOwned.includes('auto_stammtisch') && <span>Auto-Stammtisch an</span>}
+          {shadyOwned.includes('auto_satzung') && <span>Notar-Bot an</span>}
         </div>
       </div>
 
-      {!operable && (
-        <div className="card border-amber-900/50 bg-amber-950/20 p-4">
-          <p className="text-sm text-amber-100">
-            Gesperrt: keinen Vorstand zugewiesen. Scoute unter Personal und setze jemanden in Expansion
-            oder Personal als Vorstand ein.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className="btn btn-primary text-xs" onClick={() => setTab('personal')}>
-              Zum Personal
-            </button>
-            <button type="button" className="btn btn-ghost text-xs" onClick={() => setTab('expansion')}>
-              Zur Expansion
-            </button>
-          </div>
-        </div>
-      )}
-
       <div
         ref={areaRef}
-        className={`card relative flex min-h-[280px] flex-col items-center justify-center overflow-hidden p-6 ${!operable ? 'pointer-events-none opacity-40' : ''}`}
+        className="card relative flex min-h-[280px] flex-col items-center justify-center overflow-hidden p-6"
       >
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_60%,rgba(16,185,129,0.12),transparent_55%)]" />
         <button
           type="button"
           onClick={onBudClick}
-          className={`relative z-10 cursor-pointer border-0 bg-transparent ${pressed ? 'bud-click' : 'bud-pulse'}`}
+          disabled={cdLeft > 0}
+          className={`relative z-10 cursor-pointer border-0 bg-transparent disabled:cursor-wait disabled:opacity-60 ${pressed ? 'bud-click' : 'bud-pulse'}`}
           aria-label="Mitglieder werben"
         >
           <ResinousBud size={148} key={clickPulse} />
@@ -132,8 +111,23 @@ export function VorstandTab() {
           </div>
         </button>
         <p className="relative z-10 mt-8 font-display text-sm font-semibold text-emerald-300">
-          Tippe die Knospe · Mitglieder & Token
+          {cdLeft > 0
+            ? `Nächste Akquise in ${(cdLeft / 1000).toFixed(1)}s`
+            : 'Tippe die Knospe · Zufalls-CSC'}
         </p>
+        {cdLeft > 0 && (
+          <div className="relative z-10 mt-2 h-1.5 w-40 overflow-hidden rounded-full bg-emerald-950">
+            <div
+              className="h-full bg-emerald-500/70 transition-all"
+              style={{ width: `${(1 - cdFrac) * 100}%` }}
+            />
+          </div>
+        )}
+        {lastAkquise && (
+          <p className="relative z-10 mt-3 max-w-sm text-center text-[11px] text-emerald-200/55">
+            Zuletzt: {lastAkquise.text}
+          </p>
+        )}
 
         {particles.map((p) => (
           <div
@@ -154,11 +148,12 @@ export function VorstandTab() {
         {floating.map((f) => (
           <div
             key={f.id}
-            className="float-num absolute z-30"
+            className="pointer-events-none absolute z-30 font-display text-sm font-bold"
             style={{
-              left: `calc(${f.x}% + ${(f.id % 5) * 6 - 12}px)`,
-              top: `calc(${f.y}% - 8px)`,
+              left: `${f.x}%`,
+              top: `${f.y}%`,
               color: f.color,
+              animation: 'float-up 1.4s ease-out forwards',
             }}
           >
             {f.text}
@@ -166,107 +161,46 @@ export function VorstandTab() {
         ))}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <ActionCard
-          title={CLICK_ACTIONS.werbung.label}
-          desc={CLICK_ACTIONS.werbung.description}
-          cooldown={cd('werbung', CLICK_ACTIONS.werbung.cooldownMs)}
-          onClick={() => clickWerbung(50, 40)}
-        />
-        <ActionCard
-          title={CLICK_ACTIONS.stammtisch.label}
-          desc={CLICK_ACTIONS.stammtisch.description}
-          cooldown={cd('stammtisch', CLICK_ACTIONS.stammtisch.cooldownMs)}
-          onClick={() => clickStammtisch()}
-          automated={autoStammtisch}
-          autoHint="Auto-Stammtisch-Skript aktiv (Firmengeflecht)"
-        />
-        <ActionCard
-          title={CLICK_ACTIONS.satzung.label}
-          desc={`${CLICK_ACTIONS.satzung.description} (aktuell: ${strukturPunkte} SP)`}
-          cooldown={cd('satzung', CLICK_ACTIONS.satzung.cooldownMs)}
-          onClick={() => clickSatzung()}
-          automated={autoSatzung}
-          autoHint="Notar-Bot aktiv (Firmengeflecht)"
-        />
+      <div className="card p-4">
+        <h3 className="font-display font-bold text-emerald-100">CSCs im Imperium</h3>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {cscs.map((c) => (
+            <div key={c.id} className="rounded border border-emerald-900/40 bg-[#0a1210] px-3 py-2 text-xs">
+              <div className="font-display font-semibold text-emerald-100">{c.name}</div>
+              <div className="text-emerald-500">
+                {c.members.toLocaleString('de-DE')} Mitgl. ·{' '}
+                {c.manager === 'player'
+                  ? 'du'
+                  : c.manager === 'loyal'
+                    ? 'Vorstand'
+                    : c.manager === 'ki'
+                      ? 'KI'
+                      : 'ohne Leitung'}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Meilenstein-Checkliste</h3>
-        <ul className="mt-3 space-y-2">
-          {MILESTONES.map((m) => {
-            const done = mitglieder >= m.atMitglieder
-            return (
-              <li
-                key={m.id}
-                className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${
-                  done
-                    ? 'border-emerald-700/50 bg-emerald-950/40 text-emerald-200'
-                    : 'border-emerald-900/30 text-emerald-200/40'
-                }`}
-              >
-                <span className="mt-0.5">{done ? '✓' : '○'}</span>
-                <span>
-                  <span className="font-display font-semibold">{m.atMitglieder}+ Mitglieder</span>
-                  {' — '}
-                  {m.label}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
-        <div className="mt-3 text-xs text-emerald-500/70">
+        <h3 className="font-display font-bold text-emerald-100">Meilensteine</h3>
+        <div className="mt-2 space-y-1 text-xs">
+          {MILESTONES.map((m) => (
+            <div key={m.id} className="flex justify-between gap-2 text-emerald-200/60">
+              <span>
+                {mitglieder >= m.atMitglieder ? '✓' : '·'} {m.label}
+              </span>
+              <span className="shrink-0 text-emerald-600">{m.atMitglieder}+</span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 text-[10px] text-emerald-600">
           Freischaltungen:{' '}
-          {TABS.filter((t) => t.unlockAtMitglieder > 0)
-            .map((t) => `${t.label} (${t.unlockAtMitglieder})`)
+          {TABS.filter((t) => mitglieder >= t.unlockAtMitglieder)
+            .map((t) => t.label)
             .join(' · ')}
         </div>
       </div>
-    </div>
-  )
-}
-
-function ActionCard({
-  title,
-  desc,
-  cooldown,
-  onClick,
-  automated = false,
-  autoHint,
-}: {
-  title: string
-  desc: string
-  cooldown: number
-  onClick: () => void
-  automated?: boolean
-  autoHint?: string
-}) {
-  const busy = cooldown > 0
-  return (
-    <div className="card flex min-w-0 flex-col p-3">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-display text-sm font-bold text-emerald-100">{title}</h3>
-        {automated && (
-          <span className="shrink-0 rounded border border-sky-700/50 px-1.5 py-0.5 text-[9px] text-sky-300">
-            AUTO
-          </span>
-        )}
-      </div>
-      <p className="mt-1 flex-1 text-xs text-emerald-200/55">{desc}</p>
-      {automated && autoHint && (
-        <p className="mt-1 text-[10px] text-sky-400/80">{autoHint}</p>
-      )}
-      <div className="progress-track mt-3">
-        <div className="progress-fill" style={{ width: `${(1 - cooldown) * 100}%` }} />
-      </div>
-      <button
-        type="button"
-        className="btn btn-primary mt-2 w-full text-sm"
-        disabled={busy || automated}
-        onClick={onClick}
-      >
-        {automated ? 'Läuft automatisch' : busy ? 'Abklingen…' : 'Ausführen'}
-      </button>
     </div>
   )
 }
