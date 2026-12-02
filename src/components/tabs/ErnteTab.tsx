@@ -1,4 +1,12 @@
-import { RATES, formatGrams } from '../../data/gameConfig'
+import { useState } from 'react'
+import { RATES, formatEuro, formatGrams } from '../../data/gameConfig'
+import {
+  BURN_STOCK,
+  DONATION_SCAM,
+  FAKE_AUDIT,
+  SILENCE_MONEY,
+  STREET_SALE,
+} from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
 import { totalEmpireMembers } from '../../store/vereinLogic'
 
@@ -8,6 +16,19 @@ export function ErnteTab() {
   const cscs = useGameStore((s) => s.cscs)
   const npcs = useGameStore((s) => s.npcs)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
+  const privatVermoegen = useGameStore((s) => s.privatVermoegen)
+  const verdacht = useGameStore((s) => s.verdacht)
+  const cooldowns = useGameStore((s) => s.cooldowns)
+  const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const streetSell = useGameStore((s) => s.streetSell)
+  const donationScam = useGameStore((s) => s.donationScam)
+  const paySilence = useGameStore((s) => s.paySilence)
+  const burnStock = useGameStore((s) => s.burnStock)
+  const fakeAudit = useGameStore((s) => s.fakeAudit)
+
+  const [sellG, setSellG] = useState(500)
+  const [burnG, setBurnG] = useState(500)
+  const [scamAmt, setScamAmt] = useState(10_000)
 
   const ernteNpcs = npcs.filter((n) => n.role === 'ernte')
   const ausgabeNpcs = npcs.filter((n) => n.role === 'ausgabe')
@@ -26,14 +47,27 @@ export function ErnteTab() {
     ausgabeNpcs.length * RATES.distributionCapacityBase * 0.12 * (0.4 + ausgabeStat / 150)
   const demand = totalEmpireMembers(cscs) * 0.5
   const coverage = demand > 0 ? Math.min(100, (distCap / demand) * 100) : 100
+  const stock = cannabisVorrat + trimmedBuffer
+  const now = Date.now()
+  const net = shadyOwned.includes(STREET_SALE.skillId)
+  const sellPreview =
+    Math.min(sellG, stock) *
+    STREET_SALE.euroPerGram *
+    (net ? STREET_SALE.skillEuroMult : 1)
+  const sellHeat =
+    (Math.min(sellG, stock) / 100) *
+    STREET_SALE.verdachtPer100g *
+    (net ? STREET_SALE.skillVerdachtMult : 1)
+
+  const cdLeft = (key: string) => Math.max(0, (cooldowns[key] ?? 0) - now)
 
   return (
     <div className="space-y-4">
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Ernte & „Ausgabe“</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          NPCs kommen über passives Scouting (Skilltree → Büro). Zuweisen im Personal-Tab. Hier siehst
-          du Kapazität und Besetzung von Ernte/Ausgabe.
+          Legale Ausgabe an Mitglieder ist eng. Überbestand kostet Lagergebühren und verdirbt –
+          oder du riskierst den Schwarzmarkt.
         </p>
       </div>
 
@@ -42,6 +76,13 @@ export function ErnteTab() {
         <Metric label="Getrimmt (Puffer)" value={formatGrams(trimmedBuffer)} />
         <Metric label="Vereinskasse" value={`${vereinKasse.toFixed(0)} €`} />
       </div>
+
+      {stock > RATES.lagerSoftcapG && (
+        <div className="rounded-lg border border-amber-800/50 bg-amber-950/20 px-3 py-2 text-xs text-amber-200/90">
+          Über Softcap ({RATES.lagerSoftcapG} g): monatlich Lagerkosten und Verderb. Gesamtbestand{' '}
+          {formatGrams(stock)}.
+        </div>
+      )}
 
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">Trimm-Station</h3>
@@ -99,6 +140,144 @@ export function ErnteTab() {
               className={coverage < 40 ? 'progress-fill warn' : 'progress-fill'}
               style={{ width: `${coverage}%` }}
             />
+          </div>
+        </div>
+      </div>
+
+      <div className="card border-rose-900/40 p-4">
+        <h3 className="font-display font-bold text-rose-200">Schwarzmarkt & Tricks</h3>
+        <p className="mt-1 text-xs text-emerald-200/60">
+          Viel Plus, viel StA-Verdacht (aktuell {verdacht.toFixed(0)} %). Skill „Schwarzmarkt-Netz“
+          verbessert Deals.
+          {net ? ' · Netz aktiv.' : ''}
+        </p>
+
+        <div className="mt-3 space-y-3">
+          <div className="rounded-lg border border-rose-900/40 bg-[#120a0a] p-3">
+            <div className="font-display text-sm font-bold text-rose-100">Illegal verkaufen</div>
+            <p className="mt-1 text-[10px] text-emerald-200/50">
+              Gras → Privatkonto. ~{formatEuro(sellPreview)} · StA +{sellHeat.toFixed(1)}
+            </p>
+            <input
+              type="range"
+              min={STREET_SALE.minGrams}
+              max={STREET_SALE.maxGrams}
+              step={50}
+              value={sellG}
+              onChange={(e) => setSellG(Number(e.target.value))}
+              className="mt-2 w-full"
+            />
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-rose-200/70">
+              <span>{sellG} g</span>
+              <button
+                type="button"
+                className="btn btn-danger text-[10px]"
+                disabled={
+                  stock < STREET_SALE.minGrams || cdLeft('street') > 0
+                }
+                onClick={() => streetSell(sellG)}
+              >
+                {cdLeft('street') > 0
+                  ? `CD ${(cdLeft('street') / 1000).toFixed(0)}s`
+                  : 'Deal machen'}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-amber-900/40 bg-[#120f0a] p-3">
+            <div className="font-display text-sm font-bold text-amber-100">Spendenquittung-Trick</div>
+            <p className="mt-1 text-[10px] text-emerald-200/50">
+              Vereinskasse → Privat ({Math.round(DONATION_SCAM.privatRatio * 100)} %), StA +
+              {DONATION_SCAM.verdachtFlat}
+            </p>
+            <input
+              type="range"
+              min={DONATION_SCAM.minTake}
+              max={DONATION_SCAM.maxTake}
+              step={1000}
+              value={scamAmt}
+              onChange={(e) => setScamAmt(Number(e.target.value))}
+              className="mt-2 w-full"
+            />
+            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-amber-200/70">
+              <span>{formatEuro(scamAmt)}</span>
+              <button
+                type="button"
+                className="btn btn-gold text-[10px]"
+                disabled={
+                  vereinKasse < DONATION_SCAM.minTake || cdLeft('donation') > 0
+                }
+                onClick={() => donationScam(scamAmt)}
+              >
+                {cdLeft('donation') > 0
+                  ? `CD ${(cdLeft('donation') / 1000).toFixed(0)}s`
+                  : 'Quittung fälschen'}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-3">
+            <div className="rounded-lg border border-sky-900/40 bg-[#0a1210] p-3">
+              <div className="font-display text-xs font-bold text-sky-100">Schweigegeld</div>
+              <p className="mt-1 text-[10px] text-emerald-200/50">
+                −{formatEuro(SILENCE_MONEY.costPrivat)} privat · Verdacht −
+                {SILENCE_MONEY.verdachtReduce}
+              </p>
+              <button
+                type="button"
+                className="btn btn-ghost mt-2 w-full text-[10px]"
+                disabled={
+                  privatVermoegen < SILENCE_MONEY.costPrivat || cdLeft('silence') > 0
+                }
+                onClick={() => paySilence()}
+              >
+                {cdLeft('silence') > 0
+                  ? `CD ${(cdLeft('silence') / 1000).toFixed(0)}s`
+                  : 'Zahlen'}
+              </button>
+            </div>
+            <div className="rounded-lg border border-emerald-900/40 bg-[#0a1210] p-3">
+              <div className="font-display text-xs font-bold text-emerald-100">Vernichten</div>
+              <p className="mt-1 text-[10px] text-emerald-200/50">
+                Bestand runter, etwas weniger StA
+              </p>
+              <input
+                type="range"
+                min={BURN_STOCK.minGrams}
+                max={BURN_STOCK.maxGrams}
+                step={100}
+                value={burnG}
+                onChange={(e) => setBurnG(Number(e.target.value))}
+                className="mt-2 w-full"
+              />
+              <button
+                type="button"
+                className="btn btn-ghost mt-2 w-full text-[10px]"
+                disabled={stock < BURN_STOCK.minGrams || cdLeft('burn') > 0}
+                onClick={() => burnStock(burnG)}
+              >
+                {cdLeft('burn') > 0
+                  ? `CD ${(cdLeft('burn') / 1000).toFixed(0)}s`
+                  : `${burnG} g weg`}
+              </button>
+            </div>
+            <div className="rounded-lg border border-purple-900/40 bg-[#0a1210] p-3">
+              <div className="font-display text-xs font-bold text-purple-100">Schein-Audit</div>
+              <p className="mt-1 text-[10px] text-emerald-200/50">
+                −{formatEuro(FAKE_AUDIT.costKasse)} · Verdacht −{FAKE_AUDIT.verdachtReduce} · +
+                {FAKE_AUDIT.strukturGain} SP
+              </p>
+              <button
+                type="button"
+                className="btn btn-haze mt-2 w-full text-[10px]"
+                disabled={vereinKasse < FAKE_AUDIT.costKasse || cdLeft('audit') > 0}
+                onClick={() => fakeAudit()}
+              >
+                {cdLeft('audit') > 0
+                  ? `CD ${(cdLeft('audit') / 1000).toFixed(0)}s`
+                  : 'Audit kaufen'}
+              </button>
+            </div>
           </div>
         </div>
       </div>

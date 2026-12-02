@@ -43,9 +43,14 @@ import {
 } from '../data/npcConfig'
 import {
   BLACKBOX_RATES,
+  BURN_STOCK,
+  DONATION_SCAM,
+  FAKE_AUDIT,
   PR_RATES,
   QUALITY_RATES,
   RIVAL_RATES,
+  SILENCE_MONEY,
+  STREET_SALE,
   type RivalClub,
   type SeasonId,
   loadWeekly,
@@ -250,6 +255,11 @@ interface GameActions {
   clearToast: () => void
   setSettings: (patch: Partial<UiSettings>) => void
   doPrPress: () => void
+  streetSell: (grams: number) => void
+  donationScam: (amount: number) => void
+  paySilence: () => void
+  burnStock: (grams: number) => void
+  fakeAudit: () => void
   activateBlackbox: () => void
   fightRival: (rivalId: string) => void
   dismissTutorialTip: (id: string) => void
@@ -648,11 +658,17 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     cscs: state.cscs.map((c) => ({ ...c })),
     npcs: state.npcs.map((n) => ({ ...n })),
   }
-  // 2s-Schritte: schnell genug, deckt bis MAX_OFFLINE_MS
+  // 2s-Schritte; Beiträge nach Offline-Monaten abdämpfen (kein Overnight-Mio.)
   const step = 2_000
   const steps = Math.min(Math.floor(elapsedMs / step), Math.floor(MAX_OFFLINE_MS / step))
+  let offlineMonths = 0
   for (let i = 0; i < steps; i++) {
-    s = applyDelta(s, step)
+    let feeMult = 1
+    if (offlineMonths >= RATES.offlineMidFeeMonths) feeMult = RATES.offlineLateFeeMult
+    else if (offlineMonths >= RATES.offlineFullFeeMonths) feeMult = RATES.offlineMidFeeMult
+    const accBefore = s.monthAcc
+    s = applyDelta(s, step, feeMult)
+    offlineMonths += Math.floor((accBefore + step) / MONTH_MS)
   }
   // Passiv-Scout nachziehen (Skilltree-Intervall inkl. Tempo-Skill)
   const scoutEnd = Date.now()
@@ -726,7 +742,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   return s
 }
 
-function applyDelta(state: GameState, dtMs: number): GameState {
+function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   if (dtMs <= 0) return state
   let s: GameState = {
     ...state,
@@ -746,11 +762,12 @@ function applyDelta(state: GameState, dtMs: number): GameState {
   const anbauBonus =
     anbauNpcs.reduce((a, n) => a + n.koerperlich, 0) / 100 / Math.max(1, anbauNpcs.length || 1)
   const growSpeed =
-    1 +
-    s.staff.grower * 0.08 +
-    anbauNpcs.length * 0.06 +
-    (anbauNpcs.length ? anbauBonus * 0.35 : 0) +
-    milestoneGrowBonus(s)
+    (1 +
+      s.staff.grower * 0.08 +
+      anbauNpcs.length * 0.06 +
+      (anbauNpcs.length ? anbauBonus * 0.35 : 0) +
+      milestoneGrowBonus(s)) *
+    RATES.growSpeedMult
   const strainMap = Object.fromEntries(STRAINS.map((x) => [x.id, x])) as Record<StrainId, (typeof STRAINS)[0]>
 
   for (const room of s.rooms) {
@@ -767,7 +784,13 @@ function applyDelta(state: GameState, dtMs: number): GameState {
     if (room.progress >= 1) {
       const cycles = Math.floor(room.progress)
       room.progress -= cycles
-      let yieldG = strain.yieldPerCycle * cycles * def.tents * 0.35 * finanzhaiMult(s)
+      let yieldG =
+        strain.yieldPerCycle *
+        cycles *
+        def.tents *
+        0.35 *
+        finanzhaiMult(s) *
+        RATES.yieldMult
       // mold check proportional
       let molded = false
       if (room.saveOnVent && Math.random() < RATES.moldBaseChancePerMonth * RATES.moldSavedVentMultiplier * monthFrac * cycles) {
@@ -835,7 +858,7 @@ function applyDelta(state: GameState, dtMs: number): GameState {
   // Monthly settlement when monthAcc crosses threshold
   while (s.monthAcc >= MONTH_MS) {
     s.monthAcc -= MONTH_MS
-    s = settleMonth(s)
+    s = settleMonth(s, feeMult)
   }
 
   // Continuous soft drain of trust
@@ -895,7 +918,7 @@ function applyDelta(state: GameState, dtMs: number): GameState {
   return s
 }
 
-function settleMonth(state: GameState): GameState {
+function settleMonth(state: GameState, feeMult = 1): GameState {
   let s: GameState = {
     ...state,
     staff: { ...state.staff },
@@ -907,10 +930,31 @@ function settleMonth(state: GameState): GameState {
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   const empireMembers = totalEmpireMembers(s.cscs)
   const payingMembers = Math.floor(empireMembers * (1 - RATES.unpaidMemberFraction))
-  const fee = payingMembers * RATES.mitgliedsbeitragMonat * contributionMultiplier(s)
+  const fee =
+    payingMembers *
+    RATES.mitgliedsbeitragMonat *
+    contributionMultiplier(s) *
+    Math.max(0.05, feeMult)
 
   s.vereinKasse += fee
   s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
+
+  // Lagerkosten + Verderb bei Überbestand
+  const stock = s.cannabisVorrat + s.trimmedBuffer
+  if (stock > RATES.lagerSoftcapG) {
+    const over = stock - RATES.lagerSoftcapG
+    const lager = over * RATES.lagerCostPerGramMonat
+    s.vereinKasse -= lager
+    const spoil = over * RATES.lagerSpoilFracMonat
+    const fromRaw = Math.min(s.cannabisVorrat, spoil)
+    s.cannabisVorrat -= fromRaw
+    s.trimmedBuffer = Math.max(0, s.trimmedBuffer - (spoil - fromRaw))
+    s.log = pushLog(
+      s,
+      `Lagerdruck: −${lager.toFixed(0)} € Kosten, ${spoil.toFixed(0)} g Verderb (über ${RATES.lagerSoftcapG} g).`,
+      'warn',
+    )
+  }
 
   const inDebt = s.vereinKasse < 0
   let expenseMult = inDebt ? 0.45 : 1
@@ -1622,6 +1666,171 @@ export const useGameStore = create<Store>((set, get) => ({
       ),
       cooldowns: { ...s.cooldowns, pr: now + PR_RATES.cooldownMs },
       log: pushLog(s, `PR-Pressemitteilung: Verdacht −${cut}, Barometer hoch.`, 'info'),
+    })
+  },
+
+  streetSell: (grams) => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.street ?? 0) > now) return
+    const stock = s.cannabisVorrat + s.trimmedBuffer
+    const g = Math.floor(
+      Math.min(STREET_SALE.maxGrams, Math.max(0, grams), stock),
+    )
+    if (g < STREET_SALE.minGrams) {
+      set({
+        uiToast: makeToast(`Mindestens ${STREET_SALE.minGrams} g nötig.`, 'warn'),
+      })
+      return
+    }
+    const net = hasShady(s, STREET_SALE.skillId)
+    const euro =
+      g * STREET_SALE.euroPerGram * (net ? STREET_SALE.skillEuroMult : 1)
+    const verdachtHit =
+      (g / 100) *
+      STREET_SALE.verdachtPer100g *
+      (net ? STREET_SALE.skillVerdachtMult : 1)
+    const trustHit = (g / 100) * STREET_SALE.trustPer100g
+    let raw = s.cannabisVorrat
+    let trim = s.trimmedBuffer
+    let left = g
+    const fromTrim = Math.min(trim, left)
+    trim -= fromTrim
+    left -= fromTrim
+    raw -= left
+    set({
+      cannabisVorrat: Math.max(0, raw),
+      trimmedBuffer: Math.max(0, trim),
+      privatVermoegen: s.privatVermoegen + euro,
+      totalPrivatEver: s.totalPrivatEver + euro,
+      verdacht: clamp(s.verdacht + verdachtHit, 0, 100),
+      vertrauen: clamp(s.vertrauen - trustHit, 0, 100),
+      cooldowns: { ...s.cooldowns, street: now + STREET_SALE.cooldownMs },
+      uiToast: makeToast(
+        `Schwarzmarkt: ${g.toFixed(0)} g → +${euro.toFixed(0)} € privat · StA +${verdachtHit.toFixed(1)}`,
+        'shady',
+      ),
+      log: pushLog(
+        s,
+        `Schwarzmarkt-Deal: ${g.toFixed(0)} g illegal verkauft → +${euro.toFixed(0)} € privat, Verdacht +${verdachtHit.toFixed(1)}.`,
+        'shady',
+      ),
+    })
+  },
+
+  donationScam: (amount) => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.donation ?? 0) > now) return
+    const take = Math.floor(
+      Math.min(DONATION_SCAM.maxTake, Math.max(DONATION_SCAM.minTake, amount), s.vereinKasse),
+    )
+    if (take < DONATION_SCAM.minTake) {
+      set({ uiToast: makeToast('Zu wenig in der Vereinskasse.', 'warn') })
+      return
+    }
+    const privatGain = take * DONATION_SCAM.privatRatio
+    set({
+      vereinKasse: s.vereinKasse - take,
+      privatVermoegen: s.privatVermoegen + privatGain,
+      totalPrivatEver: s.totalPrivatEver + privatGain,
+      verdacht: clamp(s.verdacht + DONATION_SCAM.verdachtFlat, 0, 100),
+      vertrauen: clamp(s.vertrauen - DONATION_SCAM.trustHit, 0, 100),
+      cooldowns: { ...s.cooldowns, donation: now + DONATION_SCAM.cooldownMs },
+      uiToast: makeToast(
+        `Spendenquittung: −${take.toFixed(0)} € Kasse → +${privatGain.toFixed(0)} € privat`,
+        'shady',
+      ),
+      log: pushLog(
+        s,
+        `Gefälschte Spendenquittungen: ${take.toFixed(0)} € aus der Kasse, ${privatGain.toFixed(0)} € privat.`,
+        'shady',
+      ),
+    })
+  },
+
+  paySilence: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.silence ?? 0) > now) return
+    if (s.privatVermoegen < SILENCE_MONEY.costPrivat) {
+      set({ uiToast: makeToast('Nicht genug Privatvermögen für Schweigegeld.', 'warn') })
+      return
+    }
+    set({
+      privatVermoegen: s.privatVermoegen - SILENCE_MONEY.costPrivat,
+      verdacht: clamp(s.verdacht - SILENCE_MONEY.verdachtReduce, 0, 100),
+      cooldowns: { ...s.cooldowns, silence: now + SILENCE_MONEY.cooldownMs },
+      uiToast: makeToast(
+        `Schweigegeld: −${SILENCE_MONEY.costPrivat} € · Verdacht −${SILENCE_MONEY.verdachtReduce}`,
+        'info',
+      ),
+      log: pushLog(
+        s,
+        `Informanten-Schweigegeld gezahlt: Verdacht −${SILENCE_MONEY.verdachtReduce}.`,
+        'info',
+      ),
+    })
+  },
+
+  burnStock: (grams) => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.burn ?? 0) > now) return
+    const stock = s.cannabisVorrat + s.trimmedBuffer
+    const g = Math.floor(Math.min(BURN_STOCK.maxGrams, Math.max(0, grams), stock))
+    if (g < BURN_STOCK.minGrams) {
+      set({ uiToast: makeToast(`Mindestens ${BURN_STOCK.minGrams} g zum Vernichten.`, 'warn') })
+      return
+    }
+    let raw = s.cannabisVorrat
+    let trim = s.trimmedBuffer
+    let left = g
+    const fromTrim = Math.min(trim, left)
+    trim -= fromTrim
+    left -= fromTrim
+    raw -= left
+    const cut = (g / 100) * BURN_STOCK.verdachtReducePer100g
+    set({
+      cannabisVorrat: Math.max(0, raw),
+      trimmedBuffer: Math.max(0, trim),
+      verdacht: clamp(s.verdacht - cut, 0, 100),
+      vertrauen: clamp(s.vertrauen - BURN_STOCK.trustHitFlat, 0, 100),
+      cooldowns: { ...s.cooldowns, burn: now + BURN_STOCK.cooldownMs },
+      uiToast: makeToast(
+        `Vernichtet: ${g.toFixed(0)} g · Verdacht −${cut.toFixed(1)}`,
+        'warn',
+      ),
+      log: pushLog(
+        s,
+        `Überproduktion vernichtet (${g.toFixed(0)} g): Verdacht −${cut.toFixed(1)}, Vertrauen −${BURN_STOCK.trustHitFlat}.`,
+        'warn',
+      ),
+    })
+  },
+
+  fakeAudit: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.audit ?? 0) > now) return
+    if (s.vereinKasse < FAKE_AUDIT.costKasse) {
+      set({ uiToast: makeToast('Kasse reicht nicht für Schein-Audit.', 'warn') })
+      return
+    }
+    set({
+      vereinKasse: s.vereinKasse - FAKE_AUDIT.costKasse,
+      verdacht: clamp(s.verdacht - FAKE_AUDIT.verdachtReduce, 0, 100),
+      strukturPunkte: s.strukturPunkte + FAKE_AUDIT.strukturGain,
+      cooldowns: { ...s.cooldowns, audit: now + FAKE_AUDIT.cooldownMs },
+      uiToast: makeToast(
+        `Schein-Audit: Verdacht −${FAKE_AUDIT.verdachtReduce} · +${FAKE_AUDIT.strukturGain} SP`,
+        'info',
+      ),
+      log: pushLog(
+        s,
+        `Gekauftes Schein-Audit (−${FAKE_AUDIT.costKasse} €): Verdacht runter, +${FAKE_AUDIT.strukturGain} Struktur.`,
+        'info',
+      ),
     })
   },
 

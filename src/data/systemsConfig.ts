@@ -100,6 +100,52 @@ export const BLACKBOX_RATES = {
   reactivationCost: 25_000,
 } as const
 
+/** Manuelle Shady-Aktionen (Ernte-Tab / Schwarzmarkt). */
+export const STREET_SALE = {
+  /** € Privat pro Gramm */
+  euroPerGram: 11,
+  verdachtPer100g: 3.5,
+  trustPer100g: 1.2,
+  minGrams: 80,
+  maxGrams: 2_500,
+  cooldownMs: 14_000,
+  /** Skill schwarz_netz */
+  skillId: 'schwarz_netz',
+  skillEuroMult: 1.25,
+  skillVerdachtMult: 0.72,
+} as const
+
+export const DONATION_SCAM = {
+  /** Anteil der Kasse der als „Spende“ privat landet */
+  privatRatio: 0.55,
+  minTake: 4_000,
+  maxTake: 80_000,
+  verdachtFlat: 5,
+  trustHit: 3,
+  cooldownMs: 25_000,
+} as const
+
+export const SILENCE_MONEY = {
+  costPrivat: 7_500,
+  verdachtReduce: 10,
+  cooldownMs: 40_000,
+} as const
+
+export const BURN_STOCK = {
+  minGrams: 200,
+  maxGrams: 5_000,
+  verdachtReducePer100g: 0.9,
+  trustHitFlat: 2,
+  cooldownMs: 18_000,
+} as const
+
+export const FAKE_AUDIT = {
+  costKasse: 12_000,
+  verdachtReduce: 8,
+  strukturGain: 2,
+  cooldownMs: 55_000,
+} as const
+
 export const WEEKLY_RATES = {
   storageKey: 'mariana-weekly-seed-v1',
   /** Privatvermögen-Delta in der ISO-Woche */

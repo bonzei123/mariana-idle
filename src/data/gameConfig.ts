@@ -1,10 +1,11 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 9
+export const SAVE_VERSION = 10
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
-export const MAX_OFFLINE_MS = 12 * 60 * 60 * 1000 // 12h
+/** Offline max. nachrechnen (danach harter Cut) */
+export const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000 // 8h
 export const AUTOSAVE_MS = 10_000
 export const MAX_LOG_ENTRIES = 80
 /** Ein Pool: alle lokalen CSCs/Vereine, max. 180. Kein Franchise-Sonderstatus. */
@@ -34,11 +35,12 @@ export const START = {
 } as const
 
 export const RATES = {
-  mitgliedsbeitragMonat: 32,
-  tokenVorauszahlungProMitglied: 8,
+  /** Gesenkt: Overnight-Beiträge liefen sonst auf ~Mio. */
+  mitgliedsbeitragMonat: 18,
+  tokenVorauszahlungProMitglied: 5,
   clickMitgliederMin: 1,
   clickMitgliederMax: 2,
-  clickTokenBonus: 28,
+  clickTokenBonus: 22,
   clickVertrauenGain: 3,
   clickStrukturGain: 1,
   vertrauenDecayPerMonth: 1.2,
@@ -47,9 +49,23 @@ export const RATES = {
   moldSavedVentMultiplier: 3.2,
   moldLossFractionMin: 0.35,
   moldLossFractionMax: 0.85,
-  distributionCapacityBase: 40, // g/Monat
-  trimCapacityBase: 80,
-  unpaidMemberFraction: 0.05,
+  /** Mehr legale Ausgabe, damit weniger Berg entsteht */
+  distributionCapacityBase: 72, // g/Monat
+  trimCapacityBase: 70,
+  unpaidMemberFraction: 0.08,
+  /** Ernte-Multiplikator (weniger Überproduktion) */
+  yieldMult: 0.58,
+  growSpeedMult: 0.82,
+  /** Lagerkosten €/g/Monat ab Softcap */
+  lagerSoftcapG: 4_000,
+  lagerCostPerGramMonat: 0.12,
+  /** Verderb %/Monat oberhalb Softcap */
+  lagerSpoilFracMonat: 0.06,
+  /** Offline: volle Beiträge nur für N Monate, danach Dämpfung */
+  offlineFullFeeMonths: 40,
+  offlineMidFeeMonths: 80,
+  offlineMidFeeMult: 0.4,
+  offlineLateFeeMult: 0.15,
   crisisCheckEveryMs: 90_000,
   crisisChance: 0.28,
   prestigeMinPrivat: 50_000,
@@ -58,7 +74,7 @@ export const RATES = {
   immobilienMultiplier: 2.2,
   softwareFeePerZweig: 180,
   /** Einnahme pro ausgegebenem Gramm (Mitglieder „kaufen“ Token-Ausgabe) */
-  distributeEuroPerGram: 4.5,
+  distributeEuroPerGram: 3.6,
   /** Schulden-Deckel; darunter greift Notbetrieb */
   kasseHardFloor: -20_000,
   kasseSoftDebt: -1,
@@ -306,8 +322,8 @@ export const STRAINS: StrainDef[] = [
     name: 'Standard Hecke',
     description: 'Zuverlässig, unspektakulär, Behörden-kompatibel.',
     unlockCost: 0,
-    yieldPerCycle: 120,
-    cycleMs: 28_000,
+    yieldPerCycle: 95,
+    cycleMs: 34_000,
     rarity: 'common',
   },
   {
@@ -315,8 +331,8 @@ export const STRAINS: StrainDef[] = [
     name: 'Göttinger Gold',
     description: 'Lokale Legende. Mitglieder fragen danach, Vertrauen steigt leicht.',
     unlockCost: 4_500,
-    yieldPerCycle: 200,
-    cycleMs: 32_000,
+    yieldPerCycle: 155,
+    cycleMs: 38_000,
     rarity: 'common',
   },
   {
@@ -324,8 +340,8 @@ export const STRAINS: StrainDef[] = [
     name: 'TerpTrain Haze',
     description: 'Purple-Haze-Genetik. Selten, teuer, Stammtisch-Hype.',
     unlockCost: 18_000,
-    yieldPerCycle: 340,
-    cycleMs: 40_000,
+    yieldPerCycle: 250,
+    cycleMs: 48_000,
     rarity: 'rare',
   },
   {
@@ -333,8 +349,8 @@ export const STRAINS: StrainDef[] = [
     name: 'Omega Kush',
     description: 'Mythische Trichome. Einmal freigeschaltet, nie wieder sparsam.',
     unlockCost: 75_000,
-    yieldPerCycle: 520,
-    cycleMs: 48_000,
+    yieldPerCycle: 380,
+    cycleMs: 58_000,
     rarity: 'legendary',
   },
 ]
@@ -741,6 +757,17 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     shadyPoints: 4,
     tier: 2,
     branch: 1,
+  },
+  {
+    id: 'schwarz_netz',
+    path: 'c',
+    name: 'Schwarzmarkt-Netz',
+    description: 'Illegale Gras-Deals bringen mehr Privatgeld und weniger StA-Hit.',
+    cost: 95_000,
+    requires: ['kontovollmacht'],
+    shadyPoints: 3,
+    tier: 2,
+    branch: 2,
   },
   {
     id: 'pr_hotline',
