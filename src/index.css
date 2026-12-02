@@ -254,7 +254,7 @@ h3,
 }
 
 .skilltree-scroll {
-  max-height: min(58vh, 520px);
+  max-height: min(62vh, 560px);
   background:
     radial-gradient(ellipse 70% 40% at 50% 0%, rgba(16, 185, 129, 0.06), transparent 55%),
     repeating-linear-gradient(
@@ -268,7 +268,7 @@ h3,
 
 @media (max-width: 767px) {
   .skilltree-scroll {
-    max-height: min(52vh, 420px);
+    max-height: min(48vh, 380px);
   }
 }
 

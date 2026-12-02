@@ -153,14 +153,19 @@ export type TabId =
   | 'shady'
   | 'expansion'
 
-export const TABS: { id: TabId; label: string; unlockAtMitglieder: number }[] = [
-  { id: 'vorstand', label: 'Gesamtverein', unlockAtMitglieder: 0 },
-  { id: 'anbau', label: 'Anbaustelle', unlockAtMitglieder: 22 },
-  { id: 'ernte', label: 'Ernte & Ausgabe', unlockAtMitglieder: 40 },
-  { id: 'personal', label: 'Personal', unlockAtMitglieder: 30 },
+export const TABS: {
+  id: TabId
+  label: string
+  short: string
+  unlockAtMitglieder: number
+}[] = [
+  { id: 'vorstand', label: 'Gesamtverein', short: 'Zentrale', unlockAtMitglieder: 0 },
+  { id: 'anbau', label: 'Anbaustelle', short: 'Anbau', unlockAtMitglieder: 22 },
+  { id: 'ernte', label: 'Ernte & Ausgabe', short: 'Ernte', unlockAtMitglieder: 40 },
+  { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 30 },
   /** Früher als Expansion: Scouting sitzt nur im Skilltree (Pfad Büro). */
-  { id: 'shady', label: 'Firmengeflecht', unlockAtMitglieder: 42 },
-  { id: 'expansion', label: 'CSCs', unlockAtMitglieder: 55 },
+  { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 42 },
+  { id: 'expansion', label: 'CSCs', short: 'CSCs', unlockAtMitglieder: 55 },
 ]
 
 /** Einzig aktiver Klick: Mitglieder-Akquise (Zufalls-CSC). */
@@ -245,8 +250,8 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm150',
     atMitglieder: 150,
-    label: 'Expansion: CSCs',
-    reward: 'expansion',
+    label: 'Netzwerk-Bonus: mehr Beiträge',
+    reward: 'network',
     buffLabel: '+3 % Beiträge',
     incomeBonus: 0.03,
   },

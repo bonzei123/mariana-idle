@@ -32,8 +32,8 @@ export function ErnteTab() {
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Ernte & „Ausgabe“</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Personal kommt aus dem Mitglieder-Scout (Personal-Tab). Hier siehst du, wer auf Ernte/Ausgabe
-          sitzt und wie eng die Kapazität ist.
+          NPCs kommen über passives Scouting (Skilltree → Büro). Zuweisen im Personal-Tab. Hier siehst
+          du Kapazität und Besetzung von Ernte/Ausgabe.
         </p>
       </div>
 

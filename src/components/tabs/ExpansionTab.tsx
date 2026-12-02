@@ -74,7 +74,8 @@ export function ExpansionTab() {
         </button>
         {kandidaten.length === 0 && (
           <p className="mt-2 text-[11px] text-amber-200/80">
-            Kein Vorstandskandidat. Scouting unter Personal freischalten – läuft dann passiv (~5 Min).
+            Kein Vorstandskandidat. Scouting nur im Skilltree (Büro → Mitglieder-Scouting) –
+            danach passiv (~5 Min). Roster und Zuweisung liegen unter Personal.
           </p>
         )}
         {kandidaten.length > 0 && (
@@ -83,13 +84,22 @@ export function ExpansionTab() {
             {kandidaten[0].geistig})
           </p>
         )}
-        <button
-          type="button"
-          className="btn btn-ghost mt-2 text-xs"
-          onClick={() => setTab('personal')}
-        >
-          Zum Scout
-        </button>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn btn-gold text-xs"
+            onClick={() => setTab('shady')}
+          >
+            Zum Skilltree
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost text-xs"
+            onClick={() => setTab('personal')}
+          >
+            Zum Personal
+          </button>
+        </div>
       </div>
 
       {rivals.length > 0 && (

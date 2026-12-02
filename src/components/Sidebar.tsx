@@ -46,8 +46,8 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
               title={locked ? `Ab ${tab.unlockAtMitglieder}` : tab.label}
             >
               <Icon size={16} />
-              <span className="font-display font-semibold truncate max-w-full">
-                {tab.label.split(' ')[0]}
+              <span className="font-display font-semibold max-w-full truncate leading-tight">
+                {tab.short}
               </span>
             </button>
           )
