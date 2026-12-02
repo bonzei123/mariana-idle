@@ -120,7 +120,7 @@ export const TUTORIAL_TIPS = [
   },
   {
     id: 'tip_npc',
-    text: 'Ab Personal: scoute NPCs aus der Mitgliedschaft und setze sie auf Stellen.',
+    text: 'Unter Personal Scouting freischalten – danach kommen NPCs passiv. Ablehnen kostet Vertrauen.',
   },
   {
     id: 'tip_siphon',

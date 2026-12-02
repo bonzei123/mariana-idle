@@ -74,7 +74,7 @@ export function ExpansionTab() {
         </button>
         {kandidaten.length === 0 && (
           <p className="mt-2 text-[11px] text-amber-200/80">
-            Kein Vorstandskandidat im Roster. Scouten unter Personal (Trait ist selten, ~5 %).
+            Kein Vorstandskandidat. Scouting unter Personal freischalten – läuft dann passiv (~5 Min).
           </p>
         )}
         {kandidaten.length > 0 && (

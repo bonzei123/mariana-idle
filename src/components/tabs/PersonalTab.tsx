@@ -22,20 +22,23 @@ export function PersonalTab() {
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const lawyerQuit = useGameStore((s) => s.lawyerQuit)
   const shadyLevel = useGameStore((s) => s.shadyLevel)
-  const cooldowns = useGameStore((s) => s.cooldowns)
+  const scoutUnlocked = useGameStore((s) => s.scoutUnlocked)
+  const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const lastPassiveScoutAt = useGameStore((s) => s.lastPassiveScoutAt)
   const hireStaff = useGameStore((s) => s.hireStaff)
-  const scoutMembers = useGameStore((s) => s.scoutMembers)
+  const unlockScout = useGameStore((s) => s.unlockScout)
+  const dismissNpc = useGameStore((s) => s.dismissNpc)
   const assignNpc = useGameStore((s) => s.assignNpc)
   const setCscManager = useGameStore((s) => s.setCscManager)
   const setTab = useGameStore((s) => s.setTab)
 
+  const unlocked = scoutUnlocked || shadyOwned.includes('auto_scout')
   const now = Date.now()
-  const scoutCd = Math.max(0, (cooldowns.scout ?? 0) - now)
-  const canScout =
-    mitglieder >= RATES.scoutMinMitglieder &&
-    vereinKasse >= RATES.scoutCost &&
-    npcs.length < RATES.npcMaxRoster &&
-    scoutCd <= 0
+  const nextIn = Math.max(0, RATES.scoutIntervalMs - (now - lastPassiveScoutAt))
+  const canUnlock =
+    !unlocked &&
+    mitglieder >= RATES.scoutUnlockMinMitglieder &&
+    vereinKasse >= RATES.scoutUnlockCost
 
   const kandidaten = npcs.filter((n) => n.role === 'idle' && isVorstandKandidat(n))
 
@@ -46,29 +49,65 @@ export function PersonalTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">Personal · Scout</h2>
+        <h2 className="font-display text-lg font-bold text-emerald-100">Personal</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Scouten dauert – und der Trait <span className="text-pink-300">Vorstandskandidat</span> ist
-          selten (~{(RATES.vorstandKandidatChance * 100).toFixed(0)} %). Nur damit kannst du einen
-          weiteren CSC gründen. Arbeiter werden dem fokussierten CSC zugewiesen.
+          Scouting einmal freischalten – danach läuft es passiv (~alle 5 Min, nicht immer ein Treffer).
+          Ungewollte Leute <span className="text-amber-300">wegschicken</span> kostet Vertrauen (−
+          {RATES.scoutDismissTrustHit} %).
         </p>
+      </div>
+
+      <div className="card border-sky-900/40 p-4">
+        <h3 className="font-display font-bold text-sky-200">Mitglieder-Scouting</h3>
+        {!unlocked ? (
+          <>
+            <p className="mt-1 text-xs text-emerald-200/65">
+              Noch gesperrt. Ab {RATES.scoutUnlockMinMitglieder} Mitgliedern freischaltbar – oder im
+              Skilltree „Mitglieder-Scouting (Büro)“.
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary mt-3 text-sm"
+              disabled={!canUnlock}
+              onClick={() => unlockScout()}
+            >
+              Scouting freischalten ({formatEuro(RATES.scoutUnlockCost)})
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="mt-1 text-xs text-emerald-200/65">
+              Aktiv · Intervall {(RATES.scoutIntervalMs / 60_000).toFixed(0)} Min · Trefferchance{' '}
+              {Math.round(RATES.scoutPassiveChance * 100)} % · Roster {npcs.length}/
+              {RATES.npcMaxRoster}
+            </p>
+            <p className="mt-2 text-[11px] text-sky-300/80">
+              {nextIn > 0
+                ? `Nächster Scan in ca. ${(nextIn / 1000).toFixed(0)}s`
+                : 'Scan steht an…'}
+            </p>
+          </>
+        )}
       </div>
 
       <div className="card border-pink-900/40 p-4">
         <h3 className="font-display font-bold text-pink-200">Vorstandskandidaten</h3>
         <p className="mt-1 text-xs text-emerald-200/65">
-          Frei verfügbar: {kandidaten.length}. Für neuen CSC → Expansion.
+          Frei: {kandidaten.length}. Trait selten (~
+          {(RATES.vorstandKandidatChance * 100).toFixed(0)} %). Für neuen CSC → Expansion.
         </p>
         {kandidaten.length > 0 ? (
           <ul className="mt-2 space-y-1 text-xs text-pink-200/80">
             {kandidaten.map((n) => (
               <li key={n.id}>
-                {n.name} · L{n.linientreue} / G{n.geistig} / K{n.koerperlich}
+                {n.name} · L{n.linientreue} / G{n.geistig}
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-[11px] text-amber-200/70">Noch keiner – weiter scouten.</p>
+          <p className="mt-2 text-[11px] text-amber-200/70">
+            {unlocked ? 'Noch keiner – warte auf Passiv-Scout.' : 'Zuerst Scouting freischalten.'}
+          </p>
         )}
         <button
           type="button"
@@ -79,40 +118,12 @@ export function PersonalTab() {
         </button>
       </div>
 
-      <div className="card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="font-display font-bold text-emerald-100">Mitglieder-Scout</h3>
-            <p className="text-xs text-emerald-200/55">
-              Ab {RATES.scoutMinMitglieder} Mitgl. · Roster {npcs.length}/{RATES.npcMaxRoster} · CD{' '}
-              {(RATES.scoutCooldownMs / 1000).toFixed(0)}s
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary text-sm"
-            disabled={!canScout}
-            onClick={() => scoutMembers()}
-          >
-            {scoutCd > 0
-              ? `Scannen… ${(scoutCd / 1000).toFixed(1)}s`
-              : `Scout (${formatEuro(RATES.scoutCost)})`}
-          </button>
-        </div>
-        {scoutCd > 0 && (
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-emerald-950">
-            <div
-              className="h-full bg-emerald-500/60"
-              style={{ width: `${(1 - scoutCd / RATES.scoutCooldownMs) * 100}%` }}
-            />
-          </div>
-        )}
-      </div>
-
       <div className="grid gap-2 md:grid-cols-2">
         {npcs.length === 0 && (
           <div className="card col-span-full p-6 text-center text-sm text-emerald-200/40">
-            Noch keine NPCs. Scout starten.
+            {unlocked
+              ? 'Noch keine NPCs. Der nächste Passiv-Scan kommt…'
+              : 'Scouting freischalten, dann kommen Kandidaten von allein.'}
           </div>
         )}
         {npcs.map((n) => {
@@ -154,7 +165,7 @@ export function PersonalTab() {
                 {n.role !== 'idle' && n.role !== 'vorstand' && (
                   <button
                     type="button"
-                    className="btn btn-danger text-[10px] px-2 py-1"
+                    className="btn btn-ghost text-[10px] px-2 py-1"
                     onClick={() => assignNpc(n.id, 'idle')}
                   >
                     Freistellen
@@ -178,6 +189,14 @@ export function PersonalTab() {
                     CSC gründen…
                   </button>
                 )}
+                <button
+                  type="button"
+                  className="btn btn-danger text-[10px] px-2 py-1"
+                  title={`Wegschicken: −${RATES.scoutDismissTrustHit} % Vertrauen`}
+                  onClick={() => dismissNpc(n.id)}
+                >
+                  Wegschicken (−{RATES.scoutDismissTrustHit}% Vertr.)
+                </button>
               </div>
             </div>
           )

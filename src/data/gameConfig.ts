@@ -99,14 +99,18 @@ export const RATES = {
   maltaFeePerMemberMonat: 4.5,
   maltaTrustBonusMonat: 1.2,
   maltaSiphonBonus: 0.05,
-  /** Mitglieder-Scout / NPCs */
-  scoutCost: 450,
-  scoutCooldownMs: 14_000,
-  scoutMinMitglieder: 30,
+  /** Mitglieder-Scout / NPCs – nach Freischaltung nur noch passiv */
+  scoutUnlockCost: 8_500,
+  scoutUnlockMinMitglieder: 28,
+  scoutIntervalMs: 5 * 60 * 1000,
+  /** Chance, dass ein Intervall wirklich jemanden findet */
+  scoutPassiveChance: 0.48,
   scoutBatchMin: 1,
-  scoutBatchMax: 2,
+  scoutBatchMax: 1,
   npcMaxRoster: 40,
   npcWageBase: 280,
+  /** Vertrauenstreffer, wenn man einen Scout-NPC ablehnt/wegschickt */
+  scoutDismissTrustHit: 5,
   vorstandMinLinientreue: 40,
   vorstandMaxGeistigIdeal: 55,
 } as const
@@ -533,11 +537,12 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'auto_scout',
     path: 'b',
-    name: 'HR-Scanner-Bot',
-    description: 'Automatischer Mitglieder-Scout: findet periodisch NPCs ohne Klick.',
-    cost: 80_000,
-    requires: ['auto_stammtisch'],
-    shadyPoints: 2,
+    name: 'Mitglieder-Scouting (Büro)',
+    description:
+      'Schaltet passives Scouting frei (~alle 5 Min, nicht immer ein Treffer). Alternativ günstiger unter Personal freischaltbar.',
+    cost: 22_000,
+    requires: ['autoverlaengerung'],
+    shadyPoints: 1,
   },
   {
     id: 'tokenupsell',
@@ -957,7 +962,10 @@ export const LOG_TEMPLATES = {
       : `Linientreuer Vorstand in ${name} vereidigt.`,
   cscKi: (name: string) =>
     `KI-Agent übernimmt ${name}. Kein geeigneter linientreuer Mensch – Algorithmus springt ein.`,
-  scout: (names: string) => `Mitglieder-Scout: entdeckt ${names}.`,
+  scout: (names: string) => `Passiv-Scout: entdeckt ${names}.`,
+  scoutMiss: () => `Passiv-Scout: diesmal niemand Brauchbares in der Mitgliedschaft.`,
+  scoutDismiss: (name: string, trust: number) =>
+    `${name} abgelehnt und weggeschickt. Vertrauen −${trust} %.`,
   assignNpc: (name: string, role: string) => `${name} positioniert als ${role}.`,
   maltaFee: (amount: number) => `Malta Members Holding: +${amount.toFixed(0)} € Servicegebühren → Privat.`,
   victory: () => `Ziel erreicht: 1 Mrd. Privatvermögen. Das Geflecht spannt über das Land.`,

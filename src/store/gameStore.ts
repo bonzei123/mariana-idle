@@ -194,6 +194,9 @@ export interface GameState {
   tutorialDismissed: string[]
   /** Aktiver Verein in der UI (Akquise / Anbau) */
   activeCscId: string
+  /** Passives Mitglieder-Scouting freigeschaltet */
+  scoutUnlocked: boolean
+  lastPassiveScoutAt: number
 }
 
 interface GameActions {
@@ -213,7 +216,8 @@ interface GameActions {
   foundBranch: () => void
   hireStrohmann: (cscId: string) => void
   setCscManager: (cscId: string, manager: CscManager, npcId?: string) => void
-  scoutMembers: () => void
+  unlockScout: () => void
+  dismissNpc: (npcId: string) => void
   assignNpc: (npcId: string, role: NpcRole) => void
   unassignNpc: (npcId: string) => void
   doPrPress: () => void
@@ -314,8 +318,35 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     tutorialStartAt: now,
     tutorialDismissed: [],
     activeCscId: starter.id,
+    scoutUnlocked: false,
+    lastPassiveScoutAt: now,
     ...overrides,
   }
+}
+
+function tryPassiveScout(s: GameState, now: number): GameState {
+  if (!s.scoutUnlocked && !hasShady(s, 'auto_scout')) return s
+  if (s.npcs.length >= RATES.npcMaxRoster) return s
+  if (now - s.lastPassiveScoutAt < RATES.scoutIntervalMs) return s
+
+  s.lastPassiveScoutAt = now
+  if (Math.random() >= RATES.scoutPassiveChance) {
+    s.log = pushLog(s, LOG_TEMPLATES.scoutMiss(), 'info')
+    return s
+  }
+
+  const stats = rollNpcStats()
+  const npc: MemberNpc = {
+    id: `npc-${now}-${Math.floor(Math.random() * 9999)}`,
+    name: randomNpcName(),
+    ...stats,
+    role: 'idle',
+    assignedCscId: null,
+  }
+  s.npcs = [...s.npcs, npc]
+  const note = npc.vorstandKandidat ? ` · Vorstandskandidat!` : ''
+  s.log = pushLog(s, `${LOG_TEMPLATES.scout(npc.name)}${note}`, 'info')
+  return s
 }
 
 function pushLog(state: GameState, text: string, tone: LogEntry['tone'] = 'info'): LogEntry[] {
@@ -461,6 +492,10 @@ function migrateSave(raw: unknown): GameState | null {
     tutorialStartAt: data.tutorialStartAt ?? Date.now(),
     tutorialDismissed: data.tutorialDismissed ?? [],
     activeCscId: data.activeCscId ?? 'csc-starter',
+    scoutUnlocked:
+      !!(data as Partial<GameState>).scoutUnlocked ||
+      (data.shadyOwned ?? []).includes('auto_scout'),
+    lastPassiveScoutAt: (data as Partial<GameState>).lastPassiveScoutAt ?? Date.now(),
   }
   // ensure all room defs exist
   const roomMap = new Map(merged.rooms.map((r) => [r.id, r]))
@@ -522,6 +557,16 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   for (let i = 0; i < steps; i++) {
     s = applyDelta(s, step)
   }
+  // Passiv-Scout nachziehen (alle ~5 Min Intervalle der Offline-Zeit)
+  const scoutEnd = Date.now()
+  let scoutCursor = s.lastPassiveScoutAt || scoutEnd - elapsedMs
+  let scoutFinds = 0
+  while (scoutCursor + RATES.scoutIntervalMs <= scoutEnd) {
+    scoutCursor += RATES.scoutIntervalMs
+    const beforeCount = s.npcs.length
+    s = tryPassiveScout({ ...s, lastPassiveScoutAt: scoutCursor - RATES.scoutIntervalMs }, scoutCursor)
+    if (s.npcs.length > beforeCount) scoutFinds += 1
+  }
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   s.lastTick = Date.now()
   const monthsSimulated = Math.floor(elapsedMs / MONTH_MS)
@@ -539,7 +584,11 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   if (kasseDelta < 0) notes.push('Kasse ist offline geschrumpft (Löhne/Miete)')
   if (privatDelta > 0) notes.push('Privatvermögen durch Siphon/Holding gestiegen')
   if (clubDeltas.some((c) => c.membersDelta > 0)) notes.push('CSCs haben passiv Mitglieder gewonnen')
-  if (hasShady(s, 'auto_scout')) notes.push('HR-Scanner lief mit')
+  if ((s.scoutUnlocked || hasShady(s, 'auto_scout')) && scoutFinds > 0) {
+    notes.push(`Passiv-Scout: ${scoutFinds} Treffer offline`)
+  } else if (s.scoutUnlocked || hasShady(s, 'auto_scout')) {
+    notes.push('Passiv-Scout aktiv, diesmal keine Treffer')
+  }
   s.offlineReport = {
     elapsedMs,
     monthsSimulated,
@@ -993,27 +1042,6 @@ function settleMonth(state: GameState): GameState {
     }
   }
 
-  // Auto-Scout
-  if (hasShady(s, 'auto_scout') && s.npcs.length < RATES.npcMaxRoster && s.mitglieder >= RATES.scoutMinMitglieder) {
-    const room = RATES.npcMaxRoster - s.npcs.length
-    const batch = Math.min(room, 1)
-    const found = []
-    for (let i = 0; i < batch; i++) {
-      const stats = rollNpcStats()
-      found.push({
-        id: `npc-auto-${Date.now()}-${i}`,
-        name: randomNpcName(),
-        ...stats,
-        role: 'idle' as NpcRole,
-        assignedCscId: null,
-      })
-    }
-    if (found.length) {
-      s.npcs = [...s.npcs, ...found]
-      s.log = pushLog(s, `HR-Scanner: ${found.map((f) => f.name).join(', ')}`, 'info')
-    }
-  }
-
   // Weekly highscore (Privat-Delta dieser ISO-Woche)
   const week = loadWeekly()
   const delta = Math.max(0, s.privatVermoegen - (s.weeklyPrivatStart || 0))
@@ -1076,6 +1104,7 @@ export const useGameStore = create<Store>((set, get) => ({
     if (dt < TICK_MS * 0.5) return
 
     let s = applyDelta({ ...state, lastTick: now }, dt)
+    s = tryPassiveScout(s, now)
 
     // Crisis spawn
     if (!s.activeCrisis && now - s.lastCrisisCheck > RATES.crisisCheckEveryMs) {
@@ -1272,7 +1301,25 @@ export const useGameStore = create<Store>((set, get) => ({
       privatVermoegen: privat,
       shadyOwned: [...s.shadyOwned, id],
       shadyLevel,
+      scoutUnlocked: s.scoutUnlocked || id === 'auto_scout',
       log: pushLog(s, LOG_TEMPLATES.shady(def.name), 'shady'),
+    })
+  },
+
+  unlockScout: () => {
+    const s = get()
+    if (s.scoutUnlocked || hasShady(s, 'auto_scout')) return
+    if (s.mitglieder < RATES.scoutUnlockMinMitglieder) return
+    if (s.vereinKasse < RATES.scoutUnlockCost) return
+    set({
+      vereinKasse: s.vereinKasse - RATES.scoutUnlockCost,
+      scoutUnlocked: true,
+      lastPassiveScoutAt: Date.now(),
+      log: pushLog(
+        s,
+        'Mitglieder-Scouting freigeschaltet. Ab jetzt passiv (~alle 5 Min, nicht immer ein Treffer).',
+        'info',
+      ),
     })
   },
 
@@ -1499,43 +1546,26 @@ export const useGameStore = create<Store>((set, get) => ({
     set({ tutorialDismissed: [...s.tutorialDismissed, id] })
   },
 
-  scoutMembers: () => {
+  dismissNpc: (npcId) => {
     const s = get()
-    const now = Date.now()
-    if ((s.cooldowns.scout ?? 0) > now) return
-    if (s.mitglieder < RATES.scoutMinMitglieder) return
-    if (s.vereinKasse < RATES.scoutCost) return
-    if (s.npcs.length >= RATES.npcMaxRoster) return
+    const npc = s.npcs.find((n) => n.id === npcId)
+    if (!npc) return
 
-    const room = RATES.npcMaxRoster - s.npcs.length
-    const batch = Math.min(
-      room,
-      RATES.scoutBatchMin +
-        Math.floor(Math.random() * (RATES.scoutBatchMax - RATES.scoutBatchMin + 1)),
-    )
-    const found: MemberNpc[] = []
-    for (let i = 0; i < batch; i++) {
-      const stats = rollNpcStats()
-      found.push({
-        id: `npc-${now}-${i}-${Math.floor(Math.random() * 9999)}`,
-        name: randomNpcName(),
-        ...stats,
-        role: 'idle',
-        assignedCscId: null,
-      })
+    let cscs = s.cscs
+    if (npc.role === 'vorstand' && npc.assignedCscId) {
+      cscs = s.cscs.map((c) =>
+        c.id === npc.assignedCscId
+          ? { ...c, manager: 'none' as CscManager, managerNpcId: null }
+          : c,
+      )
     }
-    const kandidatNames = found.filter((f) => f.vorstandKandidat).map((f) => f.name)
-    const scoutMsg =
-      LOG_TEMPLATES.scout(found.map((f) => f.name).join(', ')) +
-      (kandidatNames.length
-        ? ` · Vorstandskandidat: ${kandidatNames.join(', ')}`
-        : '')
 
+    const hit = RATES.scoutDismissTrustHit
     set({
-      vereinKasse: s.vereinKasse - RATES.scoutCost,
-      npcs: [...s.npcs, ...found],
-      cooldowns: { ...s.cooldowns, scout: now + RATES.scoutCooldownMs },
-      log: pushLog(s, scoutMsg, 'info'),
+      cscs,
+      npcs: s.npcs.filter((n) => n.id !== npcId),
+      vertrauen: clamp(s.vertrauen - hit, 0, 100),
+      log: pushLog(s, LOG_TEMPLATES.scoutDismiss(npc.name, hit), 'warn'),
     })
   },
 
