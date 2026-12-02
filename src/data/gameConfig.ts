@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 10
+export const SAVE_VERSION = 11
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -14,7 +14,10 @@ export const MAX_VEREINE = 180
 export const MAX_ZWEIGVEREINE = MAX_VEREINE
 /** @deprecated Alias – gleiche Sache wie MAX_VEREINE */
 export const MAX_CSC = MAX_VEREINE
-export const MAX_MITGLIEDER = 18_000
+/** Hardcap Mitglieder pro einzelnem CSC */
+export const MAX_MEMBERS_PER_CSC = 500
+/** Imperium-Softlimit (Summe) */
+export const MAX_MITGLIEDER = MAX_VEREINE * MAX_MEMBERS_PER_CSC
 /** Primäres Endziel (erreichbar mit Skilltree + Imperium). */
 export const GOAL_PRIVAT = 1_000_000_000
 /** Ultra-Endgame-Marke mit vollem 180er-Imperium. */
@@ -44,7 +47,20 @@ export const RATES = {
   clickVertrauenGain: 3,
   clickStrukturGain: 1,
   vertrauenDecayPerMonth: 1.2,
-  verdachtIdlePerMonth: 0.15,
+  verdachtIdlePerMonth: 0.12,
+  /** Ab diesen Schwellen greifen Monatsstrafen / Krisen-Boost */
+  verdachtWarnAt: 70,
+  verdachtDangerAt: 85,
+  verdachtRaidAt: 100,
+  verdachtDangerFineBase: 800,
+  verdachtDangerFinePerPoint: 25,
+  verdachtDangerMemberFrac: 0.015,
+  verdachtRaidFine: 6_000,
+  verdachtRaidStockFrac: 0.2,
+  /** Günstig: Akten schreddern */
+  shredCostKasse: 500,
+  shredVerdachtReduce: 5,
+  shredCooldownMs: 8_000,
   moldBaseChancePerMonth: 0.08,
   moldSavedVentMultiplier: 3.2,
   moldLossFractionMin: 0.35,
@@ -79,8 +95,8 @@ export const RATES = {
   kasseHardFloor: -20_000,
   kasseSoftDebt: -1,
   inkassoFeePerMember: 12,
-  lawyerVerdachtReduction: 8,
-  lawyerCostPerMonth: 2_500,
+  lawyerVerdachtReduction: 10,
+  lawyerCostPerMonth: 1_800,
   defenseLawyerCost: 15_000,
   branchFoundCost: 12_000,
   branchStrukturCost: 8,

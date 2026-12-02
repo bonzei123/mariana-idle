@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   LAWYER_QUIT_SHADY_LEVEL,
+  MAX_MEMBERS_PER_CSC,
   RATES,
   STAFF,
   formatEuro,
@@ -15,8 +16,7 @@ import {
 } from '../../data/npcConfig'
 import {
   staffSlotsForMembers,
-  totalStaffSlots,
-  usedStaffSlots,
+  usedStaffSlotsOnCsc,
   useGameStore,
 } from '../../store/gameStore'
 
@@ -61,12 +61,15 @@ export function PersonalTab() {
   const now = Date.now()
   const nextIn = unlocked ? Math.max(0, intervalMs - (now - lastPassiveScoutAt)) : 0
 
-  const totalSlots = totalStaffSlots(cscs)
-  const usedSlots = usedStaffSlots(npcs)
+  const activeClub = cscs.find((c) => c.id === activeCscId) ?? cscs[0]
+  const clubNpcs = npcs.filter((n) => n.assignedCscId === activeClub?.id)
+  const totalSlots = activeClub ? staffSlotsForMembers(activeClub.members) : 0
+  const usedSlots = activeClub ? usedStaffSlotsOnCsc(npcs, activeClub.id) : 0
   const slotsFull = usedSlots >= totalSlots
 
   const kandidaten = npcs.filter((n) => n.role === 'idle' && isVorstandKandidat(n))
-  const idleCount = npcs.filter((n) => n.role === 'idle').length
+  const idleCount = clubNpcs.filter((n) => n.role === 'idle').length
+  const idleBulk = clubNpcs.filter((n) => n.role === 'idle' && !isVorstandKandidat(n)).length
 
   const contractStaff = STAFF.filter((d) =>
     ['inkasso', 'anwalt', 'verteidiger'].includes(d.id),
@@ -77,24 +80,26 @@ export function PersonalTab() {
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Personal</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Mitarbeiter-Slots pro CSC nach Mitgliederzahl. Scoutete NPCs belegen Slots – behalten und
-          zuweisen oder wegschicken (−{RATES.scoutDismissTrustHit} % Vertrauen).
+          NPCs gehören zu einem CSC (aktuell: {activeClub?.name ?? '—'}). Max.{' '}
+          {MAX_MEMBERS_PER_CSC} Mitglieder/CSC. Hat der CSC einen Vorstand, weist der Idle selbst zu.
+          Wegschicken: −{RATES.scoutDismissTrustHit} % Vertrauen.
         </p>
       </div>
 
       <div className="card border-amber-900/40 p-4">
-        <h3 className="font-display font-bold text-amber-200">Mitarbeiter-Slots</h3>
+        <h3 className="font-display font-bold text-amber-200">Slots · {activeClub?.name}</h3>
         <p className="mt-1 text-xs text-emerald-200/65">
           Roster {usedSlots}/{totalSlots}
-          {idleCount > 0 ? ` · davon ${idleCount} Idle (warten)` : ''}
-          {slotsFull ? ' · VOLL – Scout pausiert' : ''}
+          {idleCount > 0 ? ` · davon ${idleCount} Idle` : ''}
+          {slotsFull ? ' · VOLL – Scout für diesen CSC pausiert' : ''}
+          {activeClub
+            ? ` · Mitglieder ${activeClub.members}/${MAX_MEMBERS_PER_CSC}`
+            : ''}
         </p>
         <ul className="mt-2 space-y-1 text-xs text-emerald-200/75">
           {cscs.map((c) => {
             const cap = staffSlotsForMembers(c.members)
-            const used = npcs.filter(
-              (n) => n.role !== 'vorstand' && n.role !== 'idle' && n.assignedCscId === c.id,
-            ).length
+            const used = usedStaffSlotsOnCsc(npcs, c.id)
             const active = c.id === activeCscId
             return (
               <li
@@ -105,10 +110,13 @@ export function PersonalTab() {
               >
                 <span className="truncate">
                   {c.name}
-                  <span className="text-emerald-600"> · {c.members} Mitgl.</span>
+                  <span className="text-emerald-600">
+                    {' '}
+                    · {c.members}/{MAX_MEMBERS_PER_CSC}
+                  </span>
                 </span>
                 <span className={used >= cap ? 'text-rose-300' : 'text-amber-300'}>
-                  Stellen {used}/{cap}
+                  NPCs {used}/{cap}
                 </span>
               </li>
             )
@@ -116,7 +124,7 @@ export function PersonalTab() {
         </ul>
         <p className="mt-2 text-[10px] text-emerald-600">
           +1 Slot je {RATES.staffSlotsPerMembers} Mitglieder (max. {RATES.staffSlotsMaxPerCsc}/CSC).
-          Idle belegen das Gesamt-Roster, Stellen erst nach Zuweisung den CSC.
+          Liste unten zeigt nur den aktiven CSC (Umschalter oben).
         </p>
       </div>
 
@@ -140,7 +148,7 @@ export function PersonalTab() {
           <>
             <p className="mt-1 text-xs text-emerald-200/65">
               Aktiv · Intervall {(intervalMs / 60_000).toFixed(1)} Min · Trefferchance{' '}
-              {Math.round(chance * 100)} % · Roster {usedSlots}/{totalSlots}
+              {Math.round(chance * 100)} % · aktiver CSC {usedSlots}/{totalSlots}
               {shadyOwned.includes('scout_tempo') ? ' · Tempo' : ''}
               {shadyOwned.includes('scout_radar') ? ' · Radar' : ''}
             </p>
@@ -183,15 +191,13 @@ export function PersonalTab() {
         </button>
       </div>
 
-      {idleCount > 0 && (
+      {idleBulk > 0 && (
         <div className="card p-3">
           <h3 className="font-display text-sm font-bold text-emerald-100">
-            Bulk → aktiver CSC (
-            {npcs.filter((n) => n.role === 'idle' && !isVorstandKandidat(n)).length} Idle ohne
-            Kandidat)
+            Bulk → {activeClub?.name} ({idleBulk} Idle ohne Kandidat)
           </h3>
           <p className="mt-1 text-[10px] text-emerald-600">
-            Vorstandskandidaten bleiben Idle und werden nicht mitgebulk’t.
+            Vorstandskandidaten bleiben Idle. Mit eingesetztem Vorstand läuft Zuweisung oft automatisch.
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {NPC_ROLES.filter((r) => r.id !== 'vorstand').map((r) => (
@@ -209,14 +215,14 @@ export function PersonalTab() {
       )}
 
       <div className="grid gap-2 md:grid-cols-2">
-        {npcs.length === 0 && (
+        {clubNpcs.length === 0 && (
           <div className="card col-span-full p-6 text-center text-sm text-emerald-200/40">
             {unlocked
-              ? 'Noch keine NPCs. Der nächste Passiv-Scan kommt…'
+              ? `Keine NPCs bei ${activeClub?.name ?? 'diesem CSC'}. Scout füllt freie Slots.`
               : 'Skilltree → Mitglieder-Scouting, dann kommen Kandidaten von allein.'}
           </div>
         )}
-        {npcs.map((n) => {
+        {clubNpcs.map((n) => {
           const kandidat = isVorstandKandidat(n)
           const isVorstand = n.role === 'vorstand'
           return (

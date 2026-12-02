@@ -1,4 +1,14 @@
-import { RATES, UI_COPY, clamp, type CscManager } from '../data/gameConfig'
+import {
+  MAX_MEMBERS_PER_CSC,
+  RATES,
+  UI_COPY,
+  clamp,
+  type CscManager,
+} from '../data/gameConfig'
+
+export function clampCscMembers(n: number): number {
+  return Math.min(MAX_MEMBERS_PER_CSC, Math.max(0, Math.floor(n)))
+}
 
 export interface ClubLike {
   id: string
@@ -58,12 +68,12 @@ export function pickRandomOperableClub<T extends ClubLike>(cscs: T[], rng = Math
   return pool[Math.floor(rng() * pool.length)]
 }
 
-/** Linientreue → mehr Privat-Abfluss; Geistig → weniger Abfluss. */
+/** Linientreue → deutlich mehr Privat-Abfluss; Geistig dämpft leicht. */
 export function vorstandSiphonShare(npc: NpcLike | undefined): number {
-  if (!npc) return 0.04
+  if (!npc) return 0.03
   const treue = npc.linientreue / 100
   const geist = npc.geistig / 100
-  return clamp(0.015 + treue * 0.1 - geist * 0.045, 0.01, 0.14)
+  return clamp(0.02 + treue * 0.24 - geist * 0.03, 0.02, 0.3)
 }
 
 /** Geistig → schnelleres Vereinswachstum. */
@@ -90,19 +100,12 @@ export function isStaffNpc(npc: { role: string }): boolean {
   return npc.role !== 'vorstand'
 }
 
-export function usedStaffSlots(
-  npcs: { role: string; assignedCscId: string | null }[],
-): number {
-  return npcs.filter(isStaffNpc).length
-}
-
+/** Alle Staff-NPCs eines CSC (inkl. Idle mit Home-CSC). */
 export function usedStaffSlotsOnCsc(
   npcs: { role: string; assignedCscId: string | null }[],
   cscId: string,
 ): number {
-  return npcs.filter(
-    (n) => isStaffNpc(n) && n.role !== 'idle' && n.assignedCscId === cscId,
-  ).length
+  return npcs.filter((n) => isStaffNpc(n) && n.assignedCscId === cscId).length
 }
 
 export function freeStaffSlotsOnCsc(
@@ -113,6 +116,29 @@ export function freeStaffSlotsOnCsc(
   const club = cscs.find((c) => c.id === cscId)
   if (!club) return 0
   return Math.max(0, staffSlotsForMembers(club.members) - usedStaffSlotsOnCsc(npcs, cscId))
+}
+
+/** @deprecated Summe nur noch für UI-Übersicht */
+export function usedStaffSlots(
+  npcs: { role: string; assignedCscId: string | null }[],
+): number {
+  return npcs.filter(isStaffNpc).length
+}
+
+/** CSC mit freien Slots für Scout (bevorzugt active). */
+export function pickScoutTargetCsc<T extends ClubLike>(
+  cscs: T[],
+  npcs: { role: string; assignedCscId: string | null }[],
+  preferredId?: string,
+): T | undefined {
+  const ranked = cscs
+    .filter((c) => clubCanOperate(c) && freeStaffSlotsOnCsc(cscs, npcs, c.id) > 0)
+    .sort((a, b) => {
+      if (preferredId && a.id === preferredId) return -1
+      if (preferredId && b.id === preferredId) return 1
+      return freeStaffSlotsOnCsc(cscs, npcs, b.id) - freeStaffSlotsOnCsc(cscs, npcs, a.id)
+    })
+  return ranked[0]
 }
 
 /** Alte HQ-CSCs aus Saves entfernen / zu normalen CSCs machen. */

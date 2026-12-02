@@ -201,6 +201,11 @@ export function Header() {
         <Meter label={UI_COPY.verdachtLabel} value={verdacht} kind="heat" />
         <Meter label="Ziel 1 Mrd" value={goalPct} kind="goal" />
       </div>
+      <p className="text-[10px] leading-snug text-emerald-600">
+        StA senken: PR-Button, Anwalt/Verteidiger, Akten schreddern (500 €, Ernte-Tab), Schweigegeld,
+        Schein-Audit, Krisen-Optionen. Ab 70+ mehr Krisen · ab 85 Strafen/Mitgliederverlust · bei 100
+        Razzia.
+      </p>
     </header>
   )
 }

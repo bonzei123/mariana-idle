@@ -9,7 +9,7 @@ import {
   LAWYER_QUIT_SHADY_LEVEL,
   LOG_TEMPLATES,
   MAX_LOG_ENTRIES,
-  MAX_MITGLIEDER,
+  MAX_MEMBERS_PER_CSC,
   MAX_OFFLINE_MS,
   MAX_VEREINE,
   MILESTONES,
@@ -70,25 +70,31 @@ import {
   spawnRival,
 } from './systemsLogic'
 import {
+  clampCscMembers,
   clubCanOperate,
   createStarterCsc,
   freeStaffSlotsOnCsc,
   getActiveClub,
   pickRandomOperableClub,
+  pickScoutTargetCsc,
+  staffSlotsForMembers,
   stripLegacyHq,
   syncMitgliederFromClubs,
   totalEmpireMembers,
   totalStaffSlots,
   usedStaffSlots,
+  usedStaffSlotsOnCsc,
   vorstandGrowthBonus,
   vorstandSiphonShare,
 } from './vereinLogic'
 
 export {
+  clampCscMembers,
   freeStaffSlotsOnCsc,
   staffSlotsForMembers,
   totalStaffSlots,
   usedStaffSlots,
+  usedStaffSlotsOnCsc,
 } from './vereinLogic'
 
 export interface LogEntry {
@@ -260,6 +266,7 @@ interface GameActions {
   paySilence: () => void
   burnStock: (grams: number) => void
   fakeAudit: () => void
+  shredAkten: () => void
   activateBlackbox: () => void
   fightRival: (rivalId: string) => void
   dismissTutorialTip: (id: string) => void
@@ -379,22 +386,22 @@ export function effectiveScoutChance(state: GameState): number {
 }
 
 function tryPassiveScout(s: GameState, now: number): GameState {
-  // Scouting nur über Skilltree (auto_scout)
+  // Scouting nur über Skilltree (auto_scout) – NPCs gehören zu einem CSC
   if (!hasShady(s, 'auto_scout')) return s
-  const caps = totalStaffSlots(s.cscs)
-  const used = usedStaffSlots(s.npcs)
-  if (used >= caps || usedStaffSlots(s.npcs) >= RATES.npcMaxRoster) {
-    // Intervall trotzdem verbrauchen, sonst Spam-Checks
+  const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId)
+  if (!target) {
     if (now - s.lastPassiveScoutAt >= effectiveScoutIntervalMs(s)) {
       s.lastPassiveScoutAt = now
       s.log = pushLog(
         s,
-        `Passiv-Scout: keine freien Mitarbeiter-Slots (${used}/${caps}). Wegschicken oder CSC wachsen lassen.`,
+        'Passiv-Scout: kein CSC mit freien Mitarbeiter-Slots. Wegschicken oder wachsen lassen.',
         'warn',
       )
     }
     return s
   }
+  const caps = staffSlotsForMembers(target.members)
+  const used = usedStaffSlotsOnCsc(s.npcs, target.id)
   const interval = effectiveScoutIntervalMs(s)
   if (now - s.lastPassiveScoutAt < interval) return s
 
@@ -418,16 +425,53 @@ function tryPassiveScout(s: GameState, now: number): GameState {
     name: randomNpcName(),
     ...stats,
     role: 'idle',
-    assignedCscId: null,
+    assignedCscId: target.id,
   }
   s.npcs = [...s.npcs, npc]
   const note = npc.vorstandKandidat ? ` · Vorstandskandidat!` : ''
   s.log = pushLog(
     s,
-    `${LOG_TEMPLATES.scout(npc.name)}${note} · Slots ${used + 1}/${caps}`,
+    `${LOG_TEMPLATES.scout(npc.name)}${note} → ${target.name} · Slots ${used + 1}/${caps}`,
     'info',
   )
   return s
+}
+
+/** Vorstand/KI weist Idle-NPCs des eigenen CSC automatisch zu. */
+function autoManageCscStaff(s: GameState): GameState {
+  let npcs = s.npcs.map((n) => ({ ...n }))
+  for (const c of s.cscs) {
+    const hasVorstand = c.manager === 'loyal' || c.manager === 'ki' || !!c.managerNpcId
+    if (!hasVorstand || c.manager === 'player') continue
+    let free = freeStaffSlotsOnCsc(s.cscs, npcs, c.id)
+    if (free <= 0) continue
+    const idle = npcs
+      .filter(
+        (n) =>
+          n.role === 'idle' &&
+          n.assignedCscId === c.id &&
+          !n.vorstandKandidat,
+      )
+      .sort((a, b) => b.koerperlich + b.geistig - (a.koerperlich + a.geistig))
+    const roles: NpcRole[] = ['anbau', 'ernte', 'ausgabe']
+    for (const cand of idle) {
+      if (free <= 0) break
+      const role = roles.sort((ra, rb) => {
+        const ua = npcs.filter((n) => n.role === ra && n.assignedCscId === c.id).length
+        const ub = npcs.filter((n) => n.role === rb && n.assignedCscId === c.id).length
+        return ua - ub
+      })[0]
+      const def = NPC_ROLES.find((r) => r.id === role)
+      if (!def) continue
+      const roleUsed = npcs.filter((n) => n.role === role).length
+      if (roleUsed >= def.maxSlots) continue
+      npcs = npcs.map((n) =>
+        n.id === cand.id ? { ...n, role, assignedCscId: c.id } : n,
+      )
+      free -= 1
+    }
+  }
+  return { ...s, npcs }
 }
 
 function pushLog(state: GameState, text: string, tone: LogEntry['tone'] = 'info'): LogEntry[] {
@@ -604,6 +648,15 @@ function migrateSave(raw: unknown): GameState | null {
     }
     merged.claimedMilestones = [...next]
   }
+  // 500 Mitgl./CSC + NPCs ohne Home-CSC dem Starter zuweisen
+  merged.cscs = merged.cscs.map((c) => ({ ...c, members: clampCscMembers(c.members) }))
+  const homeId = merged.activeCscId || merged.cscs[0]?.id || 'csc-starter'
+  merged.npcs = merged.npcs.map((n) =>
+    n.assignedCscId && merged.cscs.some((c) => c.id === n.assignedCscId)
+      ? n
+      : { ...n, assignedCscId: n.role === 'vorstand' ? n.assignedCscId : homeId },
+  )
+  merged.mitglieder = syncMitgliederFromClubs(merged.cscs)
   // ensure all room defs exist
   const roomMap = new Map(merged.rooms.map((r) => [r.id, r]))
   merged.rooms = GROW_ROOMS.map((def) => {
@@ -891,16 +944,32 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
     s.verdacht = clamp(s.verdacht - 12 * monthFrac, 0, 100)
   }
 
-  // High trust slowly attracts members passively
+  // High trust slowly attracts members passively (pro CSC, Cap 500)
   if (s.vertrauen > 60 && Math.random() < 0.02 * monthFrac * 30) {
     const gain = Math.max(1, Math.floor(s.cscs.length * 0.2 + 1))
-    s.mitglieder = Math.min(MAX_MITGLIEDER, s.mitglieder + gain)
+    let left = gain
+    s.cscs = s.cscs.map((c) => {
+      if (left <= 0 || !clubCanOperate(c)) return c
+      const room = MAX_MEMBERS_PER_CSC - c.members
+      if (room <= 0) return c
+      const add = Math.min(room, left)
+      left -= add
+      return { ...c, members: clampCscMembers(c.members + add) }
+    })
+    s.mitglieder = syncMitgliederFromClubs(s.cscs)
   }
 
   // Low trust attrition
   if (s.vertrauen < 25 && Math.random() < 0.05 * monthFrac * 20) {
     const loss = Math.max(1, Math.floor(s.mitglieder * 0.01))
-    s.mitglieder = Math.max(1, s.mitglieder - loss)
+    let left = loss
+    s.cscs = s.cscs.map((c) => {
+      if (left <= 0 || c.members <= 5) return c
+      const lose = Math.min(left, c.members - 5)
+      left -= lose
+      return { ...c, members: clampCscMembers(c.members - lose) }
+    })
+    s.mitglieder = syncMitgliederFromClubs(s.cscs)
   }
 
   // Milestone rewards (idempotent)
@@ -1146,9 +1215,57 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
         (hasShady(s, 'lead_ki_ops') ? 1 : 0) +
         (hasShady(s, 'lead_ki_swarm') ? 1 : 0)
     }
-    return { ...c, members: Math.min(MAX_MITGLIEDER, c.members + add) }
+    return { ...c, members: clampCscMembers(c.members + add) }
   })
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
+
+  // Vorstand/KI managt Personal des eigenen CSC
+  s = autoManageCscStaff(s)
+
+  // Hoher StA-Verdacht: Strafen & Druck
+  if (s.verdacht >= RATES.verdachtDangerAt) {
+    const over = s.verdacht - RATES.verdachtDangerAt
+    const fine = RATES.verdachtDangerFineBase + over * RATES.verdachtDangerFinePerPoint
+    s.vereinKasse -= fine
+    const drain = Math.max(
+      1,
+      Math.floor(totalEmpireMembers(s.cscs) * RATES.verdachtDangerMemberFrac),
+    )
+    let left = drain
+    s.cscs = s.cscs.map((c) => {
+      if (left <= 0 || c.members <= 5) return c
+      const lose = Math.min(left, Math.max(0, c.members - 5))
+      left -= lose
+      return { ...c, members: clampCscMembers(c.members - lose) }
+    })
+    s.mitglieder = syncMitgliederFromClubs(s.cscs)
+    s.vertrauen = clamp(s.vertrauen - 3, 0, 100)
+    s.log = pushLog(
+      s,
+      `StA-Druck (Verdacht ${s.verdacht.toFixed(0)}): −${fine.toFixed(0)} € Strafe, −${drain - left} Mitglieder.`,
+      'crisis',
+    )
+  }
+  if (s.verdacht >= RATES.verdachtRaidAt) {
+    const stock = s.cannabisVorrat + s.trimmedBuffer
+    const seized = stock * RATES.verdachtRaidStockFrac
+    let raw = s.cannabisVorrat
+    let trim = s.trimmedBuffer
+    let left = seized
+    const fromTrim = Math.min(trim, left)
+    trim -= fromTrim
+    left -= fromTrim
+    raw = Math.max(0, raw - left)
+    s.cannabisVorrat = raw
+    s.trimmedBuffer = Math.max(0, trim)
+    s.vereinKasse -= RATES.verdachtRaidFine
+    s.vertrauen = clamp(s.vertrauen - 8, 0, 100)
+    s.log = pushLog(
+      s,
+      `Razzia bei Verdacht 100: −${RATES.verdachtRaidFine} €, ${seized.toFixed(0)} g beschlagnahmt.`,
+      'crisis',
+    )
+  }
 
   // Charge quality → trust
   if (s.chargeQuality >= 75) {
@@ -1282,6 +1399,8 @@ export const useGameStore = create<Store>((set, get) => ({
       s.lastCrisisCheck = now
       let chance = RATES.crisisChance
       if (s.chargeQuality < 40) chance += QUALITY_RATES.crisisBiasIfBad
+      if (s.verdacht >= RATES.verdachtWarnAt) chance += 0.18
+      if (s.verdacht >= RATES.verdachtDangerAt) chance += 0.22
       if (s.mitglieder >= 40 && Math.random() < chance) {
         const pool = CRISES.filter((c) => {
           if (c.id === 'labor' && !s.rooms.some((r) => r.unlocked && r.saveOnVent)) return false
@@ -1331,16 +1450,33 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     const now = Date.now()
     if ((s.cooldowns.werbung ?? 0) > now) return
-    const club = pickRandomOperableClub(s.cscs)
+    const open = s.cscs.filter((c) => clubCanOperate(c) && c.members < MAX_MEMBERS_PER_CSC)
+    const club = open.length
+      ? open[Math.floor(Math.random() * open.length)]
+      : pickRandomOperableClub(s.cscs)
     if (!club || !clubCanOperate(club)) return
+    if (club.members >= MAX_MEMBERS_PER_CSC) {
+      set({
+        uiToast: makeToast(
+          `${club.name} ist voll (${MAX_MEMBERS_PER_CSC}). Neuen CSC gründen.`,
+          'warn',
+        ),
+      })
+      return
+    }
 
     const min = RATES.clickMitgliederMin
     const max = RATES.clickMitgliederMax + Math.floor(s.finanzhaiLevel / 3)
-    const n = min + Math.floor(Math.random() * (max - min + 1))
+    const room = MAX_MEMBERS_PER_CSC - club.members
+    const n = Math.min(
+      room,
+      min + Math.floor(Math.random() * (max - min + 1)),
+    )
+    if (n <= 0) return
     const tokenBase = RATES.clickTokenBonus * n
     const token = hasShady(s, 'tokenupsell') ? tokenBase * 2 : tokenBase
     const cscs = s.cscs.map((c) =>
-      c.id === club.id ? { ...c, members: Math.min(MAX_MITGLIEDER, c.members + n) } : c,
+      c.id === club.id ? { ...c, members: clampCscMembers(c.members + n) } : c,
     )
     const mitglieder = syncMitgliederFromClubs(cscs)
     const floating: FloatingNumber[] = [
@@ -1673,6 +1809,10 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     const now = Date.now()
     if ((s.cooldowns.street ?? 0) > now) return
+    if (s.verdacht >= RATES.verdachtRaidAt) {
+      set({ uiToast: makeToast('Bei Verdacht 100 keine Schwarzmarkt-Deals – erst runter.', 'warn') })
+      return
+    }
     const stock = s.cannabisVorrat + s.trimmedBuffer
     const g = Math.floor(
       Math.min(STREET_SALE.maxGrams, Math.max(0, grams), stock),
@@ -1834,6 +1974,30 @@ export const useGameStore = create<Store>((set, get) => ({
     })
   },
 
+  shredAkten: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.shred ?? 0) > now) return
+    if (s.vereinKasse < RATES.shredCostKasse) {
+      set({ uiToast: makeToast('Kasse reicht nicht zum Schreddern.', 'warn') })
+      return
+    }
+    set({
+      vereinKasse: s.vereinKasse - RATES.shredCostKasse,
+      verdacht: clamp(s.verdacht - RATES.shredVerdachtReduce, 0, 100),
+      cooldowns: { ...s.cooldowns, shred: now + RATES.shredCooldownMs },
+      uiToast: makeToast(
+        `Akten schreddern (−${RATES.shredCostKasse} €): Verdacht −${RATES.shredVerdachtReduce}`,
+        'info',
+      ),
+      log: pushLog(
+        s,
+        `Akten geschreddert: Verdacht −${RATES.shredVerdachtReduce}.`,
+        'info',
+      ),
+    })
+  },
+
   activateBlackbox: () => {
     const s = get()
     if (!hasShady(s, BLACKBOX_RATES.upgradeId)) return
@@ -1868,12 +2032,22 @@ export const useGameStore = create<Store>((set, get) => ({
     const recovered =
       RIVAL_RATES.fightRecoverMin +
       Math.floor(Math.random() * (RIVAL_RATES.fightRecoverMax - RIVAL_RATES.fightRecoverMin + 1))
+    let left = recovered
+    const cscs = s.cscs.map((c) => {
+      if (left <= 0 || !clubCanOperate(c)) return c
+      const room = MAX_MEMBERS_PER_CSC - c.members
+      if (room <= 0) return c
+      const add = Math.min(room, left)
+      left -= add
+      return { ...c, members: clampCscMembers(c.members + add) }
+    })
     set({
       vereinKasse: kasse,
       privatVermoegen: privat,
-      mitglieder: Math.min(MAX_MITGLIEDER, s.mitglieder + recovered),
+      cscs,
+      mitglieder: syncMitgliederFromClubs(cscs),
       rivals: s.rivals.filter((r) => r.id !== rivalId),
-      log: pushLog(s, `Abwerbung gegen ${rival.name}: +${recovered} Mitglieder zurück.`, 'money'),
+      log: pushLog(s, `Abwerbung gegen ${rival.name}: +${recovered - left} Mitglieder zurück.`, 'money'),
     })
   },
 
@@ -1930,13 +2104,20 @@ export const useGameStore = create<Store>((set, get) => ({
     const targetClub =
       (cscId ? s.cscs.find((c) => c.id === cscId) : null) ??
       getActiveClub(s.cscs, s.activeCscId)
+    // Idle behält Home-CSC (kein globales Roster)
     let assignedCscId: string | null =
-      role === 'idle' ? null : clubCanOperate(targetClub) ? (targetClub?.id ?? null) : s.activeCscId
+      role === 'idle'
+        ? (npc.assignedCscId ?? targetClub?.id ?? s.activeCscId)
+        : clubCanOperate(targetClub)
+          ? (targetClub?.id ?? null)
+          : s.activeCscId
 
     if (role !== 'idle' && assignedCscId) {
       const sameSpot =
         npc.role === role && npc.assignedCscId === assignedCscId
-      if (!sameSpot && freeStaffSlotsOnCsc(cscs, s.npcs, assignedCscId) <= 0) {
+      const alreadyOnCsc = npc.assignedCscId === assignedCscId
+      // Schon im Roster dieses CSC (z.B. Idle) → kein Extra-Slot nötig
+      if (!sameSpot && !alreadyOnCsc && freeStaffSlotsOnCsc(cscs, s.npcs, assignedCscId) <= 0) {
         set({
           uiToast: makeToast(
             `Keine freien Slots bei ${targetClub?.name ?? 'CSC'}. Wegschicken oder CSC wachsen lassen.`,
@@ -1968,19 +2149,17 @@ export const useGameStore = create<Store>((set, get) => ({
     if (role === 'idle' || role === 'vorstand') return
     const club = getActiveClub(s.cscs, s.activeCscId)
     if (!club || !clubCanOperate(club)) return
-    let free = freeStaffSlotsOnCsc(s.cscs, s.npcs, club.id)
-    if (free <= 0) {
-      set({
-        uiToast: makeToast(`Keine freien Slots bei ${club.name}.`, 'warn'),
-      })
-      return
-    }
     const def = NPC_ROLES.find((r) => r.id === role)
     if (!def) return
     let roleUsed = s.npcs.filter((n) => n.role === role).length
     // Vorstandskandidaten nicht per Bulk verheizen – die braucht Expansion
     const idle = s.npcs
-      .filter((n) => n.role === 'idle' && !isVorstandKandidat(n))
+      .filter(
+        (n) =>
+          n.role === 'idle' &&
+          !isVorstandKandidat(n) &&
+          n.assignedCscId === club.id,
+      )
       .sort(
         (a, b) =>
           npcFitness(b, role) - npcFitness(a, role),
@@ -1988,11 +2167,10 @@ export const useGameStore = create<Store>((set, get) => ({
     let npcs = s.npcs
     let placed = 0
     for (const cand of idle) {
-      if (free <= 0 || roleUsed >= def.maxSlots) break
+      if (roleUsed >= def.maxSlots) break
       npcs = npcs.map((n) =>
         n.id === cand.id ? { ...n, role, assignedCscId: club.id } : n,
       )
-      free -= 1
       roleUsed += 1
       placed += 1
     }

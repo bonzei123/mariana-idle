@@ -58,10 +58,10 @@ export const SEASON_RATES = {
 } as const
 
 export const PR_RATES = {
-  cost: 2_500,
-  verdachtReduction: 6,
+  cost: 900,
+  verdachtReduction: 7,
   trustGain: 2,
-  cooldownMs: 12_000,
+  cooldownMs: 10_000,
   barometerMax: 100,
   barometerPerPress: 12,
   barometerDecayPerMonth: 4,
@@ -118,7 +118,7 @@ export const STREET_SALE = {
 export const DONATION_SCAM = {
   /** Anteil der Kasse der als „Spende“ privat landet */
   privatRatio: 0.55,
-  minTake: 4_000,
+  minTake: 1_500,
   maxTake: 80_000,
   verdachtFlat: 5,
   trustHit: 3,
@@ -126,9 +126,9 @@ export const DONATION_SCAM = {
 } as const
 
 export const SILENCE_MONEY = {
-  costPrivat: 7_500,
-  verdachtReduce: 10,
-  cooldownMs: 40_000,
+  costPrivat: 1_800,
+  verdachtReduce: 9,
+  cooldownMs: 28_000,
 } as const
 
 export const BURN_STOCK = {
@@ -140,10 +140,10 @@ export const BURN_STOCK = {
 } as const
 
 export const FAKE_AUDIT = {
-  costKasse: 12_000,
+  costKasse: 2_800,
   verdachtReduce: 8,
   strukturGain: 2,
-  cooldownMs: 55_000,
+  cooldownMs: 40_000,
 } as const
 
 export const WEEKLY_RATES = {

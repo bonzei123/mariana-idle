@@ -25,6 +25,7 @@ export function ErnteTab() {
   const paySilence = useGameStore((s) => s.paySilence)
   const burnStock = useGameStore((s) => s.burnStock)
   const fakeAudit = useGameStore((s) => s.fakeAudit)
+  const shredAkten = useGameStore((s) => s.shredAkten)
 
   const [sellG, setSellG] = useState(500)
   const [burnG, setBurnG] = useState(500)
@@ -216,7 +217,25 @@ export function ErnteTab() {
             </div>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-lg border border-emerald-800/50 bg-[#0a1210] p-3">
+              <div className="font-display text-xs font-bold text-emerald-100">Akten schreddern</div>
+              <p className="mt-1 text-[10px] text-emerald-200/50">
+                −{formatEuro(RATES.shredCostKasse)} · Verdacht −{RATES.shredVerdachtReduce}
+              </p>
+              <button
+                type="button"
+                className="btn btn-primary mt-2 w-full text-[10px]"
+                disabled={
+                  vereinKasse < RATES.shredCostKasse || cdLeft('shred') > 0
+                }
+                onClick={() => shredAkten()}
+              >
+                {cdLeft('shred') > 0
+                  ? `CD ${(cdLeft('shred') / 1000).toFixed(0)}s`
+                  : 'Schreddern'}
+              </button>
+            </div>
             <div className="rounded-lg border border-sky-900/40 bg-[#0a1210] p-3">
               <div className="font-display text-xs font-bold text-sky-100">Schweigegeld</div>
               <p className="mt-1 text-[10px] text-emerald-200/50">

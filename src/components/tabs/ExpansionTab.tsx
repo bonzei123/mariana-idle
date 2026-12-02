@@ -1,4 +1,5 @@
 import {
+  MAX_MEMBERS_PER_CSC,
   MAX_VEREINE,
   RATES,
   formatEuro,
@@ -152,16 +153,16 @@ export function ExpansionTab() {
                 </button>
               </div>
               <div className="mt-2 text-xs text-emerald-200/70">
-                Mitglieder: {c.members.toLocaleString('de-DE')} · Slots{' '}
+                Mitglieder: {c.members.toLocaleString('de-DE')}/{MAX_MEMBERS_PER_CSC} · NPCs{' '}
                 {
                   npcs.filter(
-                    (n) =>
-                      n.role !== 'vorstand' &&
-                      n.role !== 'idle' &&
-                      n.assignedCscId === c.id,
+                    (n) => n.role !== 'vorstand' && n.assignedCscId === c.id,
                   ).length
                 }
                 /{staffSlotsForMembers(c.members)}
+                {c.manager === 'loyal' || c.manager === 'ki'
+                  ? ' · Vorstand managt'
+                  : ''}
               </div>
               <div className="mt-1 space-y-0.5 text-xs">
                 {c.manager === 'player' && (
