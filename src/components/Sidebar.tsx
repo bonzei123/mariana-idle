@@ -69,13 +69,14 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
         const locked = mitglieder < tab.unlockAtMitglieder
         const Icon = ICONS[tab.id]
         const active = activeTab === tab.id
+        const missing = tab.unlockAtMitglieder - mitglieder
         return (
           <button
             key={tab.id}
             type="button"
             disabled={locked}
             onClick={() => setTab(tab.id)}
-            className={`flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm transition ${
+            className={`flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left text-sm transition ${
               active
                 ? 'border border-emerald-700/60 bg-emerald-900/50 text-emerald-100'
                 : locked
@@ -88,11 +89,13 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
                 : tab.label
             }
           >
-            <Icon size={16} className={active ? 'text-emerald-400' : ''} />
-            <span className="font-display font-semibold truncate">{tab.label}</span>
+            <span className="flex w-full items-center gap-2">
+              <Icon size={16} className={`shrink-0 ${active ? 'text-emerald-400' : ''}`} />
+              <span className="font-display font-semibold leading-tight">{tab.short}</span>
+            </span>
             {locked && (
-              <span className="ml-auto text-[9px] text-emerald-800">
-                {tab.unlockAtMitglieder}+ · fehlt {tab.unlockAtMitglieder - mitglieder}
+              <span className="pl-6 text-[9px] leading-tight text-emerald-800">
+                ab {tab.unlockAtMitglieder}+ · fehlt {missing}
               </span>
             )}
           </button>

@@ -580,9 +580,19 @@ function migrateSave(raw: unknown): GameState | null {
   } else {
     merged.scoutUnlocked = merged.shadyOwned.includes('auto_scout')
   }
-  // Milestone-ID m80 → m42 (früherer Skilltree-Unlock)
-  if (merged.claimedMilestones.includes('m80') && !merged.claimedMilestones.includes('m42')) {
-    merged.claimedMilestones = merged.claimedMilestones.map((id) => (id === 'm80' ? 'm42' : id))
+  // Milestone-IDs an Tab-Schwellen angleichen
+  {
+    const map: Record<string, string> = {
+      m80: 'm42',
+      m20: 'm22',
+      m50: 'm30',
+      m35: 'm40',
+    }
+    const next = new Set<string>()
+    for (const id of merged.claimedMilestones) {
+      next.add(map[id] ?? id)
+    }
+    merged.claimedMilestones = [...next]
   }
   // ensure all room defs exist
   const roomMap = new Map(merged.rooms.map((r) => [r.id, r]))
@@ -1759,8 +1769,9 @@ export const useGameStore = create<Store>((set, get) => ({
     const def = NPC_ROLES.find((r) => r.id === role)
     if (!def) return
     let roleUsed = s.npcs.filter((n) => n.role === role).length
+    // Vorstandskandidaten nicht per Bulk verheizen – die braucht Expansion
     const idle = s.npcs
-      .filter((n) => n.role === 'idle')
+      .filter((n) => n.role === 'idle' && !isVorstandKandidat(n))
       .sort(
         (a, b) =>
           npcFitness(b, role) - npcFitness(a, role),

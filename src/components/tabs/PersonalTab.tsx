@@ -85,8 +85,9 @@ export function PersonalTab() {
       <div className="card border-amber-900/40 p-4">
         <h3 className="font-display font-bold text-amber-200">Mitarbeiter-Slots</h3>
         <p className="mt-1 text-xs text-emerald-200/65">
-          Gesamt {usedSlots}/{totalSlots}
-          {slotsFull ? ' · VOLL – Scout pausiert, bis du freiräumst oder CSCs wachsen' : ''}
+          Roster {usedSlots}/{totalSlots}
+          {idleCount > 0 ? ` · davon ${idleCount} Idle (warten)` : ''}
+          {slotsFull ? ' · VOLL – Scout pausiert' : ''}
         </p>
         <ul className="mt-2 space-y-1 text-xs text-emerald-200/75">
           {cscs.map((c) => {
@@ -107,7 +108,7 @@ export function PersonalTab() {
                   <span className="text-emerald-600"> · {c.members} Mitgl.</span>
                 </span>
                 <span className={used >= cap ? 'text-rose-300' : 'text-amber-300'}>
-                  {used}/{cap} belegt
+                  Stellen {used}/{cap}
                 </span>
               </li>
             )
@@ -115,7 +116,7 @@ export function PersonalTab() {
         </ul>
         <p className="mt-2 text-[10px] text-emerald-600">
           +1 Slot je {RATES.staffSlotsPerMembers} Mitglieder (max. {RATES.staffSlotsMaxPerCsc}/CSC).
-          Idle zählen gegen das Gesamt-Kontingent.
+          Idle belegen das Gesamt-Roster, Stellen erst nach Zuweisung den CSC.
         </p>
       </div>
 
@@ -185,8 +186,13 @@ export function PersonalTab() {
       {idleCount > 0 && (
         <div className="card p-3">
           <h3 className="font-display text-sm font-bold text-emerald-100">
-            Bulk → aktiver CSC ({idleCount} Idle)
+            Bulk → aktiver CSC (
+            {npcs.filter((n) => n.role === 'idle' && !isVorstandKandidat(n)).length} Idle ohne
+            Kandidat)
           </h3>
+          <p className="mt-1 text-[10px] text-emerald-600">
+            Vorstandskandidaten bleiben Idle und werden nicht mitgebulk’t.
+          </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {NPC_ROLES.filter((r) => r.id !== 'vorstand').map((r) => (
               <button
@@ -195,7 +201,7 @@ export function PersonalTab() {
                 className="btn btn-primary text-[10px] px-2 py-1"
                 onClick={() => bulkAssignIdle(r.id as NpcRole)}
               >
-                Alle Idle → {r.label.split(' ')[0]}
+                Idle → {r.label.split(' ')[0]}
               </button>
             ))}
           </div>
