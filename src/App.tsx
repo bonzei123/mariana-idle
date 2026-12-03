@@ -28,18 +28,25 @@ export default function App() {
     init()
   }, [init])
 
+  const resumeCatchUp = useGameStore((s) => s.resumeCatchUp)
+
   useEffect(() => {
     const ms = Math.max(50, Math.floor(TICK_MS / tickSpeed))
     const id = window.setInterval(() => tick(), ms)
-    const onVis = () => {
-      if (document.visibilityState === 'visible') tick()
+    // Android Chrome throttelt Hintergrund-Tabs stark – Catch-up beim Zurückkommen
+    const onResume = () => {
+      if (document.visibilityState === 'visible') resumeCatchUp()
     }
-    document.addEventListener('visibilitychange', onVis)
+    document.addEventListener('visibilitychange', onResume)
+    window.addEventListener('focus', onResume)
+    window.addEventListener('pageshow', onResume)
     return () => {
       clearInterval(id)
-      document.removeEventListener('visibilitychange', onVis)
+      document.removeEventListener('visibilitychange', onResume)
+      window.removeEventListener('focus', onResume)
+      window.removeEventListener('pageshow', onResume)
     }
-  }, [tick, tickSpeed])
+  }, [tick, tickSpeed, resumeCatchUp])
 
   return (
     <div

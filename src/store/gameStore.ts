@@ -272,6 +272,8 @@ interface GameActions {
   dismissTutorialTip: (id: string) => void
   resolveCrisis: (choiceId: string) => void
   dismissOffline: () => void
+  /** Nach Tab-Hintergrund / Android-Throttle: Offline nachziehen */
+  resumeCatchUp: () => void
   openPrestige: () => void
   closePrestige: () => void
   doPrestige: () => void
@@ -1353,7 +1355,9 @@ function persist(state: GameState) {
     void prestigeOpen
     void clickPulse
     void uiToast
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...rest, lastTick: Date.now() }))
+    // Wichtig: lastTick = letzte SIMULIERTE Zeit, nicht Date.now()
+    // (sonst frisst Hintergrund-Autosave die Offline-Zeit auf Android/Chrome)
+    localStorage.setItem(SAVE_KEY, JSON.stringify(rest))
   } catch {
     /* ignore quota */
   }
@@ -1388,10 +1392,17 @@ export const useGameStore = create<Store>((set, get) => ({
   tick: () => {
     const state = get()
     const now = Date.now()
-    const dt = Math.min(now - state.lastTick, 5_000)
+    const elapsed = now - state.lastTick
+    // Langer Hintergrund: voller Offline-Catch-up statt 5s-Tick
+    if (elapsed > 15_000) {
+      get().resumeCatchUp()
+      return
+    }
+    const dt = Math.min(elapsed, 5_000)
     if (dt < TICK_MS * 0.5) return
 
-    let s = applyDelta({ ...state, lastTick: now }, dt)
+    // lastTick nur um simulierte dt vorrücken (nicht auf wall-clock springen)
+    let s = applyDelta({ ...state, lastTick: state.lastTick + dt }, dt)
     s = tryPassiveScout(s, now)
 
     // Crisis spawn
@@ -1687,27 +1698,53 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     if (manager === 'ki' && !hasShady(s, 'lead_ki_core')) return
     const club = s.cscs.find((c) => c.id === cscId)
-    if (!club || club.manager === 'player') return // Starter-CSC: du bleibst Leitung
+    if (!club) return
 
     let npcs = s.npcs.map((n) => ({ ...n }))
     let cscs = s.cscs.map((c) => ({ ...c }))
-    // detach previous NPC vorstand
+    // detach previous NPC vorstand (bleibt dem CSC als Idle zugeordnet)
     if (club.managerNpcId) {
       npcs = npcs.map((n) =>
         n.id === club.managerNpcId
-          ? { ...n, role: 'idle' as NpcRole, assignedCscId: null }
+          ? { ...n, role: 'idle' as NpcRole, assignedCscId: cscId }
           : n,
       )
+    }
+
+    // Selbst wieder übernehmen (auch Starter-CSC nach Vorstand-Einsetzung)
+    if (manager === 'player') {
+      set({
+        npcs,
+        cscs: cscs.map((c) =>
+          c.id === cscId ? { ...c, manager: 'player', managerNpcId: null } : c,
+        ),
+        log: pushLog(s, `${club.name}: Du übernimmst die Leitung wieder.`, 'info'),
+        uiToast: makeToast(`${club.name}: wieder unter deiner Leitung`, 'info'),
+      })
+      return
     }
 
     if (manager === 'loyal') {
       const candidate = npcId
         ? npcs.find((n) => n.id === npcId)
         : npcs
-            .filter((n) => n.role !== 'vorstand' && isVorstandSuitable(n))
+            .filter(
+              (n) =>
+                n.role !== 'vorstand' &&
+                isVorstandSuitable(n) &&
+                (n.assignedCscId === cscId || !n.assignedCscId),
+            )
             .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))[0]
 
-      if (!candidate || !isVorstandSuitable(candidate)) return
+      if (!candidate || !isVorstandSuitable(candidate)) {
+        set({
+          uiToast: makeToast(
+            'Kein geeigneter Vorstand (Linientreue/Kandidat) für diesen CSC.',
+            'warn',
+          ),
+        })
+        return
+      }
       if (candidate.role === 'vorstand' && candidate.assignedCscId && candidate.assignedCscId !== cscId) {
         cscs = cscs.map((c) =>
           c.id === candidate.assignedCscId
@@ -1716,12 +1753,18 @@ export const useGameStore = create<Store>((set, get) => ({
         )
       }
 
-      let cost = RATES.cscLoyalCost
+      let cost: number = RATES.cscLoyalCost
       if (hasShady(s, 'lead_loyal_train')) cost *= 0.8
       if (hasShady(s, 'lead_playbook')) cost *= 0.75
-      // Einsetzung auch bei Minus-Kasse erlauben (Privat oder Schulden)
+      // Starter-CSC: erste Einsetzung günstiger
+      if (club.manager === 'player') cost = Math.floor(cost * 0.5)
       const canPay = s.privatVermoegen >= cost || s.vereinKasse + 8_000 >= cost
-      if (!canPay) return
+      if (!canPay) {
+        set({
+          uiToast: makeToast(`Vorstand kostet ${formatEuro(cost)} (Kasse/Privat).`, 'warn'),
+        })
+        return
+      }
       let privat = s.privatVermoegen
       let kasse = s.vereinKasse
       if (privat >= cost) privat -= cost
@@ -1744,6 +1787,10 @@ export const useGameStore = create<Store>((set, get) => ({
         ),
         activeCscId: cscId,
         log: pushLog(s, LOG_TEMPLATES.cscLoyal(club.name, candidate.name), 'shady'),
+        uiToast: makeToast(
+          `${candidate.name} ist Vorstand von ${club.name} (managt Personal).`,
+          'shady',
+        ),
       })
       return
     }
@@ -1767,13 +1814,20 @@ export const useGameStore = create<Store>((set, get) => ({
       return
     }
 
-    // none
+    // none → Starter-CSC fällt auf deine Leitung zurück
+    const fallback: CscManager = club.id === 'csc-starter' ? 'player' : 'none'
     set({
       npcs,
       cscs: cscs.map((c) =>
-        c.id === cscId ? { ...c, manager: 'none', managerNpcId: null } : c,
+        c.id === cscId ? { ...c, manager: fallback, managerNpcId: null } : c,
       ),
-      log: pushLog(s, `${club.name}: Manager entfernt.`, 'info'),
+      log: pushLog(
+        s,
+        fallback === 'player'
+          ? `${club.name}: Vorstand abgelöst – du leitest wieder.`
+          : `${club.name}: Manager entfernt.`,
+        'info',
+      ),
     })
   },
 
@@ -2262,6 +2316,29 @@ export const useGameStore = create<Store>((set, get) => ({
   },
 
   dismissOffline: () => set({ offlineReport: null }),
+
+  resumeCatchUp: () => {
+    const state = get()
+    const elapsed = Date.now() - state.lastTick
+    if (elapsed <= 15_000) {
+      // Kurzer Gap: Tick ohne Catch-up-Rekursionspfad
+      const now = Date.now()
+      const dt = Math.min(elapsed, 5_000)
+      if (dt < TICK_MS * 0.5) return
+      let s = applyDelta({ ...state, lastTick: state.lastTick + dt }, dt)
+      s = tryPassiveScout(s, now)
+      if (now - s.lastSave > AUTOSAVE_MS) {
+        s.lastSave = now
+        persist(s)
+      }
+      set(s)
+      return
+    }
+    const sim = simulateOffline(state, Math.min(MAX_OFFLINE_MS, elapsed))
+    persist(sim)
+    set(sim)
+  },
+
   openPrestige: () => set({ prestigeOpen: true }),
   closePrestige: () => set({ prestigeOpen: false }),
 
@@ -2296,12 +2373,14 @@ export const useGameStore = create<Store>((set, get) => ({
 
   exportSave: () => {
     const s = get()
-    const { floating, offlineReport, prestigeOpen, clickPulse, ...rest } = s
+    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, ...rest } = s
     void floating
     void offlineReport
     void prestigeOpen
     void clickPulse
-    return JSON.stringify({ ...rest, lastTick: Date.now() }, null, 2)
+    void uiToast
+    // lastTick unverändert lassen (simulierte Zeit)
+    return JSON.stringify(rest, null, 2)
   },
 
   importSave: (json) => {

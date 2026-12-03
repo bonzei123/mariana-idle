@@ -11,6 +11,7 @@ import {
 import {
   NPC_ROLES,
   isVorstandKandidat,
+  isVorstandSuitable,
   roleLabel,
   type NpcRole,
 } from '../../data/npcConfig'
@@ -283,6 +284,24 @@ export function PersonalTab() {
                     Ablösen
                   </button>
                 )}
+                {n.role === 'idle' &&
+                  isVorstandSuitable(n) &&
+                  activeClub &&
+                  (activeClub.manager === 'player' || activeClub.manager === 'none') &&
+                  (n.assignedCscId === activeClub.id || !n.assignedCscId) && (
+                    <button
+                      type="button"
+                      className="btn btn-primary text-[10px] px-2 py-1"
+                      onClick={() => setCscManager(activeClub.id, 'loyal', n.id)}
+                      title={
+                        activeClub.manager === 'player'
+                          ? `Starter-CSC: ${formatEuro(Math.floor(RATES.cscLoyalCost * 0.5))}`
+                          : formatEuro(RATES.cscLoyalCost)
+                      }
+                    >
+                      Als Vorstand einsetzen
+                    </button>
+                  )}
                 {kandidat && n.role === 'idle' && (
                   <button
                     type="button"

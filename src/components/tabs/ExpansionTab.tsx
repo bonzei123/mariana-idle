@@ -5,7 +5,7 @@ import {
   formatEuro,
   type CscManager,
 } from '../../data/gameConfig'
-import { isVorstandKandidat, npcFitness } from '../../data/npcConfig'
+import { isVorstandKandidat, isVorstandSuitable, npcFitness } from '../../data/npcConfig'
 import { RIVAL_RATES } from '../../data/systemsConfig'
 import { staffSlotsForMembers, useGameStore } from '../../store/gameStore'
 import { clubCanOperate } from '../../store/vereinLogic'
@@ -47,9 +47,10 @@ export function ExpansionTab() {
           CSCs · bis {MAX_VEREINE}
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Der Gesamtverein ist die Zentrale (Skills global). Du startest mit einem CSC unter deiner
-          Leitung. Einen weiteren CSC gründest du nur mit einem freien NPC, der den seltenen Trait{' '}
-          <span className="text-pink-300">Vorstandskandidat</span> hat – der wird sofort Vorstand.
+          Der Gesamtverein ist die Zentrale (Skills global). Beim Starter-CSC kannst du einen
+          linientreuen NPC (oder Kandidaten) als Vorstand einsetzen – der managt dann Personal
+          automatisch. Weitere CSCs brauchst du einen{' '}
+          <span className="text-pink-300">Vorstandskandidaten</span>.
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-200">
@@ -134,6 +135,20 @@ export function ExpansionTab() {
         {cscs.map((c) => {
           const assigned = npcs.find((n) => n.id === c.managerNpcId)
           const operable = clubCanOperate(c)
+          const localSuitable = npcs
+            .filter(
+              (n) =>
+                n.role !== 'vorstand' &&
+                isVorstandSuitable(n) &&
+                (n.assignedCscId === c.id || !n.assignedCscId),
+            )
+            .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))
+          const appointCost =
+            c.manager === 'player'
+              ? Math.floor(RATES.cscLoyalCost * 0.5)
+              : RATES.cscLoyalCost
+          const canAppoint =
+            (c.manager === 'player' || c.manager === 'none') && localSuitable.length > 0
           return (
             <div
               key={c.id}
@@ -166,7 +181,7 @@ export function ExpansionTab() {
               </div>
               <div className="mt-1 space-y-0.5 text-xs">
                 {c.manager === 'player' && (
-                  <div className="text-emerald-300">Leitung: du (Starter-CSC)</div>
+                  <div className="text-emerald-300">Leitung: du – Vorstand einsetzbar</div>
                 )}
                 {c.hasStrohmann && <div className="text-purple-300">Strohmann aktiv</div>}
                 {c.manager === 'loyal' && assigned && (
@@ -183,6 +198,42 @@ export function ExpansionTab() {
                 )}
               </div>
 
+              {canAppoint && (
+                <button
+                  type="button"
+                  className="btn btn-primary mt-3 w-full text-xs"
+                  disabled={
+                    privatVermoegen < appointCost && vereinKasse + 8_000 < appointCost
+                  }
+                  onClick={() => setCscManager(c.id, 'loyal', localSuitable[0].id)}
+                  title={`${localSuitable[0].name} (L${localSuitable[0].linientreue})`}
+                >
+                  Vorstand: {localSuitable[0].name} ({formatEuro(appointCost)})
+                </button>
+              )}
+              {(c.manager === 'player' || c.manager === 'none') &&
+                localSuitable.length === 0 && (
+                  <p className="mt-2 text-[10px] text-amber-200/80">
+                    Kein geeigneter NPC (Linientreue ≥ {RATES.vorstandMinLinientreue} oder
+                    Kandidat). Scouting → Personal.
+                  </p>
+                )}
+
+              {c.manager === 'loyal' && (
+                <button
+                  type="button"
+                  className="btn btn-ghost mt-2 w-full text-xs"
+                  onClick={() =>
+                    setCscManager(
+                      c.id,
+                      c.id === 'csc-starter' ? ('player' as CscManager) : ('none' as CscManager),
+                    )
+                  }
+                >
+                  {c.id === 'csc-starter' ? 'Leitung selbst übernehmen' : 'Vorstand ablösen'}
+                </button>
+              )}
+
               {c.manager !== 'player' && !c.hasStrohmann && (
                 <button
                   type="button"
@@ -197,7 +248,7 @@ export function ExpansionTab() {
                 </button>
               )}
 
-              {c.manager !== 'player' && c.manager !== 'loyal' && kiReady && (
+              {c.manager !== 'loyal' && kiReady && (
                 <button
                   type="button"
                   className="btn btn-haze mt-2 w-full text-xs"
