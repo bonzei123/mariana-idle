@@ -154,15 +154,15 @@ export const WEEKLY_RATES = {
 export const TUTORIAL_TIPS = [
   {
     id: 'tip_bud',
-    text: 'Tippe die Knospe: neue Mitglieder und Token landen in der Vereinskasse.',
+    text: 'Tippe die Knospe: Mitglieder + Token in die Vereinskasse. Tokens sind „kein Geld“ – fühlen sich trotzdem teuer an.',
   },
   {
     id: 'tip_trust',
-    text: 'Stammtisch hält Vertrauen. Ohne Vertrauen treten Leute aus.',
+    text: 'Sonntags-Discord hält Vertrauen. Ohne Vertrauen: Austritt, und Tokens verfallen.',
   },
   {
     id: 'tip_sp',
-    text: 'Satzungs-Trickserei liefert Struktur-Punkte für neue CSCs.',
+    text: 'Satzung (noch nicht im Register) liefert Struktur-Punkte für neue CSCs.',
   },
   {
     id: 'tip_npc',
@@ -170,7 +170,7 @@ export const TUTORIAL_TIPS = [
   },
   {
     id: 'tip_siphon',
-    text: 'Privatvermögen ist der Highscore – über GmbH-Geflecht aus der Vereinskasse schöpfen.',
+    text: 'Privatvermögen ist der Highscore: Services-GmbH, Darlehen, Beteiligungs-UG – „Community first.“',
   },
 ] as const
 

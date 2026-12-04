@@ -587,12 +587,13 @@ export interface ShadyUpgradeDef {
 }
 
 export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
-  // ─── Pfad A · GmbH-Konstrukt ───
+  // ─── Pfad A · GmbH-Konstrukt (Services / Beteiligungs-UG / „Community-Holding irgendwann™“) ───
   {
     id: 'berater',
     path: 'a',
-    name: 'Beratervertrag',
-    description: '10 % Auto-Abfluss der Vereinskasse aufs Privatkonto.',
+    name: 'Services-GmbH-Beratung',
+    description:
+      '10 % Auto-Abfluss Vereinskasse → Privat. Offiziell: „Planung, Einkauf, Logistik.“ Intern: Wo ist das Geld hin?',
     cost: 15_000,
     shadyPoints: 1,
     tier: 0,
@@ -601,8 +602,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'steuerpool',
     path: 'a',
-    name: 'Steuerberater-Pool',
-    description: '−5 % Ausgaben in der Notbetrieb-Phase. Professionelle Fassade.',
+    name: 'Finanzaufsicht-Folie',
+    description:
+      '−5 % Ausgaben im Notbetrieb. PowerPoint: „Zustimmungsvorbehalt in Arbeit.“ Applaus im Discord.',
     cost: 28_000,
     requires: ['berater'],
     shadyPoints: 1,
@@ -612,8 +614,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'immobilien',
     path: 'a',
-    name: 'Immobilien-Verwaltungs-GmbH',
-    description: 'Hallen zum aufgeblasenen Preis an den Verein vermieten.',
+    name: 'Hallen-an-sich-selbst-Vermieten',
+    description:
+      'Services vermietet dem Verein die Halle zum „marktüblichen“ Premium. §181? Befreit, natürlich.',
     cost: 45_000,
     requires: ['berater'],
     shadyPoints: 2,
@@ -623,8 +626,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'software',
     path: 'a',
-    name: 'Software- & Token-Lizenz-GmbH',
-    description: 'Monatliche IT-Gebühr pro Filial-CSC.',
+    name: 'Mitgliedersoftware-Lizenz',
+    description:
+      'Monatliche IT-Gebühr pro Filial-CSC. Ohne unsere Server „läuft nichts mehr“ – steht so im Zehnseiter.',
     cost: 60_000,
     requires: ['berater'],
     shadyPoints: 2,
@@ -634,8 +638,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'fuhrpark',
     path: 'a',
-    name: 'Fuhrpark-Leasing-GmbH',
-    description: '+2 % Siphon. Jeder Grow-Raum „braucht“ Leasing.',
+    name: 'Staufenberg-Shuttle-Leasing',
+    description:
+      '+2 % Siphon. Jeder Grow-Raum „braucht“ Leasing – Anlage inklusive Imagefilm.',
     cost: 85_000,
     requires: ['immobilien'],
     shadyPoints: 2,
@@ -645,8 +650,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'darlehen',
     path: 'a',
-    name: 'Darlehens-Karussell',
-    description: 'Verein ↔ GmbH leihen sich gegenseitig – mit Zinsen. +3 % Siphon.',
+    name: '21-Seiten-Darlehen',
+    description:
+      'Verein ↔ GmbH leihen sich Geld. Ohne Vereinsliquidität: GmbH „sofort insolvenzgefährdet“. +3 % Siphon.',
     cost: 120_000,
     requires: ['immobilien', 'software'],
     shadyPoints: 3,
@@ -656,8 +662,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'holdingdach',
     path: 'a',
-    name: 'Dach-Holding DE',
-    description: 'Bündelt GmbHs. +4 % Siphon.',
+    name: 'Beteiligungs-UG-Dach',
+    description:
+      'Bündelt GmbHs unter der UG. +4 % Siphon. Community-Holding? „Langfristig.“™',
     cost: 350_000,
     requires: ['darlehen', 'fuhrpark'],
     shadyPoints: 3,
@@ -667,8 +674,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'csc_franchise',
     path: 'a',
-    name: 'Bundesweites CSC-Netzwerk',
-    description: '+3 % Siphon und +1 Wachstum pro CSC.',
+    name: '180×500-Vision',
+    description:
+      '+3 % Siphon und +1 Wachstum pro CSC. Zielbild: 180 Clubs à 500 – Aufnahmestopp optional inklusive.',
     cost: 500_000,
     requires: ['holdingdach'],
     shadyPoints: 4,
@@ -678,8 +686,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'konzernbilanz',
     path: 'a',
-    name: 'Konzernbilanz-Optimierer',
-    description: '+5 % Siphon über alle Vereine.',
+    name: '„Wo ist das Geld hin?“-Optimierer',
+    description:
+      '+5 % Siphon über alle Vereine. Finanzbericht mit zwei Jahren Verzögerung – dafür jetzt schon Abfluss.',
     cost: 2_500_000,
     requires: ['csc_franchise'],
     shadyPoints: 4,
@@ -691,9 +700,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'manual_scout',
     path: 'b',
-    name: 'Mitglieder-Scouting (manuell)',
+    name: 'Delegierten-Radar (manuell)',
     description:
-      'Button im Personal-Tab: langer Cooldown (~10 Min), findet NPCs/Kandidaten. Brauchst du für den 2. CSC.',
+      'Personal-Tab: langer CD (~10 Min), findet NPCs/Vorstandskandidaten. Brauchst du für den 2. CSC – Stimme je 100 Mitgl.',
     cost: 14_000,
     shadyPoints: 1,
     tier: 0,
@@ -703,7 +712,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'autoverlaengerung',
     path: 'b',
     name: 'Kündigungs-Labyrinth',
-    description: '+8 % effektive Beiträge durch „vergessene“ Kündigungen (Softcap gilt weiter).',
+    description:
+      '+8 % effektive Beiträge durch „vergessene“ Kündigungen. Tokens verfallen beim Austritt – fair.',
     cost: 12_000,
     shadyPoints: 1,
     tier: 0,
@@ -713,7 +723,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'click_desk',
     path: 'b',
     name: 'Akquise-Arbeitsplatz',
-    description: 'Mitglieder-Akquise-Cooldown −25 %.',
+    description:
+      'Mitglieder-Akquise-CD −25 %. Klemmbrett, Status „Noch Plätze frei (Umstrukturierung).“',
     cost: 18_000,
     shadyPoints: 1,
     tier: 0,
@@ -724,7 +735,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'b',
     name: 'Passiv-Scouting',
     description:
-      'Automatisches Scouting (~alle 5 Min). Ab 1000 Mitgl. – nachdem du per manuellem Scout expandiert hast.',
+      'Auto-Scout (~alle 5 Min). Ab 1000 Mitgl. – nachdem du per manuellem Scout expandiert hast.',
     cost: 45_000,
     requires: ['manual_scout'],
     shadyPoints: 2,
@@ -735,8 +746,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'mahnwesen',
     path: 'b',
-    name: 'Aggressives Mahnwesen',
-    description: 'Inkasso wird schärfer und bringt mehr Privatgeld.',
+    name: 'Lastschrift-Nachbrenner',
+    description:
+      'Inkasso schärfer → mehr Privatgeld. Früher: Anmeldung ohne Zahlung. Jetzt: Rechnung zuerst.',
     cost: 28_000,
     requires: ['autoverlaengerung'],
     shadyPoints: 2,
@@ -747,7 +759,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'rhetorik',
     path: 'b',
     name: 'Stammtisch-Rhetorik',
-    description: 'Vertrauensverlust halbiert.',
+    description:
+      'Vertrauensverlust halbiert. „Tokens sind kein Geld“ – 130 Leute im Voice, Mikro aus, Applaus an.',
     cost: 35_000,
     requires: ['autoverlaengerung'],
     shadyPoints: 2,
@@ -758,7 +771,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'scout_tempo',
     path: 'b',
     name: 'HR-Taktgeber',
-    description: 'Passiv-Scout-Intervall −35 % (häufigere Scans).',
+    description:
+      'Passiv-Scout-Intervall −35 %. Fluktuation 1000 rein / 1000 raus – Radar bleibt warm.',
     cost: 70_000,
     requires: ['auto_scout'],
     shadyPoints: 2,
@@ -768,8 +782,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'auto_satzung',
     path: 'b',
-    name: 'Notar-Bot',
-    description: 'Automatisch +Struktur-Punkte jeden Monat.',
+    name: 'Satzung-noch-nicht-im-Register',
+    description:
+      'Auto +Struktur/Monat. Solange nichts eingetragen ist, sind wir alle im Amt. Oder keiner. Je nach Folie.',
     cost: 65_000,
     requires: ['click_desk'],
     shadyPoints: 2,
@@ -779,8 +794,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'auto_stammtisch',
     path: 'b',
-    name: 'Auto-Stammtisch',
-    description: 'Automatisch +Vertrauen jeden Monat.',
+    name: 'Sonntags-Discord-Bot',
+    description:
+      'Auto +Vertrauen/Monat. Jeden zweiten Sonntag 19 Uhr – ohne dass du einloggst.',
     cost: 55_000,
     requires: ['rhetorik'],
     shadyPoints: 2,
@@ -790,8 +806,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'scout_radar',
     path: 'b',
-    name: 'Kandidaten-Radar',
-    description: 'Höhere Trefferchance und mehr Vorstandskandidaten beim Scout.',
+    name: 'Gründungsmitglieder-Bonus',
+    description:
+      'Mehr Treffer & Vorstandskandidaten beim Scout. Stimmengewicht: „zwei Fünfunddreißigstel“, logisch.',
     cost: 120_000,
     requires: ['scout_tempo'],
     shadyPoints: 3,
@@ -801,8 +818,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'tokenupsell',
     path: 'b',
-    name: 'Token-Upsell',
-    description: 'Akquise-Token verdoppelt.',
+    name: '„Tokens sind kein Geld“ ×2',
+    description:
+      'Akquise-Token verdoppelt. Interne Recheneinheit, kein Gutschein, nicht auszahlbar – fühlt sich trotzdem teuer an.',
     cost: 90_000,
     requires: ['mahnwesen', 'rhetorik'],
     shadyPoints: 3,
@@ -812,8 +830,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'warteliste',
     path: 'b',
-    name: 'Wartelisten-Premium',
-    description: '+5 % Beiträge (Softcap). Echte Kohle bleibt die Ausgabe.',
+    name: 'Aufnahmestopp-Premium',
+    description:
+      '+5 % Beiträge (Softcap). „Maximale Mitgliederzahl erreicht“ – Warteliste trotzdem kassiert.',
     cost: 150_000,
     requires: ['tokenupsell'],
     shadyPoints: 2,
@@ -823,8 +842,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'communityapp',
     path: 'b',
-    name: 'Community-App',
-    description: '+4 % Beiträge. In-App-Käufe, analoge Enttäuschung.',
+    name: 'Clubdoktor-Anbindung',
+    description:
+      '+4 % Beiträge. Telemedizin-Upsell, analoge Enttäuschung vor Ort. In-App: „Bitte warten.“',
     cost: 280_000,
     requires: ['warteliste'],
     shadyPoints: 3,
@@ -834,8 +854,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'loyalitytrap',
     path: 'b',
-    name: 'Treuepunkte-Falle',
-    description: 'Weniger Vertrauensverlust, schärferes Inkasso.',
+    name: 'Token-Verfall-Falle',
+    description:
+      'Weniger Vertrauensverlust, schärferes Inkasso. Austritt = Tokens weg. Community first.',
     cost: 420_000,
     requires: ['communityapp', 'mahnwesen'],
     shadyPoints: 3,
@@ -848,7 +869,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'kontovollmacht',
     path: 'c',
     name: 'Alleinige Kontovollmacht',
-    description: '−Verdacht-Idle, volle Kontrolle.',
+    description:
+      '−Verdacht-Idle. Neuer Vorstand hat „noch keinen Zugriff auf Konten und Postfächer.“ Perfekt.',
     cost: 20_000,
     shadyPoints: 2,
     tier: 0,
@@ -858,7 +880,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'schimmel',
     path: 'c',
     name: 'Schimmel-Vertuschung',
-    description: 'Mold-Vertrauensverlust halbiert.',
+    description:
+      'Mold-Vertrauensverlust halbiert. Stammtisch-Folie: „Qualitätsthema, kein Thema.“',
     cost: 40_000,
     requires: ['kontovollmacht'],
     shadyPoints: 2,
@@ -869,7 +892,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'strohmann_skill',
     path: 'c',
     name: 'Strohmann-Netz',
-    description: 'Strohmänner an CSCs freischalten.',
+    description:
+      'Strohmänner an CSCs freischalten. Auf dem Briefkopf steht Community, im HRB steht Privat.',
     cost: 55_000,
     requires: ['kontovollmacht'],
     shadyPoints: 2,
@@ -879,8 +903,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'aktenkeller',
     path: 'c',
-    name: 'Aktenkeller',
-    description: 'Krisen-Timeouts: weniger Verdacht.',
+    name: 'Fünf-Monate-Kontoauszüge-weg',
+    description:
+      'Krisen-Timeouts milder. „Unterlagen werden gesichert“ – irgendwo zwischen Discord und Keller.',
     cost: 160_000,
     requires: ['schimmel'],
     shadyPoints: 2,
@@ -891,7 +916,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'offshore',
     path: 'c',
     name: 'Offshore-Holding',
-    description: 'Privat +0,8 %/Monat (Softcap, kein Overnight-Wucher).',
+    description:
+      'Privat +0,8 %/Monat (Softcap). Kein Cent an mich persönlich – nur Kredite. Versprochen.',
     cost: 200_000,
     requires: ['schimmel', 'strohmann_skill'],
     shadyPoints: 4,
@@ -902,7 +928,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'schwarz_netz',
     path: 'c',
     name: 'Schwarzmarkt-Netz',
-    description: 'Illegale Gras-Deals bringen mehr Privatgeld und weniger StA-Hit.',
+    description:
+      'Illegale Gras-Deals: mehr Privat, weniger StA-Hit. Tokens bleiben „kein Verkauf“.',
     cost: 95_000,
     requires: ['kontovollmacht'],
     shadyPoints: 3,
@@ -912,8 +939,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'pr_hotline',
     path: 'c',
-    name: 'PR-Hotline',
-    description: 'PR-Pressemitteilung günstiger und stärker.',
+    name: 'Offener-Brief-Hotline',
+    description:
+      'PR günstiger/stärker. Gegen DHV-Kritik: 52 Unterschriften, null Zahlen.',
     cost: 95_000,
     requires: ['aktenkeller'],
     shadyPoints: 2,
@@ -923,8 +951,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'pr_schild',
     path: 'c',
-    name: 'PR-Schild',
-    description: '−0.4 Verdacht/Monat dauerhaft.',
+    name: 'Revisoren-Schweigepflicht-Entbindung',
+    description:
+      '−0.4 Verdacht/Monat. Klingt nach Transparenz, wirkt wie Schild.',
     cost: 320_000,
     requires: ['aktenkeller', 'offshore'],
     shadyPoints: 3,
@@ -935,7 +964,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'schattenbuch',
     path: 'c',
     name: 'Schattenbuchhaltung',
-    description: '+3 % Siphon.',
+    description:
+      '+3 % Siphon. Doppelte Wahrheit: Vereinsfolie vs. GmbH-Excel.',
     cost: 750_000,
     requires: ['pr_schild'],
     shadyPoints: 4,
@@ -945,8 +975,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'blackbox',
     path: 'c',
-    name: 'Blackbox-Buchhaltung',
-    description: 'Aktivierbar: +8 % Siphon, kürzere Krisen-Timer.',
+    name: 'Blackbox nach Zahlungsstopp',
+    description:
+      'Aktivierbar: +8 % Siphon, kürzere Krisen. GmbHs ohne Vereinsgeld? „Insolvenzgefährdet.“',
     cost: 420_000,
     requires: ['schattenbuch'],
     shadyPoints: 4,
@@ -958,8 +989,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'malta_shell',
     path: 'd',
-    name: 'Malta Shell',
-    description: 'Briefkastenfirma. Basis für Holding-Gebühren.',
+    name: 'Malta Shell (CHRA-Style)',
+    description:
+      'Briefkastenfirma. Basis für Holding-Gebühren. Sonne, IBAN, Harm-Reduction-Wording.',
     cost: 220_000,
     shadyPoints: 3,
     tier: 0,
@@ -969,7 +1001,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'malta_fees',
     path: 'd',
     name: 'EU-Servicegebühr',
-    description: 'Pro Mitglied Holding-Gebühr → Privat.',
+    description:
+      'Pro Mitglied Holding-Gebühr → Privat. „Nicht-kommerziell“, aber die Rechnung ist real.',
     cost: 380_000,
     requires: ['malta_shell'],
     shadyPoints: 3,
@@ -980,7 +1013,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'malta_passport',
     path: 'd',
     name: 'Membership Passport',
-    description: '+Vertrauen/Monat.',
+    description:
+      '+Vertrauen/Monat. Eine CHRA gleichzeitig – außer im PowerPoint.',
     cost: 450_000,
     requires: ['malta_shell'],
     shadyPoints: 2,
@@ -991,7 +1025,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'malta_siphon',
     path: 'd',
     name: 'Cross-Border Siphon',
-    description: '+5 % globaler Siphon.',
+    description:
+      '+5 % globaler Siphon. Göttingen bucht, Valletta lächelt.',
     cost: 900_000,
     requires: ['malta_fees', 'malta_passport'],
     shadyPoints: 4,
@@ -1001,8 +1036,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'malta_loyalty',
     path: 'd',
-    name: 'Loyalty Desk',
-    description: 'Starke Vertrauensregeneration.',
+    name: 'Loyalty Desk Valletta',
+    description:
+      'Starke Vertrauensregen. Warteliste mit Meerblick.',
     cost: 1_200_000,
     requires: ['malta_passport', 'malta_fees'],
     shadyPoints: 3,
@@ -1013,7 +1049,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'malta_vault',
     path: 'd',
     name: 'Valletta Vault',
-    description: 'Privat +0,5 %/Monat zusätzlich (Softcap).',
+    description:
+      'Privat +0,5 %/Monat zusätzlich (Softcap). Community-Holding-Zwischenschritt.',
     cost: 1_800_000,
     requires: ['malta_siphon'],
     shadyPoints: 4,
@@ -1024,7 +1061,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'malta_empire',
     path: 'd',
     name: 'Pan-EU Hub',
-    description: 'Skaliert hart mit CSC-Anzahl.',
+    description:
+      'Skaliert hart mit CSC-Anzahl. Dach über Dächern – Stiftungsversprechen inklusive.',
     cost: 5_000_000,
     requires: ['malta_vault', 'malta_loyalty'],
     shadyPoints: 5,
@@ -1037,7 +1075,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_playbook',
     path: 'e',
     name: 'Vorstands-Playbook',
-    description: 'Vorstände günstiger einsetzen (−25 %).',
+    description:
+      'Vorstände günstiger (−25 %). Alleiniges Vertretungsrecht, §181-Befreiung im Kleingedruckten.',
     cost: 35_000,
     shadyPoints: 1,
     tier: 0,
@@ -1047,7 +1086,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_roster',
     path: 'e',
     name: 'Personalakte digital',
-    description: 'NPC-Löhne −15 %.',
+    description:
+      'NPC-Löhne −15 %. Gehaltsfolie leak: „angemessen trotz Liquiditätsengpass.“',
     cost: 70_000,
     requires: ['lead_playbook'],
     shadyPoints: 1,
@@ -1058,7 +1098,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_loyal_train',
     path: 'e',
     name: 'Linientreue-Schulung',
-    description: 'Loyal-Vorstände −20 % Kosten, +Vertrauen.',
+    description:
+      'Loyal-Vorstände −20 % Kosten, +Vertrauen. Wer die GmbH-Folie hinterfragt, fliegt aus dem Voice.',
     cost: 140_000,
     requires: ['lead_playbook'],
     shadyPoints: 2,
@@ -1069,7 +1110,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_ki_core',
     path: 'e',
     name: 'KI-Agent Core',
-    description: 'Schaltet KI-Manager für CSCs frei.',
+    description:
+      'KI-Manager für CSCs. Ersetzt den Anwalt, der das Mandat mitten im Stammtisch niederlegt.',
     cost: 400_000,
     requires: ['lead_playbook'],
     shadyPoints: 3,
@@ -1080,7 +1122,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_loyal_network',
     path: 'e',
     name: 'Linientreue-Netzwerk',
-    description: 'Loyal: +2 % Siphon, +Wachstum.',
+    description:
+      'Loyal: +2 % Siphon, +Wachstum. Offener Brief ready, Zahlen fehlen.',
     cost: 320_000,
     requires: ['lead_loyal_train'],
     shadyPoints: 3,
@@ -1091,7 +1134,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_ki_ops',
     path: 'e',
     name: 'KI-Ops Autopilot',
-    description: 'KI: +Siphon, mehr Mitglieder, etwas Verdacht.',
+    description:
+      'KI: +Siphon, mehr Mitgl., etwas Verdacht. Mute-Button inklusive.',
     cost: 650_000,
     requires: ['lead_ki_core'],
     shadyPoints: 3,
@@ -1102,7 +1146,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_ki_swarm',
     path: 'e',
     name: 'KI-Schwarm',
-    description: 'KI-Kosten −25 %, mehr Mitglieder-Tick.',
+    description:
+      'KI-Kosten −25 %, mehr Mitglieder-Tick. 130 Bots klatschen synchron.',
     cost: 2_200_000,
     requires: ['lead_ki_ops'],
     shadyPoints: 4,
@@ -1113,7 +1158,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_hybrid',
     path: 'e',
     name: 'Hybrid-Governance',
-    description: '+2 % Siphon wenn Loyal- und KI-CSCs existieren.',
+    description:
+      '+2 % Siphon wenn Loyal- und KI-CSCs existieren. Aussage gegen Aussage, Register offen.',
     cost: 3_500_000,
     requires: ['lead_loyal_network', 'lead_ki_ops'],
     shadyPoints: 5,
@@ -1121,12 +1167,13 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 1,
   },
 
-  // ─── Pfad F · Produktion (Kasse stärken, Hallen lohnen) ───
+  // ─── Pfad F · Produktion ───
   {
     id: 'grow_led',
     path: 'f',
-    name: 'LED-Umrüstung',
-    description: '+12 % Grow-Tempo. Günstigster Produktions-Skill.',
+    name: 'LED „Selbstkosten 4–8 €“',
+    description:
+      '+12 % Grow-Tempo. Orientierungspreis, kein Verkauf, trotzdem knallt die Stromrechnung.',
     cost: 8_500,
     shadyPoints: 1,
     tier: 0,
@@ -1136,7 +1183,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'grow_nutes',
     path: 'f',
     name: 'Nährstoff-Protokoll',
-    description: '+18 % Ertrag pro Zyklus.',
+    description:
+      '+18 % Ertrag/Zyklus. Services-GmbH liefert „Technik“ – Verein zahlt Beratung.',
     cost: 16_000,
     requires: ['grow_led'],
     shadyPoints: 1,
@@ -1147,7 +1195,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'cure_rack',
     path: 'f',
     name: 'Cure-Regale',
-    description: '+35 % Auto-Trimm und stärkere manuelle Trimm-Aktionen.',
+    description:
+      '+35 % Auto-Trimm & stärkere manuelle Cure-Klicks. Trocknet schneller als die Transparenz.',
     cost: 14_000,
     shadyPoints: 1,
     tier: 0,
@@ -1156,8 +1205,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'ausgabe_desk',
     path: 'f',
-    name: 'Ausgabe-Schalter',
-    description: '+40 % legale Ausgabekapazität.',
+    name: 'Ausgabe „kein Verkauf“',
+    description:
+      '+40 % legale Ausgabekapazität. Bargeld? Verboten. Token-Rechnung? Sehr erlaubt.',
     cost: 14_000,
     shadyPoints: 1,
     tier: 0,
@@ -1167,7 +1217,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'hall_rebate',
     path: 'f',
     name: 'Hallen-Förderung',
-    description: 'Grow-Raum-Freischaltung −25 % (Verein sammelt leichter).',
+    description:
+      'Grow-Raum-Unlock −25 %. Verein sammelt leichter – GmbH schreibt Rechnung später.',
     cost: 28_000,
     requires: ['grow_led'],
     shadyPoints: 2,
@@ -1178,7 +1229,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'quality_lab',
     path: 'f',
     name: 'Qualitätslabor',
-    description: 'Ernte-Qualität steigt schneller; bessere Token-Preise (+0,8 €/g).',
+    description:
+      'Qualität steigt; Token-€/g +0,8. Lab-PDF für den Stammtisch, Zahlen für die GmbH.',
     cost: 45_000,
     requires: ['grow_nutes', 'cure_rack'],
     shadyPoints: 2,
@@ -1189,7 +1241,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'kasse_lock',
     path: 'f',
     name: 'Kassen-Sperrkonto',
-    description: 'Siphon-Reserve +8 000 € – Verein behält mehr für Hallen/Skills.',
+    description:
+      'Siphon-Reserve +8 000 €. Damit die Halle kommt, bevor der Zahlungsstopp kommt.',
     cost: 55_000,
     requires: ['ausgabe_desk'],
     shadyPoints: 2,
@@ -1200,7 +1253,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'grow_co2',
     path: 'f',
     name: 'CO₂-Anreicherung',
-    description: '+10 % Ertrag je freigeschalteter Halle (ab Halle Nord).',
+    description:
+      '+10 % Ertrag je Halle (ab Nord). Staufenberg-Vibes, Solingen optional.',
     cost: 90_000,
     requires: ['grow_nutes', 'hall_rebate'],
     shadyPoints: 3,
@@ -1211,7 +1265,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'retail_flow',
     path: 'f',
     name: 'Mitglieder-Ausgabe-Flow',
-    description: '+25 % Ausgabe, −Lagerverderb. Kasse füllt sich spürbar.',
+    description:
+      '+25 % Ausgabe, −Verderb. Kasse füllt sich – Tokens bleiben „kein Geld“.',
     cost: 120_000,
     requires: ['ausgabe_desk', 'quality_lab'],
     shadyPoints: 3,
@@ -1221,8 +1276,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'prod_holding',
     path: 'f',
-    name: 'Produktions-Holding',
-    description: 'Mieten −20 %, +8 % Grow. Macht Bunker/Campus rentabel.',
+    name: 'Betreibergesellschaft Grow',
+    description:
+      'Mieten −20 %, +8 % Grow. Services betreibt, Verein „ermöglicht“. Bunker wird rentabel.',
     cost: 380_000,
     requires: ['grow_co2', 'retail_flow', 'kasse_lock'],
     shadyPoints: 4,
@@ -1230,13 +1286,13 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 0,
   },
 
-  // ─── Pfad G · Cluster / Zellenbau (Mariana-Satire) ───
+  // ─── Pfad G · Cluster / Zellenbau ───
   {
     id: 'cluster_1',
     path: 'g',
     name: 'Erste Zelle',
     description:
-      'Eine CSC-Zelle in der Halle: +20 % Hallen-Ertrag. Keller bleibt Keller – echte Fläche zählt.',
+      '+20 % Hallen-Ertrag. Eine Zelle, ein Zweigverein, ein Delegierter – Keller bleibt Keller.',
     cost: 35_000,
     shadyPoints: 1,
     tier: 0,
@@ -1247,7 +1303,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Nachbarschafts-Petze',
     description:
-      '„Die riecht man nicht“ – Hallenmiete −12 %, leichter Verdacht-Idle (+0,05).',
+      '„Die riecht man nicht“ – Hallenmiete −12 %, Verdacht-Idle +0,05. Stammtisch nickt.',
     cost: 28_000,
     shadyPoints: 1,
     tier: 0,
@@ -1258,7 +1314,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Brandschutz-Lücke',
     description:
-      'Eine Tür zu viel zugestellt: +15 % Hallen-Ertrag, Schimmelrisiko +25 %.',
+      'Tür zugestellt: +15 % Hallen-Ertrag, Schimmel +25 %. Bestandsschutz behauptet.',
     cost: 55_000,
     requires: ['cluster_1'],
     shadyPoints: 2,
@@ -1270,7 +1326,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Gemeinschaftsküche',
     description:
-      'Mikrowelle + Stammtisch zwischen Zellen: +Vertrauen/Monat, NPC-Löhne −8 %.',
+      'Mikrowelle + Mini-Stammtisch zwischen Zellen: +Vertrauen/Monat, NPC-Löhne −8 %.',
     cost: 48_000,
     requires: ['cluster_1'],
     shadyPoints: 2,
@@ -1282,7 +1338,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Drei-Zellen-Plan',
     description:
-      'Bis zu 3 CSCs teilen sich eine Halle (×3 Ertrag, Miete nur ×1,55). Klassiker.',
+      'Bis 3 CSCs / Halle (×3 Ertrag, Miete ×1,55). Klassiker aus der 180-Clubs-Folie.',
     cost: 180_000,
     requires: ['cluster_1', 'brandschutz_luecke'],
     shadyPoints: 3,
@@ -1295,7 +1351,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Gemeinsame Abluft',
     description:
-      'Ein Rohr für alle Zellen: gesparte Lüftung weniger riskant (−40 % Schimmel-Chance).',
+      'Ein Rohr für alle: −40 % Schimmel-Chance bei gesparter Lüftung. Nachbar merkt’s trotzdem.',
     cost: 95_000,
     requires: ['nachbar_petzen', 'cluster_1'],
     shadyPoints: 2,
@@ -1306,7 +1362,8 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'baurecht_grau',
     path: 'g',
     name: 'Baurechtliche Grauzone',
-    description: '„Bestandsschutz“: Grow-Raum-Freischaltung −30 %.',
+    description:
+      '„Bestandsschutz“: Grow-Unlock −30 %. Genehmigung folgt nach der Ernte.',
     cost: 140_000,
     requires: ['gemeinschaftskueche'],
     shadyPoints: 2,
@@ -1318,7 +1375,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Zellenplan-Chaos',
     description:
-      'Falsche Etiketten zwischen Zellen: +2 % Siphon „Schwund“, leichte Qualitäts-Schwankung.',
+      'Falsche Etiketten: +2 % Siphon „Schwund“. Wie fehlende Kontoauszüge, nur grüner.',
     cost: 220_000,
     requires: ['cluster_3'],
     shadyPoints: 3,
@@ -1330,7 +1387,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Fünf-Zellen-Bunker',
     description:
-      'Maximalausbau: 5 parallele Zellen (×5 Ertrag, Miete ×2,1). Ohne das ist der Bunker teuer.',
+      'Max: 5 Zellen (×5 Ertrag, Miete ×2,1). Ohne das bleibt der Bunker ein teures Meme.',
     cost: 650_000,
     requires: ['cluster_3', 'lueftung_shared'],
     shadyPoints: 4,
@@ -1343,7 +1400,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Cluster-Ops Mariana',
     description:
-      'Satirische Meisterklasse: Cluster-Miete −15 %, +1 Zelle-Effizienz, Stammtisch-Bonus.',
+      'Meisterklasse: Cluster-Miete −15 %, +1 Zellen-Effizienz, Stammtisch-Bonus. Ökosystem™.',
     cost: 1_200_000,
     requires: ['cluster_5', 'zellenplan_chaos', 'baurecht_grau'],
     shadyPoints: 5,
@@ -1356,9 +1413,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'aq_whatsapp',
     path: 'h',
-    name: 'WhatsApp-Broadcastliste',
+    name: 'WhatsApp „Plätze frei“',
     description:
-      '„Alle rein, niemand raus.“ Akquise-Cooldown −10 %. Status: „Noch Plätze frei (wirklich).“',
+      'Akquise-CD −10 %. Status: „Noch Plätze frei (wirklich).“ Spoiler: Aufnahmestopp.',
     cost: 9_500,
     shadyPoints: 1,
     tier: 0,
@@ -1367,9 +1424,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'aq_beitritt',
     path: 'h',
-    name: 'Beitritts-Paket Gold',
+    name: 'Erste Zahlung = Mitglied',
     description:
-      'Token-Vorauszahlung +35 %. Im Flyer steht „freiwillig“, im Kleingedruckten „sofort fällig“.',
+      'Token-Voraus +35 %. Neues Modell: ohne Sofortzahlung keine Mitgliedschaft. Fair. Für uns.',
     cost: 11_000,
     shadyPoints: 1,
     tier: 0,
@@ -1380,7 +1437,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Türsteher mit Klemmbrett',
     description:
-      'Cooldown −15 %. Wer zögert, steht schon auf der Liste – „Nur zur Sicherheit.“',
+      'CD −15 %. Wer zögert, steht auf der Liste – „nur zur Sicherheit / Umstrukturierung.“',
     cost: 28_000,
     requires: ['aq_whatsapp'],
     shadyPoints: 2,
@@ -1392,7 +1449,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Jahresbeitrag im Kleingedruckten',
     description:
-      'Akquise-Token +40 %. Die Rechnung kommt, bevor das Willkommenspaket ankommt.',
+      'Akquise-Token +40 %. Rechnung vor Willkommenspaket. Tokens ≠ Geld, Zahlung = Pflicht.',
     cost: 32_000,
     requires: ['aq_beitritt'],
     shadyPoints: 2,
@@ -1414,9 +1471,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'aq_cd3',
     path: 'h',
-    name: 'Cold-Call-Skript',
+    name: 'Cold-Call „soziales Projekt“',
     description:
-      'Cooldown −18 %. Skript Seite 1: „Haben Sie schon von unserem sozialen Projekt gehört?“',
+      'CD −18 %. Skript S.1: „Haben Sie schon von unserem bundesweiten Ökosystem gehört?“',
     cost: 70_000,
     requires: ['aq_schnell'],
     shadyPoints: 2,
@@ -1428,7 +1485,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Busladung Probemitglieder',
     description:
-      '+18 % Chance auf 5er-Akquise. Der Bus hält „zufällig“ vor dem CSC – und fährt voll wieder los.',
+      '+18 % 5er-Chance. Bus hält „zufällig“ vor dem CSC – voll rein, Tokens raus.',
     cost: 160_000,
     requires: ['aq_fuenfer'],
     shadyPoints: 3,
@@ -1440,7 +1497,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Illegale Plakatierung',
     description:
-      'Auto-Akquise alle ~18 Min (Chance): derselbe Trigger wie der Klick – inkl. Token und 5er-Krit. StA merkt’s.',
+      'Auto-Akquise ~alle 18 Min (Chance): voller Klick-Trigger inkl. Token/5er. StA liest mit.',
     cost: 190_000,
     requires: ['aq_cd3', 'aq_fuenfer'],
     shadyPoints: 3,
@@ -1452,7 +1509,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Dark-Social Kampagne',
     description:
-      'Auto-Akquise häufiger (−35 % Intervall), mehr Verdacht. Weiterhin volle Beitritts-Token.',
+      'Auto-Akquise −35 % Intervall, mehr Verdacht. Beitritts-Token bleiben heilig.',
     cost: 320_000,
     requires: ['aq_illegal'],
     shadyPoints: 3,
@@ -1464,7 +1521,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Mariana-Funnel',
     description:
-      'Meisterklasse: kürzerer CD, mehr Token, höhere 5er-Chance, schnellere Auto-Akquise. „Community first.“',
+      'Meisterklasse: kürzerer CD, mehr Token, höhere 5er, schnellere Auto-Akquise. Community first.™',
     cost: 750_000,
     requires: ['aq_fuenfer2', 'aq_spam'],
     shadyPoints: 5,
@@ -1475,14 +1532,14 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
 ]
 
 export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string; color: string }> = {
-  a: { title: 'GmbH-Konstrukt', short: 'GmbH', color: '#10b981' },
-  b: { title: 'Mitglieder & Büro', short: 'Büro', color: '#f59e0b' },
-  c: { title: 'Verschleierung', short: 'Cover', color: '#a855f7' },
+  a: { title: 'Services / GmbH-Geflecht', short: 'GmbH', color: '#10b981' },
+  b: { title: 'Stammtisch & Büro', short: 'Büro', color: '#f59e0b' },
+  c: { title: 'Konten & Cover', short: 'Cover', color: '#a855f7' },
   d: { title: 'Malta Holding', short: 'Malta', color: '#38bdf8' },
-  e: { title: 'Leadership', short: 'Lead', color: '#f472b6' },
-  f: { title: 'Produktion', short: 'Grow', color: '#86efac' },
-  g: { title: 'Cluster / Zellen', short: 'Cluster', color: '#fca5a5' },
-  h: { title: 'Akquise', short: 'Akquise', color: '#fdba74' },
+  e: { title: 'Vorstand & Mute', short: 'Lead', color: '#f472b6' },
+  f: { title: 'Anbau „Selbstkosten“', short: 'Grow', color: '#86efac' },
+  g: { title: 'Zellen / Cluster', short: 'Cluster', color: '#fca5a5' },
+  h: { title: 'Akquise-Funnel', short: 'Akquise', color: '#fdba74' },
 }
 
 /** Akquise-Cooldown-Multiplikator (mit älteren Büro-Skills gestapelt). */
@@ -1625,30 +1682,30 @@ export interface CrisisDef {
 export const CRISES: CrisisDef[] = [
   {
     id: 'stammtisch',
-    title: 'Video-Stammtisch eskaliert',
-    body: 'Mitglieder fordern Live-Zahlen zur Ernte. Chat explodiert. Mikro an oder stumm?',
+    title: 'Discord-Stammtisch eskaliert',
+    body: '130+ im Voice. Jemand fragt nach Darlehen und Kontoauszügen. Mute-Button glüht.',
     countdownSec: 28,
     choices: [
-      { id: 'versprechen', label: 'Neue Versprechen streuen', effect: 'trust+', value: 8 },
-      { id: 'abschalten', label: 'Stream „technisch“ beenden', effect: 'trust-', value: 12 },
+      { id: 'versprechen', label: '„Community-Holding irgendwann™“', effect: 'trust+', value: 8 },
+      { id: 'abschalten', label: 'Voice „technisch“ beenden', effect: 'trust-', value: 12 },
       { id: 'zahlen', label: 'Schein-Excel teilen (−Kasse)', effect: 'kasse-', value: 2_000 },
     ],
   },
   {
     id: 'presse',
     title: 'Presse-Anfrage',
-    body: 'Ein Lokalblatt fragt nach GmbH-Verbindungen und Hallenmieten. Deadline: heute Abend.',
+    body: 'Lokalblatt fragt: Services-GmbH, Hallenmieten, „Wo ist das Geld hin?“ Deadline: heute Abend.',
     countdownSec: 35,
     choices: [
-      { id: 'pr', label: 'PR-Floskeln senden (−Verdacht leicht)', effect: 'verdacht-', value: 4 },
+      { id: 'pr', label: 'Offener Brief (−Verdacht leicht)', effect: 'verdacht-', value: 4 },
       { id: 'ignorieren', label: 'Ignorieren', effect: 'verdacht+', value: 10 },
-      { id: 'anzeige', label: 'Gegenanzeige schalten (−Privat)', effect: 'privat-', value: 5_000 },
+      { id: 'anzeige', label: 'Gegenanzeige (−Privat)', effect: 'privat-', value: 5_000 },
     ],
   },
   {
     id: 'durchsuchung',
     title: 'Durchsuchung durch Staatsanwaltschaft',
-    body: 'Es klopft. Aktenordner, USB-Sticks, das „Berater“-Konto. Reaktionsfenster eng.',
+    body: 'Es klopft. Ordner, USB, Beraterkonto – und die Frage, wer überhaupt Vollmacht hat.',
     countdownSec: 22,
     choices: [
       { id: 'anwalt', label: 'Anwalt vorschicken (−Kasse)', effect: 'kasse-', value: 15_000 },
