@@ -269,6 +269,18 @@ export const SUBTITLE_POOL = [
   'KnospenDoc regelt, Ethik später',
   'Die Mai-Kontoauszüge sind fast da',
   'Ein Ökosystem aus Darlehen und Hoffnung',
+  'Wozu Intelligenz, wenn sie auch künstlich sein kann?',
+  'Passwort verlegt, Governance gefunden',
+  'Audioarchiv ist die neue Verfassung',
+  'Satzung gelesen, trotzdem überrascht',
+  'Worms fragt: Wer entscheidet hier eigentlich?',
+  'Mediation ist gebucht, Eskalation bleibt',
+  'Kurze Straße links, Staufi rechts, Zuständigkeit unklar',
+  'Stimmkarte abgegeben, Protokoll folgt später',
+  'interne-orga-final_v12 diesmal wirklich final',
+  'Finanzaufsicht im Kalender, Klarheit im Exil',
+  'Vorstand sagt ja, Register sagt vielleicht',
+  'Wenn der Stammtisch länger ist als das Protokoll',
 ] as const
 
 export function randomSubtitle(): string {
@@ -1930,6 +1942,8 @@ export type CrisisId =
   | 'rundmail_freigabe'
   | 'bahnhofsviertel_showroom'
   | 'northdata_drop'
+  | 'passwort_pingpong'
+  | 'mediationskarussell'
 
 export type CrisisEffect =
   | 'trust+'
@@ -2239,6 +2253,30 @@ export const CRISES: CrisisDef[] = [
       { id: 'screenshot', label: 'Screenshot sichern (+Vertrauen)', effect: 'trust+', value: 4 },
       { id: 'abheften', label: 'Als „interne Transparenz“ abheften (+Kasse klein)', effect: 'kasse+', value: 420 },
       { id: 'weiter', label: 'Direkt zurück zur Satire', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'passwort_pingpong',
+    kind: 'flavor',
+    title: 'Passwort-Pingpong im Backoffice',
+    body: 'Drei Leute fragen nach Zugang, zwei schicken alte Mails, einer ruft „ich bin dumm und hab’s nicht gespeichert“.',
+    countdownSec: 16,
+    choices: [
+      { id: 'pn', label: 'Per PN schicken', effect: 'noop', value: 0 },
+      { id: 'morgen', label: '„Mach ich morgen fertig“', effect: 'noop', value: 0 },
+      { id: 'archiv', label: 'Im Audioarchiv nachsehen', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'mediationskarussell',
+    kind: 'flavor',
+    title: 'Wirtschaftsmediations-Karussell',
+    body: 'Alle finden Mediation „richtig gut“. Niemand weiß, wer den Termin wirklich bucht.',
+    countdownSec: 17,
+    choices: [
+      { id: 'vorschlagen', label: 'Nochmals vorschlagen', effect: 'noop', value: 0 },
+      { id: 'finanzaufsicht', label: 'An Finanzaufsicht weiterreichen', effect: 'noop', value: 0 },
+      { id: 'meeting', label: 'Erstmal weiteres Meeting planen', effect: 'noop', value: 0 },
     ],
   },
 ]
