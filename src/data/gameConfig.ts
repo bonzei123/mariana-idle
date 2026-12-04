@@ -225,7 +225,7 @@ export const RATES = {
 
 export const UI_COPY = {
   title: 'Mariana CSC Tycoon',
-  subtitle: 'Transparenzsimulator 2026',
+  subtitle: 'Das Firmengeflecht',
   vereinName: 'Mariana Gesamtverein',
   kasseLabel: 'Vereinskasse',
   privatLabel: 'Privatvermögen',
@@ -267,7 +267,7 @@ export const TABS: {
   { id: 'ernte', label: 'Veredelung & Abgabe', short: 'Veredeln', unlockAtMitglieder: 40 },
   { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 80 },
   /** Scouting erst später per Skill; Tab öffnet den Tree */
-  { id: 'shady', label: 'Filz & Firmengeflecht', short: 'Filz', unlockAtMitglieder: 120 },
+  { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 120 },
   /** Mehrere CSCs erst ab 500 Imperiums-Mitgliedern */
   { id: 'expansion', label: 'CSCs', short: 'CSCs', unlockAtMitglieder: 500 },
 ]
