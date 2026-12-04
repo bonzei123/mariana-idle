@@ -99,8 +99,8 @@ export function VorstandTab() {
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
           Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Skillpfad{' '}
-          <span className="text-orange-300">Akquise</span> verkürzt Cooldown, erhöht Token und
-          schaltet 5er-Treffer sowie illegale Passiv-Werbung frei.
+          <span className="text-orange-300">Akquise</span> bufft CD/Token/5er-Krit; später feuert
+          illegale Werbung denselben Akquise-Trigger automatisch (mit Beitrittsgeld).
         </p>
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
@@ -109,7 +109,7 @@ export function VorstandTab() {
           <span>CD ×{akquiseCooldownMult(shadyOwned).toFixed(2)}</span>
           <span>Token ×{tokenMult.toFixed(2)}</span>
           {fivePct > 0 && <span className="text-amber-300">5er {fivePct}%</span>}
-          {hasIllegal && <span className="text-rose-300">Illegale Werbung an</span>}
+          {hasIllegal && <span className="text-rose-300">Auto-Akquise an</span>}
           {shadyOwned.includes('auto_stammtisch') && <span>Auto-Stammtisch an</span>}
           {shadyOwned.includes('auto_satzung') && <span>Notar-Bot an</span>}
         </div>

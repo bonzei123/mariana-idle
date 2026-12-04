@@ -52,9 +52,8 @@ export const RATES = {
   illegalAdIntervalMs: 18 * 60 * 1000,
   illegalAdIntervalSpamMult: 0.65,
   illegalAdIntervalFunnelMult: 0.55,
+  /** Chance, dass der Auto-Akquise-Trigger wirklich feuert */
   illegalAdChance: 0.42,
-  illegalAdMembersMin: 1,
-  illegalAdMembersMax: 3,
   illegalAdVerdacht: 2.2,
   vertrauenDecayPerMonth: 1.2,
   verdachtIdlePerMonth: 0.12,
@@ -1418,7 +1417,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Illegale Plakatierung',
     description:
-      'Passiv alle ~18 Min Chance auf Mitglieder – ohne Klick. StA bekommt mit. „Öffentliches Interesse.“',
+      'Auto-Akquise alle ~18 Min (Chance): derselbe Trigger wie der Klick – inkl. Token und 5er-Krit. StA merkt’s.',
     cost: 190_000,
     requires: ['aq_cd3', 'aq_fuenfer'],
     shadyPoints: 3,
@@ -1430,7 +1429,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Dark-Social Kampagne',
     description:
-      'Illegale Werbung häufiger (−35 % Intervall), etwas mehr Mitglieder – und mehr Verdacht.',
+      'Auto-Akquise häufiger (−35 % Intervall), mehr Verdacht. Weiterhin volle Beitritts-Token.',
     cost: 320_000,
     requires: ['aq_illegal'],
     shadyPoints: 3,
@@ -1442,7 +1441,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'h',
     name: 'Mariana-Funnel',
     description:
-      'Meisterklasse: kürzerer CD, mehr Token, höhere 5er-Chance, schnellere Illegal-Werbung. „Community first.“',
+      'Meisterklasse: kürzerer CD, mehr Token, höhere 5er-Chance, schnellere Auto-Akquise. „Community first.“',
     cost: 750_000,
     requires: ['aq_fuenfer2', 'aq_spam'],
     shadyPoints: 5,
@@ -1663,8 +1662,10 @@ export const LOG_TEMPLATES = {
     club
       ? `Akquise: +${n} für ${club}. Token +${token.toFixed(0)} € in die Gesamtvereins-Kasse.`
       : `+${n} Mitglieder angeworben. Token +${token.toFixed(0)} € in die Vereinskasse.`,
-  illegalAd: (n: number, club: string, heat: number) =>
-    `Illegale Werbung: +${n} für ${club}. StA +${heat.toFixed(1)} („öffentliches Interesse“).`,
+  illegalAd: (n: number, club: string, token: number, heat: number, critical?: boolean) =>
+    critical
+      ? `Auto-Akquise (5er!): +${n} für ${club}, Token +${token.toFixed(0)} €. StA +${heat.toFixed(1)}.`
+      : `Auto-Akquise: +${n} für ${club}, Token +${token.toFixed(0)} €. StA +${heat.toFixed(1)}.`,
   clickStammtisch: (v: number) => `Video-Stammtisch: Vertrauen +${v.toFixed(0)} %. Mikrofon aus, Applaus an.`,
   clickSatzung: (p: number) => `Satzungsparagraph umformuliert: +${p} Struktur-Punkt(e).`,
   monthIncome: (fee: number, members: number) =>

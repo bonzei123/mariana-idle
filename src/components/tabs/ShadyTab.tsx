@@ -100,7 +100,7 @@ export function ShadyTab() {
             <h2 className="font-display text-lg font-bold text-amber-300">Skilltree</h2>
             <p className="mt-1 text-sm text-emerald-200/60">
               Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Scouting unter Büro ab Tier I.
-              Akquise-Pfad bufft den Knospen-Klick und illegale Passiv-Werbung.
+              Akquise bufft den Klick; Illegale Plakatierung triggert dieselbe Akquise automatisch.
             </p>
           </div>
         </div>

@@ -546,45 +546,67 @@ function tryPassiveScout(s: GameState, now: number): GameState {
   return s
 }
 
-/** Illegale Plakatierung / Dark-Social: seltene passive Mitglieder. */
+/**
+ * Eine Akquise-Auflösung wie beim Knospen-Klick:
+ * 1–2 Mitgl. oder kritischer 5er + Beitritts-Token.
+ */
+function resolveAkquiseHit(s: GameState): {
+  clubId: string
+  clubName: string
+  n: number
+  token: number
+  critical: boolean
+} | null {
+  const open = s.cscs.filter((c) => clubCanOperate(c) && c.members < MAX_MEMBERS_PER_CSC)
+  const club = open.length
+    ? open[Math.floor(Math.random() * open.length)]
+    : pickRandomOperableClub(s.cscs)
+  if (!club || !clubCanOperate(club) || club.members >= MAX_MEMBERS_PER_CSC) return null
+
+  const room = MAX_MEMBERS_PER_CSC - club.members
+  const fiveChance = akquiseFiveChance(s.shadyOwned)
+  let n: number
+  let critical = false
+  if (fiveChance > 0 && Math.random() < fiveChance) {
+    n = Math.min(room, 5)
+    critical = n >= 5
+  } else {
+    const min = RATES.clickMitgliederMin
+    const max = RATES.clickMitgliederMax + Math.floor(s.finanzhaiLevel / 3)
+    n = Math.min(room, min + Math.floor(Math.random() * (max - min + 1)))
+  }
+  if (n <= 0) return null
+  const token = RATES.clickTokenBonus * n * akquiseTokenMult(s.shadyOwned)
+  return { clubId: club.id, clubName: club.name, n, token, critical }
+}
+
+/** Illegale Plakatierung: seltener Auto-Trigger derselben Akquise (inkl. Token/5er). */
 function tryPassiveIllegalAd(s: GameState, now: number): GameState {
   if (!hasShady(s, 'aq_illegal')) return s
   const interval = illegalAdIntervalMs(s.shadyOwned)
   if (now - s.lastIllegalAdAt < interval) return s
   s.lastIllegalAdAt = now
   if (Math.random() >= RATES.illegalAdChance) {
-    s.log = pushLog(s, 'Illegale Werbung: Plakate hängen – niemand kam.', 'info')
+    s.log = pushLog(s, 'Auto-Akquise: Kampagne lief – diesmal kein Beitritt.', 'info')
     return s
   }
-  const open = s.cscs.filter((c) => clubCanOperate(c) && c.members < MAX_MEMBERS_PER_CSC)
-  const club = open.length
-    ? open[Math.floor(Math.random() * open.length)]
-    : pickRandomOperableClub(s.cscs)
-  if (!club || !clubCanOperate(club) || club.members >= MAX_MEMBERS_PER_CSC) {
-    s.log = pushLog(s, 'Illegale Werbung: alle CSCs voll – nur StA hat zugeschaut.', 'warn')
+  const hit = resolveAkquiseHit(s)
+  if (!hit) {
+    s.log = pushLog(s, 'Auto-Akquise: alle CSCs voll – nur StA hat zugeschaut.', 'warn')
     s.verdacht = clamp(s.verdacht + RATES.illegalAdVerdacht * 0.5, 0, 100)
     return s
   }
-  let maxN = RATES.illegalAdMembersMax
-  if (hasShady(s, 'aq_spam')) maxN += 1
-  if (hasShady(s, 'aq_mariana_funnel')) maxN += 1
-  const room = MAX_MEMBERS_PER_CSC - club.members
-  const n = Math.min(
-    room,
-    RATES.illegalAdMembersMin +
-      Math.floor(Math.random() * (maxN - RATES.illegalAdMembersMin + 1)),
-  )
-  if (n <= 0) return s
   s.cscs = s.cscs.map((c) =>
-    c.id === club.id ? { ...c, members: clampCscMembers(c.members + n) } : c,
+    c.id === hit.clubId ? { ...c, members: clampCscMembers(c.members + hit.n) } : c,
   )
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
+  s.vereinKasse += hit.token
   let heat = RATES.illegalAdVerdacht
   if (hasShady(s, 'aq_spam')) heat *= 1.35
   s.verdacht = clamp(s.verdacht + heat, 0, 100)
   s.log = pushLog(
     s,
-    LOG_TEMPLATES.illegalAd(n, club.name, heat),
+    LOG_TEMPLATES.illegalAd(hit.n, hit.clubName, hit.token, heat, hit.critical),
     'shady',
   )
   return s
@@ -1687,21 +1709,10 @@ export const useGameStore = create<Store>((set, get) => ({
       return
     }
 
-    const room = MAX_MEMBERS_PER_CSC - club.members
-    const fiveChance = akquiseFiveChance(s.shadyOwned)
-    let n: number
-    if (fiveChance > 0 && Math.random() < fiveChance) {
-      n = Math.min(room, 5)
-    } else {
-      const min = RATES.clickMitgliederMin
-      const max = RATES.clickMitgliederMax + Math.floor(s.finanzhaiLevel / 3)
-      n = Math.min(room, min + Math.floor(Math.random() * (max - min + 1)))
-    }
-    if (n <= 0) return
-    const token =
-      RATES.clickTokenBonus * n * akquiseTokenMult(s.shadyOwned)
+    const hit = resolveAkquiseHit(s)
+    if (!hit) return
     const cscs = s.cscs.map((c) =>
-      c.id === club.id ? { ...c, members: clampCscMembers(c.members + n) } : c,
+      c.id === hit.clubId ? { ...c, members: clampCscMembers(c.members + hit.n) } : c,
     )
     const mitglieder = syncMitgliederFromClubs(cscs)
     const floating: FloatingNumber[] = [
@@ -1709,14 +1720,14 @@ export const useGameStore = create<Store>((set, get) => ({
         id: floatSeq++,
         x,
         y,
-        text: n >= 5 ? `5er! +${n} → ${club.name}` : `+${n} → ${club.name}`,
-        color: n >= 5 ? '#fbbf24' : '#10b981',
+        text: hit.critical ? `5er! +${hit.n} → ${hit.clubName}` : `+${hit.n} → ${hit.clubName}`,
+        color: hit.critical ? '#fbbf24' : '#10b981',
       },
       {
         id: floatSeq++,
         x: x + 8,
         y: y - 12,
-        text: `+${token.toFixed(0)} €`,
+        text: `+${hit.token.toFixed(0)} €`,
         color: '#34d399',
       },
     ]
@@ -1725,18 +1736,18 @@ export const useGameStore = create<Store>((set, get) => ({
     set({
       mitglieder,
       cscs,
-      vereinKasse: s.vereinKasse + token,
+      vereinKasse: s.vereinKasse + hit.token,
       cooldowns: { ...s.cooldowns, werbung: now + cd },
       log: pushLog(
         s,
-        n >= 5
-          ? `5er-Akquise: +${n} für ${club.name}. Token +${token.toFixed(0)} €.`
-          : LOG_TEMPLATES.clickWerbung(n, token, club.name),
+        hit.critical
+          ? `5er-Akquise: +${hit.n} für ${hit.clubName}. Token +${hit.token.toFixed(0)} €.`
+          : LOG_TEMPLATES.clickWerbung(hit.n, hit.token, hit.clubName),
         'money',
       ),
       floating: [...floating, ...s.floating].slice(0, 20),
       clickPulse: s.clickPulse + 1,
-      uiToast: n >= 5 ? makeToast(`5er-Akquise → ${club.name}`, 'shady') : s.uiToast,
+      uiToast: hit.critical ? makeToast(`5er-Akquise → ${hit.clubName}`, 'shady') : s.uiToast,
     })
   },
 
