@@ -28,16 +28,18 @@ export const NPC_ROLES: NpcRoleDef[] = [
   },
   {
     id: 'anbau',
-    label: 'Anbau / Grow',
-    description: 'Körperlich entscheidend: Zelte schleppen, Ernte schleppen, Schimmel schrubben.',
+    label: 'Anbau / Ernten',
+    description:
+      'Körperlich: Zelte, Schimmel – und Auto-Ernte der reifen Pflanzen → Roh-Vorrat.',
     primary: ['koerperlich'],
     maxSlots: 12,
     wageMult: 1.1,
   },
   {
     id: 'ernte',
-    label: 'Ernte / Trimm',
-    description: 'Körperlich + etwas Geist: Fingerfertigkeit und Tempo.',
+    label: 'Cure / Trimm',
+    description:
+      'Körperlich + Geist: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen.',
     primary: ['koerperlich', 'geistig'],
     maxSlots: 10,
     wageMult: 1.15,

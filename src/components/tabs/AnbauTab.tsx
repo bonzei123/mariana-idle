@@ -36,10 +36,12 @@ export function AnbauTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">Anbaustelle · Gesamtverein</h2>
+        <h2 className="font-display text-lg font-bold text-emerald-100">
+          Anbau & Ernten · Gesamtverein
+        </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Keller reicht nur früh. Hallen skalieren mit dem Imperium; Cluster-Zellen (Skillpfad) lassen
-          mehrere CSCs in einer Halle anbauen – Ertrag ×Zellen, Miete nur leicht höher.
+          Grower/Anbau-NPCs lassen Pflanzen reifen und ernten automatisch → Roh-Vorrat. Curen macht
+          der Cure/Trimm-Posten. Hallen/Cluster skalieren den Ertrag.
         </p>
         <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-emerald-400/80">
           <span>

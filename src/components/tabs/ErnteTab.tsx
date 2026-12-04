@@ -94,10 +94,10 @@ export function ErnteTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">Ernte & „Ausgabe“</h2>
+        <h2 className="font-display text-lg font-bold text-emerald-100">Cure & „Ausgabe“</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Frühspiel: eine Station nach der anderen – Cure-Charge ansetzen, warten, dann
-          Ausgabe-Schicht. NPCs skalieren Auto; Roh-Stau ohne Trimm-Crew stoppt Auto-Ernte.
+          Pipeline: Anbau erntet Pflanzen → Roh. Cure/Trimm-NPCs curen. Ausgabe gibt ab.
+          Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau.
         </p>
       </div>
 
@@ -178,16 +178,16 @@ export function ErnteTab() {
       )}
 
       <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Trimm-Station (Auto)</h3>
+        <h3 className="font-display font-bold text-emerald-100">Cure-Station (Auto)</h3>
         <p className="mt-1 text-xs text-emerald-200/50">
-          Kapazität: {trimCap.toFixed(0)} g/Monat · {ernteNpcs.length} Ernter-NPC
+          Kapazität: {trimCap.toFixed(0)} g/Monat · {ernteNpcs.length} Cure-NPC
           {staff.ernter > 0 ? ` · Staff ${staff.ernter}` : ''}
           {ernteNpcs.length > 0 ? ` · Ø-Fit ${ernteStat.toFixed(0)}` : ''}
           {!hasTrimCrew ? ' · nur Rest-Auto ohne Personal' : ''}
         </p>
         {ernteNpcs.length === 0 ? (
           <p className="mt-2 text-xs text-amber-300/80">
-            Niemand zugewiesen – manuell curen oder NPCs auf „Ernte / Trimm“ setzen.
+            Niemand zugewiesen – manuell curen oder NPCs auf „Cure / Trimm“ setzen.
           </p>
         ) : (
           <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
