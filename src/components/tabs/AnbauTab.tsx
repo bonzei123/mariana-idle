@@ -1,4 +1,12 @@
-import { GROW_ROOMS, RATES, STRAINS, formatEuro, type StrainId } from '../../data/gameConfig'
+import {
+  GROW_ROOMS,
+  KELLER_SOFTCAP_MEMBERS,
+  RATES,
+  STRAINS,
+  clusterCellCount,
+  formatEuro,
+  type StrainId,
+} from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
 import { GrowLamp, PlantSprite } from '../CannabisIcons'
 
@@ -19,15 +27,17 @@ export function AnbauTab() {
   const anbauNpcs = npcs.filter((n) => n.role === 'anbau')
   const autoHarvest = anbauNpcs.length > 0 || staff.grower > 0
   const hallRebate = shadyOwned.includes('hall_rebate')
+  const bauGrau = shadyOwned.includes('baurecht_grau')
+  const cells = Math.max(1, clusterCellCount(shadyOwned))
+  const kellerWeak = mitglieder > KELLER_SOFTCAP_MEMBERS
 
   return (
     <div className="space-y-4">
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Anbaustelle · Gesamtverein</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Ohne Anbau-Personal ernte manuell, sobald der Zyklus voll ist. NPCs und Grower ernten
-          automatisch und beschleunigen stark. Hallen + bessere Sorten sind nötig, sobald die
-          Mitgliedernachfrage steigt.
+          Keller reicht nur früh. Hallen skalieren mit dem Imperium; Cluster-Zellen (Skillpfad) lassen
+          mehrere CSCs in einer Halle anbauen – Ertrag ×Zellen, Miete nur leicht höher.
         </p>
         <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-emerald-400/80">
           <span>
@@ -38,7 +48,14 @@ export function AnbauTab() {
             {autoHarvest ? 'Auto-Ernte aktiv' : 'Manuelle Ernte nötig'}
           </span>
           <span>Imperium {mitglieder.toLocaleString('de-DE')} Mitgl.</span>
+          <span className="text-rose-200/80">Cluster-Zellen: {cells}</span>
         </div>
+        {kellerWeak && (
+          <p className="mt-2 text-[11px] text-amber-200/85">
+            Keller-Softcap aktiv (&gt;{KELLER_SOFTCAP_MEMBERS} Mitgl.): Ertrag bricht ein – Halle
+            freischalten oder Cluster ausbauen.
+          </p>
+        )}
       </div>
 
       <div className="card p-4">
@@ -94,18 +111,22 @@ export function AnbauTab() {
         {GROW_ROOMS.map((def) => {
           const room = rooms.find((r) => r.id === def.id)
           if (!room) return null
-          const cost = hallRebate ? Math.floor(def.unlockCost * 0.75) : def.unlockCost
+          let cost = def.unlockCost
+          if (hallRebate) cost = Math.floor(cost * 0.75)
+          if (bauGrau) cost = Math.floor(cost * 0.7)
           const canUnlock =
             !room.unlocked && mitglieder >= def.unlockMitglieder && vereinKasse >= cost
           const ready = room.unlocked && room.progress >= RATES.manualHarvestMinProgress
+          const hallCells = def.id === 'keller' ? 1 : cells
           return (
             <div key={def.id} className="card overflow-hidden p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-display font-bold text-emerald-100">{def.name}</div>
                   <div className="text-[10px] text-emerald-600">
-                    Miete {formatEuro(def.baseRentMonat)}/Mon · {def.tents} Zelte · ab{' '}
-                    {def.unlockMitglieder} Mitgl.
+                    Miete {formatEuro(def.baseRentMonat)}/Mon · {def.tents} Zelte
+                    {hallCells > 1 ? ` · ${hallCells} Zellen` : ''} · ab {def.unlockMitglieder}{' '}
+                    Mitgl.
                   </div>
                 </div>
                 <GrowLamp size={28} />

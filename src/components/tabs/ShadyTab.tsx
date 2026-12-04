@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   SHADY_PATH_LABELS,
   SHADY_UPGRADES,
+  SKILL_TIER_UNLOCK_AT,
   formatEuro,
+  skillTierUnlockAt,
   type ShadyPath,
   type ShadyUpgradeDef,
 } from '../../data/gameConfig'
@@ -10,7 +12,7 @@ import { BLACKBOX_RATES } from '../../data/systemsConfig'
 import { getSiphonPreview, useGameStore } from '../../store/gameStore'
 import { GmbHBriefcase } from '../CannabisIcons'
 
-const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e', 'f']
+const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
 
 type TreeMetrics = { nodeW: number; nodeH: number; colGap: number; rowGap: number }
 
@@ -68,6 +70,7 @@ export function ShadyTab() {
   const shadyLevel = useGameStore((s) => s.shadyLevel)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
+  const mitglieder = useGameStore((s) => s.mitglieder)
   const blackboxMonthsLeft = useGameStore((s) => s.blackboxMonthsLeft)
   const buyShady = useGameStore((s) => s.buyShady)
   const activateBlackbox = useGameStore((s) => s.activateBlackbox)
@@ -86,6 +89,7 @@ export function ShadyTab() {
   const focus = focusId ? upgrades.find((u) => u.id === focusId) : null
 
   const ownedInPath = upgrades.filter((u) => shadyOwned.includes(u.id)).length
+  const openTier = SKILL_TIER_UNLOCK_AT.filter((need) => mitglieder >= need).length
 
   return (
     <div className="space-y-4">
@@ -95,13 +99,17 @@ export function ShadyTab() {
           <div>
             <h2 className="font-display text-lg font-bold text-amber-300">Skilltree</h2>
             <p className="mt-1 text-sm text-emerald-200/60">
-              Fünf Pfade mit Verzweigungen. Scouting nur hier unter Büro → Mitglieder-Scouting.
+              Sieben Pfade. Tiers öffnen mit der Imperiums-Mitgliederzahl (~1000er-Schritte).
+              Scouting erst unter Büro ab Tier I / 1000 Mitgl.
             </p>
           </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-amber-800/50 bg-amber-950/30 px-2 py-1 text-amber-300">
             Shady-Level {shadyLevel}
+          </span>
+          <span className="rounded border border-sky-800/50 px-2 py-1 text-sky-200">
+            Offene Tiers: {openTier}/{SKILL_TIER_UNLOCK_AT.length}
           </span>
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-300">
             {siphonPreview}
@@ -116,6 +124,10 @@ export function ShadyTab() {
             Kauf: zuerst Kasse, sonst Privat
           </span>
         </div>
+        <p className="mt-2 text-[10px] text-emerald-600">
+          Tier-Gates:{' '}
+          {SKILL_TIER_UNLOCK_AT.map((n, i) => `T${i}@${n.toLocaleString('de-DE')}`).join(' · ')}
+        </p>
         {shadyOwned.includes(BLACKBOX_RATES.upgradeId) && (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-purple-900/40 bg-purple-950/20 px-3 py-2 text-xs text-purple-100">
             <span>
@@ -200,6 +212,7 @@ export function ShadyTab() {
               shadyOwned={shadyOwned}
               vereinKasse={vereinKasse}
               privatVermoegen={privatVermoegen}
+              mitglieder={mitglieder}
               buyShady={buyShady}
             />
           </div>
@@ -256,8 +269,11 @@ export function ShadyTab() {
               const pos = layout.positions.get(up.id)!
               const owned = shadyOwned.includes(up.id)
               const reqOk = !up.requires || up.requires.every((r) => shadyOwned.includes(r))
+              const tierNeed = skillTierUnlockAt(up.tier)
+              const memberNeed = Math.max(tierNeed, up.unlockAtMitglieder ?? 0)
+              const membersOk = mitglieder >= memberNeed
               const canPay = vereinKasse >= up.cost || privatVermoegen >= up.cost
-              const locked = !owned && !reqOk
+              const locked = !owned && (!reqOk || !membersOk)
               const selected = focusId === up.id
               return (
                 <button
@@ -278,7 +294,7 @@ export function ShadyTab() {
                     height: metrics.nodeH,
                     borderColor: owned
                       ? meta.color
-                      : reqOk
+                      : reqOk && membersOk
                         ? `${meta.color}88`
                         : '#064e3a66',
                     background: owned
@@ -292,19 +308,27 @@ export function ShadyTab() {
                 >
                   <div
                     className="truncate font-display text-[11px] font-bold leading-tight"
-                    style={{ color: owned || reqOk ? meta.color : '#6ee7b780' }}
+                    style={{
+                      color: owned || (reqOk && membersOk) ? meta.color : '#6ee7b780',
+                    }}
                   >
                     {up.name}
                   </div>
                   <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-emerald-200/55">
-                    {up.description}
+                    {!membersOk
+                      ? `Gesperrt · ab ${memberNeed.toLocaleString('de-DE')} Mitgl.`
+                      : up.description}
                   </p>
                   <div className="absolute bottom-1.5 left-2.5 right-2.5 flex items-center justify-between text-[9px]">
                     <span className="text-emerald-600">T{up.tier}</span>
                     {owned ? (
                       <span className="font-bold text-amber-400">aktiv</span>
                     ) : (
-                      <span className={canPay && reqOk ? 'text-emerald-300' : 'text-emerald-700'}>
+                      <span
+                        className={
+                          canPay && reqOk && membersOk ? 'text-emerald-300' : 'text-emerald-700'
+                        }
+                      >
                         {formatEuro(up.cost)}
                       </span>
                     )}
@@ -322,6 +346,7 @@ export function ShadyTab() {
               shadyOwned={shadyOwned}
               vereinKasse={vereinKasse}
               privatVermoegen={privatVermoegen}
+              mitglieder={mitglieder}
               buyShady={buyShady}
             />
           </div>
@@ -336,16 +361,22 @@ function FocusPanel({
   shadyOwned,
   vereinKasse,
   privatVermoegen,
+  mitglieder,
   buyShady,
 }: {
   focus: ShadyUpgradeDef
   shadyOwned: string[]
   vereinKasse: number
   privatVermoegen: number
+  mitglieder: number
   buyShady: (id: string) => void
 }) {
   const payFrom =
     vereinKasse >= focus.cost ? 'Kasse' : privatVermoegen >= focus.cost ? 'Privat' : '—'
+  const tierNeed = skillTierUnlockAt(focus.tier)
+  const memberNeed = Math.max(tierNeed, focus.unlockAtMitglieder ?? 0)
+  const membersOk = mitglieder >= memberNeed
+  const reqOk = !focus.requires || focus.requires.every((r) => shadyOwned.includes(r))
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
@@ -359,6 +390,12 @@ function FocusPanel({
               .join(' · ')}
           </p>
         )}
+        <p className="mt-1 text-[10px] text-sky-400/80">
+          Tier {focus.tier} · ab {memberNeed.toLocaleString('de-DE')} Mitglieder
+          {!membersOk
+            ? ` (aktuell ${mitglieder.toLocaleString('de-DE')})`
+            : ''}
+        </p>
         <p className="mt-1 text-[10px] text-amber-500/80">
           +{focus.shadyPoints} Shady-Punkt{focus.shadyPoints === 1 ? '' : 'e'}
           {!shadyOwned.includes(focus.id) && payFrom !== '—' ? ` · zahlt ${payFrom}` : ''}
@@ -373,12 +410,15 @@ function FocusPanel({
           type="button"
           className="btn btn-gold text-xs"
           disabled={
-            !!(focus.requires?.some((r) => !shadyOwned.includes(r))) ||
+            !reqOk ||
+            !membersOk ||
             (vereinKasse < focus.cost && privatVermoegen < focus.cost)
           }
           onClick={() => buyShady(focus.id)}
         >
-          Freischalten · {formatEuro(focus.cost)}
+          {!membersOk
+            ? `Ab ${memberNeed.toLocaleString('de-DE')} Mitgl.`
+            : `Freischalten · ${formatEuro(focus.cost)}`}
         </button>
       )}
     </div>

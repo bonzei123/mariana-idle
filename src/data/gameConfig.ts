@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 12
+export const SAVE_VERSION = 13
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -218,13 +218,25 @@ export const TABS: {
   unlockAtMitglieder: number
 }[] = [
   { id: 'vorstand', label: 'Gesamtverein', short: 'Zentrale', unlockAtMitglieder: 0 },
-  { id: 'anbau', label: 'Anbaustelle', short: 'Anbau', unlockAtMitglieder: 22 },
-  { id: 'ernte', label: 'Ernte & Ausgabe', short: 'Ernte', unlockAtMitglieder: 22 },
-  { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 28 },
-  /** Früher als Expansion: Scouting sitzt nur im Skilltree (Pfad Büro). */
-  { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 42 },
-  { id: 'expansion', label: 'CSCs', short: 'CSCs', unlockAtMitglieder: 55 },
+  { id: 'anbau', label: 'Anbaustelle', short: 'Anbau', unlockAtMitglieder: 25 },
+  { id: 'ernte', label: 'Ernte & Ausgabe', short: 'Ernte', unlockAtMitglieder: 40 },
+  { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 80 },
+  /** Scouting erst später per Skill; Tab öffnet den Tree */
+  { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 120 },
+  /** Mehrere CSCs erst ab 500 Imperiums-Mitgliedern */
+  { id: 'expansion', label: 'CSCs', short: 'CSCs', unlockAtMitglieder: 500 },
 ]
+
+/**
+ * Skilltree-Tiers nach Imperiums-Mitgliedern.
+ * Tier 0 mit Skills-Tab; danach ~1000er-Schritte → man braucht mehrere CSCs.
+ */
+export const SKILL_TIER_UNLOCK_AT = [120, 1000, 2000, 3000, 4000, 5000, 6000] as const
+
+export function skillTierUnlockAt(tier: number): number {
+  const idx = Math.max(0, Math.min(SKILL_TIER_UNLOCK_AT.length - 1, Math.floor(tier)))
+  return SKILL_TIER_UNLOCK_AT[idx] ?? 120 + tier * 1000
+}
 
 /** Einzig aktiver Klick: Mitglieder-Akquise (Zufalls-CSC). */
 export const CLICK_ACTIONS = {
@@ -274,70 +286,80 @@ export interface MilestoneDef {
 
 export const MILESTONES: MilestoneDef[] = [
   {
-    id: 'm22',
-    atMitglieder: 22,
+    id: 'm25',
+    atMitglieder: 25,
     label: 'Anbaustelle freigeschaltet',
     reward: 'grow',
-    buffLabel: '+3 % Grow-Tempo',
-    growBonus: 0.03,
+    buffLabel: '+2 % Grow-Tempo',
+    growBonus: 0.02,
   },
   {
-    id: 'm30',
-    atMitglieder: 30,
+    id: 'm40',
+    atMitglieder: 40,
+    label: 'Ernte & Ausgabe freigeschaltet',
+    reward: 'harvest',
+    buffLabel: '+2 % Beiträge',
+    incomeBonus: 0.02,
+  },
+  {
+    id: 'm80',
+    atMitglieder: 80,
     label: 'Personal & Schein-Verträge',
     reward: 'staff',
     buffLabel: '+2 % Beiträge',
     incomeBonus: 0.02,
   },
   {
-    id: 'm40',
-    atMitglieder: 40,
-    label: 'Ernte-Routine etabliert',
-    reward: 'harvest',
-    buffLabel: '+2 % Beiträge',
-    incomeBonus: 0.02,
-  },
-  {
-    id: 'm42',
-    atMitglieder: 42,
-    label: 'Shady Skilltree & GmbH-Geflecht',
+    id: 'm120',
+    atMitglieder: 120,
+    label: 'Firmengeflecht / Skilltree',
     reward: 'shady',
     buffLabel: '+1 % Siphon',
     siphonBonus: 0.01,
   },
   {
-    id: 'm55',
-    atMitglieder: 55,
-    label: 'CSCs / Expansion freigeschaltet',
-    reward: 'expansion',
-    buffLabel: '+1 % Beiträge',
-    incomeBonus: 0.01,
-  },
-  {
-    id: 'm150',
-    atMitglieder: 150,
-    label: 'Netzwerk-Bonus: mehr Beiträge',
-    reward: 'network',
-    buffLabel: '+3 % Beiträge',
-    incomeBonus: 0.03,
-  },
-  {
     id: 'm500',
     atMitglieder: 500,
-    label: 'Skalierung: größere Hallen lohnen sich',
-    reward: 'scale',
-    buffLabel: '+4 % Grow · +1 % Siphon',
-    growBonus: 0.04,
-    siphonBonus: 0.01,
+    label: 'CSC-Expansion freigeschaltet',
+    reward: 'expansion',
+    buffLabel: '+2 % Beiträge',
+    incomeBonus: 0.02,
+  },
+  {
+    id: 'm1000',
+    atMitglieder: 1_000,
+    label: 'Skill-Tier I & Scouting möglich',
+    reward: 'scout_era',
+    buffLabel: '+3 % Beiträge · +2 % Grow',
+    incomeBonus: 0.03,
+    growBonus: 0.02,
   },
   {
     id: 'm2000',
     atMitglieder: 2_000,
+    label: 'Cluster-Ära: Hallen werden kritisch',
+    reward: 'cluster_era',
+    buffLabel: '+3 % Grow · +1 % Siphon',
+    growBonus: 0.03,
+    siphonBonus: 0.01,
+  },
+  {
+    id: 'm3500',
+    atMitglieder: 3_500,
     label: 'Bundesweite Präsenz',
     reward: 'federal',
-    buffLabel: 'Verdacht-Idle ×1.2 · +2 % Siphon',
-    verdachtMult: 1.2,
+    buffLabel: 'Verdacht-Idle ×1.15 · +2 % Siphon',
+    verdachtMult: 1.15,
     siphonBonus: 0.02,
+  },
+  {
+    id: 'm5000',
+    atMitglieder: 5_000,
+    label: 'Imperiums-Skalierung',
+    reward: 'empire',
+    buffLabel: '+4 % Beiträge · +3 % Grow',
+    incomeBonus: 0.04,
+    growBonus: 0.03,
   },
 ]
 
@@ -407,49 +429,54 @@ export const GROW_ROOMS: GrowRoomDef[] = [
   {
     id: 'keller',
     name: 'Kellerzelt Göttingen',
-    unlockMitglieder: 20,
+    unlockMitglieder: 25,
     unlockCost: 900,
     tents: 1,
     baseRentMonat: 320,
-    tentYield: 0.28,
+    tentYield: 0.26,
   },
   {
     id: 'halle1',
     name: 'Halle Nord',
-    unlockMitglieder: 55,
-    unlockCost: 6_500,
+    unlockMitglieder: 220,
+    unlockCost: 9_500,
     tents: 3,
-    baseRentMonat: 1_100,
-    tentYield: 0.4,
+    baseRentMonat: 1_400,
+    tentYield: 0.48,
   },
   {
     id: 'halle2',
     name: 'Halle Süd',
-    unlockMitglieder: 140,
-    unlockCost: 18_000,
+    unlockMitglieder: 700,
+    unlockCost: 28_000,
     tents: 5,
-    baseRentMonat: 2_400,
-    tentYield: 0.45,
+    baseRentMonat: 2_800,
+    tentYield: 0.55,
   },
   {
     id: 'campus',
     name: 'Campus-Warehouse',
-    unlockMitglieder: 350,
-    unlockCost: 52_000,
-    tents: 8,
-    baseRentMonat: 5_500,
-    tentYield: 0.52,
+    unlockMitglieder: 1_800,
+    unlockCost: 75_000,
+    tents: 9,
+    baseRentMonat: 6_200,
+    tentYield: 0.62,
   },
   {
     id: 'bunker',
     name: 'Industrie-Bunker',
-    unlockMitglieder: 900,
-    unlockCost: 140_000,
-    tents: 14,
-    baseRentMonat: 11_000,
-    tentYield: 0.58,
+    unlockMitglieder: 3_200,
+    unlockCost: 180_000,
+    tents: 16,
+    baseRentMonat: 12_500,
+    tentYield: 0.72,
   },
 ]
+
+/** Keller-Ertrag bricht ein, sobald das Imperium größer wird – Hallen werden Pflicht. */
+export const KELLER_SOFTCAP_MEMBERS = 120
+/** Ab wie vielen Imperiums-Mitgliedern Hallen einen Skalierungsbonus bekommen. */
+export const HALL_EMPIRE_SCALE_AT = 400
 
 export type StaffId = 'grower' | 'ernter' | 'ausgabe' | 'inkasso' | 'anwalt' | 'verteidiger'
 
@@ -522,7 +549,7 @@ export const STAFF: StaffDef[] = [
 
 export const LAWYER_QUIT_SHADY_LEVEL = 6
 
-export type ShadyPath = 'a' | 'b' | 'c' | 'd' | 'e' | 'f'
+export type ShadyPath = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g'
 
 export interface ShadyUpgradeDef {
   id: string
@@ -536,6 +563,8 @@ export interface ShadyUpgradeDef {
   tier: number
   /** Spalte bei Verzweigungen (0..n) */
   branch?: number
+  /** Zusätzliches Mitglieder-Gate (neben Tier-Gate) */
+  unlockAtMitglieder?: number
 }
 
 export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
@@ -641,16 +670,6 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
 
   // ─── Pfad B · Mitglieder & Büro ───
   {
-    id: 'auto_scout',
-    path: 'b',
-    name: 'Mitglieder-Scouting',
-    description: 'Schaltet passives Scouting frei (~alle 5 Min, nicht immer Treffer). Nur hier freischaltbar.',
-    cost: 18_000,
-    shadyPoints: 1,
-    tier: 0,
-    branch: 0,
-  },
-  {
     id: 'autoverlaengerung',
     path: 'b',
     name: 'Kündigungs-Labyrinth',
@@ -658,18 +677,30 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     cost: 12_000,
     shadyPoints: 1,
     tier: 0,
+    branch: 0,
+  },
+  {
+    id: 'click_desk',
+    path: 'b',
+    name: 'Akquise-Arbeitsplatz',
+    description: 'Mitglieder-Akquise-Cooldown −25 %.',
+    cost: 18_000,
+    shadyPoints: 1,
+    tier: 0,
     branch: 1,
   },
   {
-    id: 'scout_tempo',
+    id: 'auto_scout',
     path: 'b',
-    name: 'HR-Taktgeber',
-    description: 'Passiv-Scout-Intervall −35 % (häufigere Scans).',
-    cost: 40_000,
-    requires: ['auto_scout'],
+    name: 'Mitglieder-Scouting',
+    description:
+      'Schaltet passives Scouting frei (~alle 5 Min). Erst ab ~1000 Mitgl. (Tier I) – du brauchst Expansion.',
+    cost: 45_000,
+    requires: ['autoverlaengerung'],
     shadyPoints: 2,
     tier: 1,
     branch: 0,
+    unlockAtMitglieder: 1000,
   },
   {
     id: 'mahnwesen',
@@ -694,26 +725,15 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 2,
   },
   {
-    id: 'scout_radar',
+    id: 'scout_tempo',
     path: 'b',
-    name: 'Kandidaten-Radar',
-    description: 'Höhere Trefferchance und mehr Vorstandskandidaten beim Scout.',
-    cost: 75_000,
-    requires: ['scout_tempo'],
+    name: 'HR-Taktgeber',
+    description: 'Passiv-Scout-Intervall −35 % (häufigere Scans).',
+    cost: 70_000,
+    requires: ['auto_scout'],
     shadyPoints: 2,
     tier: 2,
     branch: 0,
-  },
-  {
-    id: 'click_desk',
-    path: 'b',
-    name: 'Akquise-Arbeitsplatz',
-    description: 'Mitglieder-Akquise-Cooldown −25 %.',
-    cost: 45_000,
-    requires: ['autoverlaengerung'],
-    shadyPoints: 2,
-    tier: 2,
-    branch: 1,
   },
   {
     id: 'auto_satzung',
@@ -721,10 +741,10 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     name: 'Notar-Bot',
     description: 'Automatisch +Struktur-Punkte jeden Monat.',
     cost: 65_000,
-    requires: ['autoverlaengerung'],
+    requires: ['click_desk'],
     shadyPoints: 2,
     tier: 2,
-    branch: 2,
+    branch: 1,
   },
   {
     id: 'auto_stammtisch',
@@ -735,7 +755,18 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     requires: ['rhetorik'],
     shadyPoints: 2,
     tier: 2,
-    branch: 3,
+    branch: 2,
+  },
+  {
+    id: 'scout_radar',
+    path: 'b',
+    name: 'Kandidaten-Radar',
+    description: 'Höhere Trefferchance und mehr Vorstandskandidaten beim Scout.',
+    cost: 120_000,
+    requires: ['scout_tempo'],
+    shadyPoints: 3,
+    tier: 3,
+    branch: 0,
   },
   {
     id: 'tokenupsell',
@@ -1168,6 +1199,128 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     tier: 4,
     branch: 0,
   },
+
+  // ─── Pfad G · Cluster / Zellenbau (Mariana-Satire) ───
+  {
+    id: 'cluster_1',
+    path: 'g',
+    name: 'Erste Zelle',
+    description:
+      'Eine CSC-Zelle in der Halle: +20 % Hallen-Ertrag. Keller bleibt Keller – echte Fläche zählt.',
+    cost: 35_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 0,
+  },
+  {
+    id: 'nachbar_petzen',
+    path: 'g',
+    name: 'Nachbarschafts-Petze',
+    description:
+      '„Die riecht man nicht“ – Hallenmiete −12 %, leichter Verdacht-Idle (+0,05).',
+    cost: 28_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 1,
+  },
+  {
+    id: 'brandschutz_luecke',
+    path: 'g',
+    name: 'Brandschutz-Lücke',
+    description:
+      'Eine Tür zu viel zugestellt: +15 % Hallen-Ertrag, Schimmelrisiko +25 %.',
+    cost: 55_000,
+    requires: ['cluster_1'],
+    shadyPoints: 2,
+    tier: 1,
+    branch: 0,
+  },
+  {
+    id: 'gemeinschaftskueche',
+    path: 'g',
+    name: 'Gemeinschaftsküche',
+    description:
+      'Mikrowelle + Stammtisch zwischen Zellen: +Vertrauen/Monat, NPC-Löhne −8 %.',
+    cost: 48_000,
+    requires: ['cluster_1'],
+    shadyPoints: 2,
+    tier: 1,
+    branch: 1,
+  },
+  {
+    id: 'cluster_3',
+    path: 'g',
+    name: 'Drei-Zellen-Plan',
+    description:
+      'Bis zu 3 CSCs teilen sich eine Halle (×3 Ertrag, Miete nur ×1,55). Klassiker.',
+    cost: 180_000,
+    requires: ['cluster_1', 'brandschutz_luecke'],
+    shadyPoints: 3,
+    tier: 2,
+    branch: 0,
+    unlockAtMitglieder: 2000,
+  },
+  {
+    id: 'lueftung_shared',
+    path: 'g',
+    name: 'Gemeinsame Abluft',
+    description:
+      'Ein Rohr für alle Zellen: gesparte Lüftung weniger riskant (−40 % Schimmel-Chance).',
+    cost: 95_000,
+    requires: ['nachbar_petzen', 'cluster_1'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 1,
+  },
+  {
+    id: 'baurecht_grau',
+    path: 'g',
+    name: 'Baurechtliche Grauzone',
+    description: '„Bestandsschutz“: Grow-Raum-Freischaltung −30 %.',
+    cost: 140_000,
+    requires: ['gemeinschaftskueche'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 2,
+  },
+  {
+    id: 'zellenplan_chaos',
+    path: 'g',
+    name: 'Zellenplan-Chaos',
+    description:
+      'Falsche Etiketten zwischen Zellen: +2 % Siphon „Schwund“, leichte Qualitäts-Schwankung.',
+    cost: 220_000,
+    requires: ['cluster_3'],
+    shadyPoints: 3,
+    tier: 3,
+    branch: 0,
+  },
+  {
+    id: 'cluster_5',
+    path: 'g',
+    name: 'Fünf-Zellen-Bunker',
+    description:
+      'Maximalausbau: 5 parallele Zellen (×5 Ertrag, Miete ×2,1). Ohne das ist der Bunker teuer.',
+    cost: 650_000,
+    requires: ['cluster_3', 'lueftung_shared'],
+    shadyPoints: 4,
+    tier: 3,
+    branch: 1,
+    unlockAtMitglieder: 3000,
+  },
+  {
+    id: 'mariana_cluster_ops',
+    path: 'g',
+    name: 'Cluster-Ops Mariana',
+    description:
+      'Satirische Meisterklasse: Cluster-Miete −15 %, +1 Zelle-Effizienz, Stammtisch-Bonus.',
+    cost: 1_200_000,
+    requires: ['cluster_5', 'zellenplan_chaos', 'baurecht_grau'],
+    shadyPoints: 5,
+    tier: 4,
+    branch: 0,
+    unlockAtMitglieder: 4000,
+  },
 ]
 
 export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string; color: string }> = {
@@ -1177,6 +1330,23 @@ export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string
   d: { title: 'Malta Holding', short: 'Malta', color: '#38bdf8' },
   e: { title: 'Leadership', short: 'Lead', color: '#f472b6' },
   f: { title: 'Produktion', short: 'Grow', color: '#86efac' },
+  g: { title: 'Cluster / Zellen', short: 'Cluster', color: '#fca5a5' },
+}
+
+/** Parallele CSC-Zellen in Hallen (Pfad Cluster). */
+export function clusterCellCount(shadyOwned: string[]): number {
+  if (shadyOwned.includes('cluster_5')) return 5
+  if (shadyOwned.includes('cluster_3')) return 3
+  if (shadyOwned.includes('cluster_1')) return 1
+  return 0
+}
+
+/** Miete-Multiplikator für geclusterte Hallen (deutlich unter Zellenzahl). */
+export function clusterRentMult(cells: number): number {
+  if (cells <= 1) return 1
+  if (cells === 3) return 1.55
+  if (cells >= 5) return 2.1
+  return 1 + (cells - 1) * 0.35
 }
 
 export type CscManager = 'none' | 'player' | 'loyal' | 'ki'

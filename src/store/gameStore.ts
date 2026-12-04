@@ -6,6 +6,8 @@ import {
   CRISES,
   GROW_ROOMS,
   GOAL_PRIVAT,
+  HALL_EMPIRE_SCALE_AT,
+  KELLER_SOFTCAP_MEMBERS,
   LAWYER_QUIT_SHADY_LEVEL,
   LOG_TEMPLATES,
   MAX_LOG_ENTRIES,
@@ -22,10 +24,14 @@ import {
   STAFF,
   START,
   STRAINS,
+  TABS,
   TICK_MS,
   clamp,
+  clusterCellCount,
+  clusterRentMult,
   formatEuro,
   getBranchSlot,
+  skillTierUnlockAt,
   staffCost,
   type CrisisId,
   type CscManager,
@@ -310,20 +316,52 @@ function harvestRoomYield(
     (typeof STRAINS)[0]
   >
   const strain = strainMap[room.strainId] ?? strainMap.hecke
+  const empire = totalEmpireMembers(s.cscs)
   let yieldMult = RATES.yieldMult
   if (hasShady(s, 'grow_nutes')) yieldMult *= 1.18
   if (hasShady(s, 'grow_co2')) {
     const halls = s.rooms.filter((r) => r.unlocked && r.id !== 'keller').length
     yieldMult *= 1 + halls * 0.1
   }
+  // Hallen/Cluster
+  const isHall = def.id !== 'keller'
+  let cells = 1
+  if (isHall) {
+    const cluster = clusterCellCount(s.shadyOwned)
+    cells = Math.max(1, cluster)
+    if (hasShady(s, 'cluster_1')) yieldMult *= 1.2
+    if (hasShady(s, 'brandschutz_luecke')) yieldMult *= 1.15
+    if (hasShady(s, 'mariana_cluster_ops')) yieldMult *= 1.08
+    // Imperium skaliert nur in echten Hallen
+    if (empire > HALL_EMPIRE_SCALE_AT) {
+      yieldMult *= 1 + Math.min(1.35, ((empire - HALL_EMPIRE_SCALE_AT) / 4_500) * (def.tents / 16))
+    }
+  } else {
+    // Keller bricht bei Wachstum ein → Hallen werden Pflicht
+    if (empire > KELLER_SOFTCAP_MEMBERS) {
+      const over = empire - KELLER_SOFTCAP_MEMBERS
+      yieldMult *= Math.max(0.18, 1 - over / 550)
+    }
+  }
+  // Bessere Sorten brauchen Fläche
+  if (strain.id === 'terptrain' && def.tents < 3) yieldMult *= 0.55
+  if (strain.id === 'omega' && def.tents < 8) yieldMult *= 0.4
+
   let yieldG =
-    strain.yieldPerCycle * cycles * def.tents * def.tentYield * finanzhaiMult(s) * yieldMult
+    strain.yieldPerCycle *
+    cycles *
+    def.tents *
+    def.tentYield *
+    cells *
+    finanzhaiMult(s) *
+    yieldMult
   let molded = false
   let next = s
-  if (
-    room.saveOnVent &&
-    Math.random() < RATES.moldBaseChancePerMonth * RATES.moldSavedVentMultiplier * 0.35 * cycles
-  ) {
+  let moldChance =
+    RATES.moldBaseChancePerMonth * RATES.moldSavedVentMultiplier * 0.35 * cycles
+  if (hasShady(s, 'brandschutz_luecke')) moldChance *= 1.25
+  if (hasShady(s, 'lueftung_shared')) moldChance *= 0.6
+  if (room.saveOnVent && Math.random() < moldChance) {
     const lossFrac =
       RATES.moldLossFractionMin +
       Math.random() * (RATES.moldLossFractionMax - RATES.moldLossFractionMin)
@@ -335,6 +373,12 @@ function harvestRoomYield(
       ...next,
       vertrauen: clamp(next.vertrauen - trustHit, 0, 100),
       log: pushLog(next, LOG_TEMPLATES.mold(lost), 'warn'),
+    }
+  }
+  if (hasShady(s, 'zellenplan_chaos') && yieldG > 0 && Math.random() < 0.12) {
+    next = {
+      ...next,
+      chargeQuality: clamp(next.chargeQuality - 3, 5, 100),
     }
   }
   return { yieldG, molded, next }
@@ -586,6 +630,7 @@ function siphonRate(state: GameState): number {
   const loyal = state.cscs.filter((c) => c.manager === 'loyal').length
   const ki = state.cscs.filter((c) => c.manager === 'ki').length
   if (hasShady(state, 'lead_hybrid') && loyal > 0 && ki > 0) rate += 0.02
+  if (hasShady(state, 'zellenplan_chaos')) rate += 0.02
 
   return Math.min(RATES.siphonHardCap, rate)
 }
@@ -692,13 +737,16 @@ function migrateSave(raw: unknown): GameState | null {
   } else {
     merged.scoutUnlocked = merged.shadyOwned.includes('auto_scout')
   }
-  // Milestone-IDs an Tab-Schwellen angleichen
+  // Milestone-IDs an Tab-Schwellen angleichen (v13 Spreizung)
   {
     const map: Record<string, string> = {
-      m80: 'm42',
-      m20: 'm22',
-      m50: 'm30',
+      m20: 'm25',
+      m22: 'm25',
+      m30: 'm80',
       m35: 'm40',
+      m42: 'm120',
+      m55: 'm500',
+      m150: 'm1000',
     }
     const next = new Set<string>()
     for (const id of merged.claimedMilestones) {
@@ -1007,6 +1055,7 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   // Suspicion idle
   let verdachtIdle = RATES.verdachtIdlePerMonth
   if (hasShady(s, 'kontovollmacht')) verdachtIdle *= 0.7
+  if (hasShady(s, 'nachbar_petzen')) verdachtIdle += 0.05
   if (s.mitglieder > 2000) verdachtIdle *= 1.4
   verdachtIdle += s.shadyLevel * 0.05
   verdachtIdle *= season.verdachtMult * milestoneVerdachtMult(s)
@@ -1146,7 +1195,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   }
 
   // NPC wages (Mitglieder auf Stellen)
-  const npcWageMult = hasShady(s, 'lead_roster') ? 0.85 : 1
+  let npcWageMult = hasShady(s, 'lead_roster') ? 0.85 : 1
+  if (hasShady(s, 'gemeinschaftskueche')) npcWageMult *= 0.92
   for (const n of s.npcs) {
     if (n.role === 'idle') continue
     const def = NPC_ROLES.find((r) => r.id === n.role)
@@ -1156,11 +1206,16 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     expenses += RATES.npcWageBase * mult * vorstandDiscount * npcWageMult
   }
 
+  const cells = clusterCellCount(s.shadyOwned)
   for (const room of s.rooms) {
     if (!room.unlocked) continue
     const def = GROW_ROOMS.find((g) => g.id === room.id)!
     let rent = def.baseRentMonat
     if (hasShady(s, 'prod_holding')) rent *= 0.8
+    if (hasShady(s, 'nachbar_petzen') && def.id !== 'keller') rent *= 0.88
+    if (hasShady(s, 'mariana_cluster_ops') && def.id !== 'keller') rent *= 0.85
+    // Cluster: eine Halle, mehrere Zellen – Miete steigt unterproportional
+    if (def.id !== 'keller' && cells > 1) rent *= clusterRentMult(cells)
     if (hasShady(s, 'immobilien') && !inDebt) {
       const inflated = rent * RATES.immobilienMultiplier
       const skim = inflated - rent
@@ -1247,6 +1302,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   if (hasShady(s, 'malta_passport')) trustGain += RATES.maltaTrustBonusMonat * 0.5
   if (hasShady(s, 'malta_loyalty')) trustGain += RATES.maltaTrustBonusMonat
   if (hasShady(s, 'warteliste')) trustGain += 0.4
+  if (hasShady(s, 'gemeinschaftskueche')) trustGain += 0.6
+  if (hasShady(s, 'mariana_cluster_ops')) trustGain += 0.4
   const loyalCount = s.cscs.filter((c) => c.manager === 'loyal').length
   trustGain += loyalCount * RATES.cscLoyalTrustBonus * (hasShady(s, 'lead_loyal_train') ? 1.25 : 1)
   s.vertrauen = clamp(s.vertrauen + trustGain, 0, 100)
@@ -1628,6 +1685,7 @@ export const useGameStore = create<Store>((set, get) => ({
     const membersForGate = syncMitgliederFromClubs(s.cscs)
     let cost = def.unlockCost
     if (hasShady(s, 'hall_rebate')) cost = Math.floor(cost * 0.75)
+    if (hasShady(s, 'baurecht_grau')) cost = Math.floor(cost * 0.7)
     if (membersForGate < def.unlockMitglieder || s.vereinKasse < cost) return
     set({
       vereinKasse: s.vereinKasse - cost,
@@ -1803,6 +1861,26 @@ export const useGameStore = create<Store>((set, get) => ({
     const def = SHADY_UPGRADES.find((x) => x.id === id)
     if (!def || hasShady(s, id)) return
     if (def.requires?.some((r) => !hasShady(s, r))) return
+    const members = syncMitgliederFromClubs(s.cscs)
+    const tierNeed = skillTierUnlockAt(def.tier)
+    if (members < tierNeed) {
+      set({
+        uiToast: makeToast(
+          `Tier ${def.tier} erst ab ${tierNeed.toLocaleString('de-DE')} Mitgliedern.`,
+          'warn',
+        ),
+      })
+      return
+    }
+    if (def.unlockAtMitglieder && members < def.unlockAtMitglieder) {
+      set({
+        uiToast: makeToast(
+          `${def.name} erst ab ${def.unlockAtMitglieder.toLocaleString('de-DE')} Mitgliedern.`,
+          'warn',
+        ),
+      })
+      return
+    }
     if (s.vereinKasse < def.cost && s.privatVermoegen < def.cost) return
 
     let kasse = s.vereinKasse
@@ -1831,6 +1909,17 @@ export const useGameStore = create<Store>((set, get) => ({
 
   foundBranch: () => {
     const s = get()
+    const expansionAt =
+      TABS.find((t) => t.id === 'expansion')?.unlockAtMitglieder ?? 500
+    if (syncMitgliederFromClubs(s.cscs) < expansionAt) {
+      set({
+        uiToast: makeToast(
+          `CSC-Expansion erst ab ${expansionAt.toLocaleString('de-DE')} Mitgliedern.`,
+          'warn',
+        ),
+      })
+      return
+    }
     if (s.cscs.length >= MAX_VEREINE) return
     if (s.vereinKasse < RATES.branchFoundCost) return
     if (s.strukturPunkte < RATES.branchStrukturCost) return
