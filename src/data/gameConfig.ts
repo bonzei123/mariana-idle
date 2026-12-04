@@ -248,6 +248,33 @@ export const UI_COPY = {
   victoryBody: '1 Milliarde Privatvermögen. Das Firmengeflecht ist flächendeckend.',
 } as const
 
+export const SUBTITLE_POOL = [
+  'Das Firmengeflecht',
+  'Transparenzsimulator 2026',
+  'ADAC für Cannabis, aber als Businessmodell',
+  'Alpha und Omega der Satzungsakrobatik',
+  'Europa-Standard™ aus der PowerPoint',
+  'Tokens sind kein Geld. Wirklich nicht.',
+  'Q3 kommt. Welches Q3? Ja.',
+  'Community first, Kasse second, Privat first',
+  '180×500 bleibt nur eine kleine Vision',
+  'Rundmail in Freigabe seit 14 Monaten',
+  'Bitte kurz stummschalten, der Anwalt spricht',
+  'Northdata sagt mehr als die Folie',
+  'Abgabeschalter „kein Verkauf“, klar',
+  'Satzung final_v7_wirklich_final.pdf',
+  'Transparenz folgt nach dem nächsten Stammtisch',
+  'Mitglieder glücklich, Excel nervös',
+  'Valletta grüßt, Göttingen zahlt',
+  'KnospenDoc regelt, Ethik später',
+  'Die Mai-Kontoauszüge sind fast da',
+  'Ein Ökosystem aus Darlehen und Hoffnung',
+] as const
+
+export function randomSubtitle(): string {
+  return SUBTITLE_POOL[Math.floor(Math.random() * SUBTITLE_POOL.length)] ?? UI_COPY.subtitle
+}
+
 export type TabId =
   | 'vorstand'
   | 'anbau'

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   GOAL_PRIVAT,
   MAX_VEREINE,
   UI_COPY,
   formatEuro,
   formatGrams,
+  randomSubtitle,
 } from '../data/gameConfig'
 import { useGameStore } from '../store/gameStore'
 import { totalEmpireMembers } from '../store/vereinLogic'
@@ -69,6 +70,7 @@ export function Header() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [resetStep, setResetStep] = useState(0)
   const menuRef = useRef<HTMLDivElement>(null)
+  const subtitle = useMemo(() => randomSubtitle(), [])
   const goalPct = Math.min(100, (privatVermoegen / GOAL_PRIVAT) * 100)
   const empire = totalEmpireMembers(cscs)
   const saveAgeSec = Math.max(0, Math.floor((Date.now() - lastSave) / 1000))
@@ -140,7 +142,7 @@ export function Header() {
             <div className="font-display text-base font-extrabold leading-tight text-emerald-100 sm:text-lg md:text-xl">
               {UI_COPY.title}
             </div>
-            <div className="text-xs text-emerald-400/70">{UI_COPY.subtitle}</div>
+            <div className="text-xs text-emerald-400/70">{subtitle}</div>
             {victoryReached && (
               <div className="text-[10px] font-display font-bold text-amber-400">
                 1 Mrd. erreicht
