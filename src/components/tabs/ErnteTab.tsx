@@ -94,7 +94,7 @@ export function ErnteTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">Cure & „Ausgabe“</h2>
+        <h2 className="font-display text-lg font-bold text-emerald-100">Veredelung & Abgabe</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
           Pipeline: Anbau erntet Pflanzen → Roh. Cure/Trimm-NPCs curen. Ausgabe gibt ab.
           Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau. NPC-Stats verkürzen Auto-Cooldowns.

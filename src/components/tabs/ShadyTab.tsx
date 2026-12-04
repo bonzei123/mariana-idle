@@ -102,7 +102,7 @@ export function ShadyTab() {
         <div className="flex flex-wrap items-center gap-3">
           <GmbHBriefcase size={44} />
           <div>
-            <h2 className="font-display text-lg font-bold text-amber-300">Skilltree</h2>
+            <h2 className="font-display text-lg font-bold text-amber-300">Filzbaum</h2>
             <p className="mt-1 text-sm text-emerald-200/60">
               Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Skills zahlen standardmäßig die
               Vereinskasse – Privat geht nur mit teurem Tunneln.

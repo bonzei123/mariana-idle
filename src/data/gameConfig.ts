@@ -225,7 +225,7 @@ export const RATES = {
 
 export const UI_COPY = {
   title: 'Mariana CSC Tycoon',
-  subtitle: 'Das Firmengeflecht',
+  subtitle: 'Transparenzsimulator 2026',
   vereinName: 'Mariana Gesamtverein',
   kasseLabel: 'Vereinskasse',
   privatLabel: 'Privatvermögen',
@@ -264,10 +264,10 @@ export const TABS: {
 }[] = [
   { id: 'vorstand', label: 'Gesamtverein', short: 'Zentrale', unlockAtMitglieder: 0 },
   { id: 'anbau', label: 'Anbau & Ernten', short: 'Anbau', unlockAtMitglieder: 25 },
-  { id: 'ernte', label: 'Cure & Abgabe', short: 'Cure/Abg.', unlockAtMitglieder: 40 },
+  { id: 'ernte', label: 'Veredelung & Abgabe', short: 'Veredeln', unlockAtMitglieder: 40 },
   { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 80 },
   /** Scouting erst später per Skill; Tab öffnet den Tree */
-  { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 120 },
+  { id: 'shady', label: 'Filz & Firmengeflecht', short: 'Filz', unlockAtMitglieder: 120 },
   /** Mehrere CSCs erst ab 500 Imperiums-Mitgliedern */
   { id: 'expansion', label: 'CSCs', short: 'CSCs', unlockAtMitglieder: 500 },
 ]
@@ -341,7 +341,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm40',
     atMitglieder: 40,
-    label: 'Cure & Abgabe freigeschaltet',
+    label: 'Veredelung & Abgabe freigeschaltet',
     reward: 'harvest',
     buffLabel: '+2 % Beiträge',
     incomeBonus: 0.02,
@@ -763,7 +763,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'manual_scout',
     path: 'b',
-    name: 'Delegierten-Radar (manuell)',
+    name: 'Northdata-Radar (manuell)',
     description:
       'Personal-Tab: langer CD (~10 Min), findet NPCs/Vorstandskandidaten. Brauchst du für den 2. CSC – Stimme je 100 Mitgl.',
     cost: 14_000,
@@ -1082,7 +1082,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'pr_hotline',
     path: 'c',
-    name: 'Offener-Brief-Hotline',
+    name: 'Rundmail-Freigabeschleife',
     description:
       'PR günstiger/stärker. Gegen DHV-Kritik: 52 Unterschriften, null Zahlen.',
     cost: 95_000,
@@ -1359,7 +1359,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'ausgabe_desk',
     path: 'f',
-    name: 'Ausgabe „kein Verkauf“',
+    name: 'Abgabeschalter „kein Verkauf“',
     description:
       '+40 % legale Ausgabekapazität. Bargeld? Verboten. Token-Rechnung? Sehr erlaubt.',
     cost: 14_000,
@@ -1899,6 +1899,10 @@ export type CrisisId =
   | 'folie_180'
   | 'auszug_mai'
   | 'stimmgewicht'
+  | 'nda_pingpong'
+  | 'rundmail_freigabe'
+  | 'bahnhofsviertel_showroom'
+  | 'northdata_drop'
 
 export type CrisisEffect =
   | 'trust+'
@@ -2160,6 +2164,54 @@ export const CRISES: CrisisDef[] = [
       { id: 'kuchen', label: 'Torte posten', effect: 'noop', value: 0 },
       { id: 'satzung', label: 'Satzung zitieren ohne zu lesen', effect: 'noop', value: 0 },
       { id: 'pause', label: 'Breakout-Room vorschlagen', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'nda_pingpong',
+    kind: 'flavor',
+    title: 'NDA-Pingpong im DM',
+    body: 'Jemand droppt ein NDA-PDF. Niemand unterschreibt, alle sagen „spannend“, drei Leute fragen nach Kontext.',
+    countdownSec: 16,
+    choices: [
+      { id: 'download', label: 'Herunterladen und nie öffnen', effect: 'noop', value: 0 },
+      { id: 'anwalt', label: 'An Anwalt schicken (der gerade offline ist)', effect: 'noop', value: 0 },
+      { id: 'thread', label: 'Thread starten und sofort muten', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'rundmail_freigabe',
+    kind: 'flavor',
+    title: 'Rundmail in der Freigabehölle',
+    body: 'Die Mail ist fertig. Es fehlen nur noch 4 Freigaben, 2 Formulierungsrunden und ein finaler „Q3“-Segen.',
+    countdownSec: 18,
+    choices: [
+      { id: 'warten', label: 'Auf Freigabe warten', effect: 'noop', value: 0 },
+      { id: 'kuerzen', label: 'Auf „Hallo“ kürzen', effect: 'noop', value: 0 },
+      { id: 'entwurf', label: 'Als Entwurf von 2027 markieren', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'bahnhofsviertel_showroom',
+    kind: 'flavor',
+    title: 'Bahnhofsviertel-Showroom',
+    body: 'Perfekte Immobilie ist da, aber der Vorstand will „mehr Präsenz“. Logik verliert gegen Sichtbarkeit.',
+    countdownSec: 17,
+    choices: [
+      { id: 'praesenz', label: '„Präsenz“ auf die Folie schreiben', effect: 'noop', value: 0 },
+      { id: 'karte', label: 'Bubatzkarte ignorieren', effect: 'noop', value: 0 },
+      { id: 'tour', label: 'Besichtigung ohne Entscheidung', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'northdata_drop',
+    kind: 'good',
+    title: 'Northdata-Drop um 23:09',
+    body: 'Im Chat tauchen Gründungsdaten auf. Für fünf Minuten sind alle überraschend sachlich.',
+    countdownSec: 20,
+    choices: [
+      { id: 'screenshot', label: 'Screenshot sichern (+Vertrauen)', effect: 'trust+', value: 4 },
+      { id: 'abheften', label: 'Als „interne Transparenz“ abheften (+Kasse klein)', effect: 'kasse+', value: 420 },
+      { id: 'weiter', label: 'Direkt zurück zur Satire', effect: 'noop', value: 0 },
     ],
   },
 ]
