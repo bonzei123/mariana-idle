@@ -186,7 +186,7 @@ export function ExpansionTab() {
                 {c.hasStrohmann && <div className="text-purple-300">Strohmann aktiv</div>}
                 {c.manager === 'loyal' && assigned && (
                   <div className="text-pink-300">
-                    Vorstand: {assigned.name} (L{assigned.linientreue}/G{assigned.geistig})
+                    Vorstand: {assigned.name} (L{assigned.linientreue}/I{assigned.geistig})
                   </div>
                 )}
                 {c.manager === 'ki' && <div className="text-sky-300">KI-Agent</div>}

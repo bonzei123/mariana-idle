@@ -97,7 +97,7 @@ export function ErnteTab() {
         <h2 className="font-display text-lg font-bold text-emerald-100">Cure & „Ausgabe“</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
           Pipeline: Anbau erntet Pflanzen → Roh. Cure/Trimm-NPCs curen. Ausgabe gibt ab.
-          Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau.
+          Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau. NPC-Stats verkürzen Auto-Cooldowns.
         </p>
       </div>
 
@@ -193,7 +193,7 @@ export function ErnteTab() {
           <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
             {ernteNpcs.map((n) => (
               <li key={n.id}>
-                {n.name} · K{n.koerperlich} / G{n.geistig}
+                {n.name} · K{n.koerperlich} / I{n.geistig}
               </li>
             ))}
           </ul>
@@ -222,7 +222,7 @@ export function ErnteTab() {
           <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
             {ausgabeNpcs.map((n) => (
               <li key={n.id}>
-                {n.name} · Geistig {n.geistig}
+                {n.name} · Intelligenz {n.geistig}
               </li>
             ))}
           </ul>

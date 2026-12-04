@@ -1157,6 +1157,8 @@ function applyDelta(
   const hasDistCrew = ausgabeNpcs.length > 0 || s.staff.ausgabe > 0
   const anbauBonus =
     anbauNpcs.reduce((a, n) => a + n.koerperlich, 0) / 100 / Math.max(1, anbauNpcs.length || 1)
+  const anbauIq =
+    anbauNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, anbauNpcs.length || 1)
   let growSpeed =
     (1 +
       s.staff.grower * 0.14 +
@@ -1214,6 +1216,9 @@ function applyDelta(
         if (hasShady(s, 'quality_lab') && yieldG > 0) {
           s.chargeQuality = clamp(s.chargeQuality + 1.5 * cycles, 0, 100)
         }
+      if (yieldG > 0 && anbauNpcs.length > 0) {
+        s.chargeQuality = clamp(s.chargeQuality + (anbauIq / 100) * 0.45 * cycles, 0, 100)
+      }
         s.cannabisVorrat += yieldG
         if (yieldG > 0) {
           s.log = pushLog(

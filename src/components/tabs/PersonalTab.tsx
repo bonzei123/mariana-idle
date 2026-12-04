@@ -282,7 +282,7 @@ export function PersonalTab() {
               </div>
               <div className="mt-3 space-y-1.5">
                 <StatBar label="Körperlich" value={n.koerperlich} color="#34d399" />
-                <StatBar label="Geistig" value={n.geistig} color="#38bdf8" />
+                <StatBar label="Intelligenz" value={n.geistig} color="#38bdf8" />
                 <StatBar label="Linientreue" value={n.linientreue} color="#f472b6" />
               </div>
               <div className="mt-3 flex flex-wrap gap-1.5">

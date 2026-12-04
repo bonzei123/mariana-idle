@@ -68,12 +68,11 @@ export function pickRandomOperableClub<T extends ClubLike>(cscs: T[], rng = Math
   return pool[Math.floor(rng() * pool.length)]
 }
 
-/** Linientreue → Privat-Abfluss; Geistig dämpft. Hart gecappt (Verein muss leben). */
+/** Vorstands-Abzweig: (Linientreue - Intelligenz) / 1000. */
 export function vorstandSiphonShare(npc: NpcLike | undefined): number {
-  if (!npc) return 0.02
-  const treue = npc.linientreue / 100
-  const geist = npc.geistig / 100
-  return clamp(0.015 + treue * 0.12 - geist * 0.025, 0.01, 0.14)
+  if (!npc) return 0.01
+  const raw = (npc.linientreue - npc.geistig) / 1000
+  return clamp(raw, 0, 0.14)
 }
 
 /** Geistig → schnelleres Vereinswachstum. */

@@ -39,7 +39,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
     id: 'ernte',
     label: 'Cure / Trimm',
     description:
-      'Körperlich + Geist: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen.',
+      'Körperlich + Intelligenz: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen.',
     primary: ['koerperlich', 'geistig'],
     maxSlots: 10,
     wageMult: 1.15,
@@ -47,7 +47,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
   {
     id: 'ausgabe',
     label: 'Ausgabe',
-    description: 'Geistig sehr wichtig – Gramm, Tokens, Wartelisten und „Behördenlogik“ rechnen.',
+    description: 'Intelligenz sehr wichtig – Gramm, Tokens, Wartelisten und „Behördenlogik“ rechnen.',
     primary: ['geistig'],
     maxSlots: 10,
     wageMult: 1.2,
