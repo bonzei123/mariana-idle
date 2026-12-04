@@ -971,7 +971,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     else if (offlineMonths >= RATES.offlineFullFeeMonths) feeMult = RATES.offlineMidFeeMult
     const growMult = offlineGrowYieldMult(offlineMonths)
     const accBefore = s.monthAcc
-    s = applyDelta(s, step, feeMult, growMult)
+    s = applyDelta({ ...s, lastTick: s.lastTick + step }, step, feeMult, growMult)
     offlineMonths += Math.floor((accBefore + step) / MONTH_MS)
   }
   // Passiv-Scout nachziehen (Skilltree-Intervall inkl. Tempo-Skill)
@@ -1097,6 +1097,35 @@ function completePipelineJob(s: GameState, now: number): GameState {
   }
 }
 
+function autoHarvestCooldownMs(s: GameState): number {
+  const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
+  const fit =
+    ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.7 + n.geistig * 0.3), 0) /
+    Math.max(1, ernteNpcs.length)
+  let factor = 1 - s.staff.ernter * 0.04 - ernteNpcs.length * 0.035 - fit / 900
+  if (hasShady(s, 'schere_waage')) factor *= 0.9
+  return Math.max(9_000, Math.floor(RATES.autoHarvestCooldownMs * Math.max(0.42, factor)))
+}
+
+function autoCureCooldownMs(s: GameState): number {
+  const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
+  const fit =
+    ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
+    Math.max(1, ernteNpcs.length)
+  let factor = 1 - s.staff.ernter * 0.035 - ernteNpcs.length * 0.03 - fit / 1000
+  if (hasShady(s, 'cure_rack')) factor *= 0.88
+  return Math.max(11_000, Math.floor(RATES.autoCureCooldownMs * Math.max(0.45, factor)))
+}
+
+function autoDispenseCooldownMs(s: GameState): number {
+  const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
+  const fit = ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
+  let factor = 1 - s.staff.ausgabe * 0.03 - ausgabeNpcs.length * 0.03 - fit / 1100
+  if (hasShady(s, 'ausgabe_desk')) factor *= 0.9
+  if (hasShady(s, 'ausgabe_247')) factor *= 0.9
+  return Math.max(12_000, Math.floor(RATES.autoDispenseCooldownMs * Math.max(0.45, factor)))
+}
+
 function applyDelta(
   state: GameState,
   dtMs: number,
@@ -1112,7 +1141,7 @@ function applyDelta(
     npcs: state.npcs.map((n) => ({ ...n })),
   }
 
-  const now = Date.now()
+  const now = state.lastTick
   s = completePipelineJob(s, now)
 
   const monthFrac = dtMs / MONTH_MS
@@ -1141,15 +1170,15 @@ function applyDelta(
     StrainId,
     (typeof STRAINS)[0]
   >
-  // Auto-Ernte nur mit Anbau-Personal; sonst wartet Progress bei 100 % auf manuellen Klick
-  const autoHarvest = anbauNpcs.length > 0 || s.staff.grower > 0
+  // Auto-Ernte läuft über Ernte-Crew (Cooldown), nicht über Anbau.
+  const harvestCrew = ernteNpcs.length > 0 || s.staff.ernter > 0
+  const autoHarvest = harvestCrew
   const rawBlocked =
     !hasTrimCrew && s.cannabisVorrat >= RATES.rawStockAutoHarvestSoftcapG
 
   for (const room of s.rooms) {
     if (!canGrow) break
     if (!room.unlocked) continue
-    const def = GROW_ROOMS.find((g) => g.id === room.id)!
     const strain = strainMap[room.strainId] ?? strainMap.hecke
     const cycle = strain.cycleMs / Math.max(0.15, growSpeed)
     if (autoHarvest || room.progress < 1) {
@@ -1159,42 +1188,46 @@ function applyDelta(
       ? Math.min(1, room.moldRiskVisual + monthFrac * 0.25)
       : Math.max(0, room.moldRiskVisual - monthFrac * 0.4)
 
-    if (autoHarvest && room.progress >= 1) {
-      if (rawBlocked) {
-        // Roh-Stau: warten bis getrimmt – kein Offline-Kilo-Berg
-        room.progress = Math.min(room.progress, 0.995)
-        continue
-      }
-      const cycles = Math.floor(room.progress)
-      room.progress -= cycles
-      const harvested = harvestRoomYield(s, room, def, cycles)
-      s = harvested.next
-      let yieldG = harvested.yieldG * growYieldMult
-      s.chargeQuality = applyQualityAfterHarvest(s.chargeQuality, {
-        mold: harvested.molded,
-        saveOnVent: room.saveOnVent,
-        good: !harvested.molded && yieldG > 0,
-      })
-      if (hasShady(s, 'quality_lab') && yieldG > 0) {
-        s.chargeQuality = clamp(s.chargeQuality + 1.5 * cycles, 0, 100)
-      }
-      s.cannabisVorrat += yieldG
-      if (cycles > 0 && yieldG > 0) {
-        s.log = pushLog(
-          s,
-          `${LOG_TEMPLATES.harvest(yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
-          'info',
-        )
-      }
-      if (strain.id === 'goettinger') {
-        s.vertrauen = clamp(s.vertrauen + 0.3 * cycles, 0, 100)
-      }
-    } else if (!autoHarvest && room.progress > 1) {
+    if (!autoHarvest && room.progress > 1) {
       room.progress = 1
     }
   }
 
-  // Trim & distribute – ohne Personal kaum Auto; NPCs skalieren stark
+  // Auto-Ernte in Intervallen (länger als manuell), ein Batch je Tick
+  if (autoHarvest) {
+    const nextAt = s.cooldowns.autoHarvest ?? 0
+    if (now >= nextAt) {
+      const readyRooms = s.rooms.filter((r) => r.unlocked && r.progress >= 1)
+      if (readyRooms.length > 0 && !rawBlocked) {
+        const room = readyRooms.sort((a, b) => b.progress - a.progress)[0]
+        const def = GROW_ROOMS.find((g) => g.id === room.id)!
+        const cycles = Math.max(1, Math.floor(room.progress))
+        room.progress = Math.max(0, room.progress - cycles)
+        const harvested = harvestRoomYield(s, room, def, cycles)
+        s = harvested.next
+        const yieldG = harvested.yieldG * growYieldMult
+        s.chargeQuality = applyQualityAfterHarvest(s.chargeQuality, {
+          mold: harvested.molded,
+          saveOnVent: room.saveOnVent,
+          good: !harvested.molded && yieldG > 0,
+        })
+        if (hasShady(s, 'quality_lab') && yieldG > 0) {
+          s.chargeQuality = clamp(s.chargeQuality + 1.5 * cycles, 0, 100)
+        }
+        s.cannabisVorrat += yieldG
+        if (yieldG > 0) {
+          s.log = pushLog(
+            s,
+            `${LOG_TEMPLATES.harvest(yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
+            'info',
+          )
+        }
+      }
+      s.cooldowns.autoHarvest = now + autoHarvestCooldownMs(s)
+    }
+  }
+
+  // Cure/Dispense über getrennte Auto-Cooldowns (länger als manuell)
   const ernteStat =
     ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
     Math.max(1, ernteNpcs.length)
@@ -1203,27 +1236,38 @@ function applyDelta(
   let trimBase = hasTrimCrew ? RATES.trimCapacityBase : RATES.trimCapacityBase * 0.08
   if (hasShady(s, 'cure_rack')) trimBase *= 1.35
   if (hasShady(s, 'schere_waage')) trimBase *= 1.12
-  const trimCap =
-    (trimBase +
-      s.staff.ernter * RATES.trimCapacityBase * 0.28 +
-      ernteNpcs.length * RATES.trimCapacityBase * 0.32 * (0.45 + ernteStat / 160)) *
-    monthFrac
-  const canTrim = Math.min(s.cannabisVorrat, trimCap)
-  s.cannabisVorrat -= canTrim
-  s.trimmedBuffer += canTrim
+  const trimBatch =
+    trimBase +
+    s.staff.ernter * RATES.trimCapacityBase * 0.28 +
+    ernteNpcs.length * RATES.trimCapacityBase * 0.32 * (0.45 + ernteStat / 160)
+  if (hasTrimCrew) {
+    const nextAt = s.cooldowns.autoCure ?? 0
+    if (now >= nextAt && s.cannabisVorrat > 0) {
+      const canTrim = Math.min(s.cannabisVorrat, Math.max(5, trimBatch))
+      s.cannabisVorrat -= canTrim
+      s.trimmedBuffer += canTrim
+      s.cooldowns.autoCure = now + autoCureCooldownMs(s)
+    }
+  }
 
   const season = getSeason(s)
   let distBase = hasDistCrew ? RATES.distributionCapacityBase : RATES.distributionCapacityBase * 0.08
   if (hasShady(s, 'ausgabe_desk')) distBase *= 1.4
   if (hasShady(s, 'ausgabe_247')) distBase *= 1.2
   if (hasShady(s, 'retail_flow')) distBase *= 1.25
-  const distCap =
+  const distBatch =
     (distBase +
       s.staff.ausgabe * RATES.distributionCapacityBase * 0.26 +
       ausgabeNpcs.length * RATES.distributionCapacityBase * 0.34 * (0.4 + ausgabeStat / 140)) *
-    monthFrac *
     season.demandMult
-  const distributed = Math.min(s.trimmedBuffer, distCap)
+  let distributed = 0
+  if (hasDistCrew) {
+    const nextAt = s.cooldowns.autoDispense ?? 0
+    if (now >= nextAt && s.trimmedBuffer > 0) {
+      distributed = Math.min(s.trimmedBuffer, Math.max(6, distBatch))
+      s.cooldowns.autoDispense = now + autoDispenseCooldownMs(s)
+    }
+  }
   s.trimmedBuffer -= distributed
   if (distributed > 0) {
     let euroPerG = RATES.distributeEuroPerGram

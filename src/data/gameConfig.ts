@@ -96,6 +96,10 @@ export const RATES = {
    * (sonst stapelt Offline/AFK Rohkilo).
    */
   rawStockAutoHarvestSoftcapG: 420,
+  /** Auto-Loop: immer langsamer als manuell, NPC-Stats verkürzen */
+  autoHarvestCooldownMs: 24_000,
+  autoCureCooldownMs: 28_000,
+  autoDispenseCooldownMs: 32_000,
   /** Offline: Ernte-Ertrag zusätzlich dämpfen (Monate = elapsed/MONTH_MS) */
   offlineGrowFullMonths: 1,
   offlineGrowMidMonths: 6,
