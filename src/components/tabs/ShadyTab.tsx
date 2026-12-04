@@ -12,7 +12,7 @@ import { BLACKBOX_RATES } from '../../data/systemsConfig'
 import { getSiphonPreview, useGameStore } from '../../store/gameStore'
 import { GmbHBriefcase } from '../CannabisIcons'
 
-const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 
 type TreeMetrics = { nodeW: number; nodeH: number; colGap: number; rowGap: number }
 
@@ -99,8 +99,8 @@ export function ShadyTab() {
           <div>
             <h2 className="font-display text-lg font-bold text-amber-300">Skilltree</h2>
             <p className="mt-1 text-sm text-emerald-200/60">
-              Sieben Pfade. Tiers öffnen mit der Imperiums-Mitgliederzahl (~1000er-Schritte).
-              Scouting erst unter Büro ab Tier I / 1000 Mitgl.
+              Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Scouting unter Büro ab Tier I.
+              Akquise-Pfad bufft den Knospen-Klick und illegale Passiv-Werbung.
             </p>
           </div>
         </div>

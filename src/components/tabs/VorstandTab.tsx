@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CLICK_ACTIONS, MILESTONES, TABS, UI_COPY } from '../../data/gameConfig'
+import {
+  CLICK_ACTIONS,
+  MILESTONES,
+  TABS,
+  UI_COPY,
+  akquiseCooldownMult,
+  akquiseFiveChance,
+  akquiseTokenMult,
+} from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
 import { totalEmpireMembers } from '../../store/vereinLogic'
 import { ParticleLeaf, ResinousBud, VereinStamp } from '../CannabisIcons'
@@ -73,11 +81,15 @@ export function VorstandTab() {
 
   const now = Date.now()
   const cdLeft = Math.max(0, (cooldowns.werbung ?? 0) - now)
-  const cdTotal =
-    CLICK_ACTIONS.werbung.cooldownMs * (shadyOwned.includes('click_desk') ? 0.75 : 1)
+  const cdTotal = CLICK_ACTIONS.werbung.cooldownMs * akquiseCooldownMult(shadyOwned)
   const cdFrac = cdLeft / cdTotal
-  const lastAkquise = log.find((l) => l.text.startsWith('Akquise:'))
+  const lastAkquise = log.find(
+    (l) => l.text.startsWith('Akquise:') || l.text.startsWith('5er-Akquise'),
+  )
   const empire = totalEmpireMembers(cscs)
+  const fivePct = Math.round(akquiseFiveChance(shadyOwned) * 100)
+  const tokenMult = akquiseTokenMult(shadyOwned)
+  const hasIllegal = shadyOwned.includes('aq_illegal')
 
   return (
     <div className="space-y-4">
@@ -86,13 +98,18 @@ export function VorstandTab() {
           {UI_COPY.vereinName} · Zentrale
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Hier gelten Skills und globale Einstellungen für alle CSCs. Der einzige manuelle Klick ist
-          Mitglieder-Akquise – das neue Mitglied landet zufällig bei einem deiner Vereine.
+          Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Skillpfad{' '}
+          <span className="text-orange-300">Akquise</span> verkürzt Cooldown, erhöht Token und
+          schaltet 5er-Treffer sowie illegale Passiv-Werbung frei.
         </p>
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
           <span>{cscs.length} CSC(s)</span>
           <span>Struktur-Punkte: {strukturPunkte}</span>
+          <span>CD ×{akquiseCooldownMult(shadyOwned).toFixed(2)}</span>
+          <span>Token ×{tokenMult.toFixed(2)}</span>
+          {fivePct > 0 && <span className="text-amber-300">5er {fivePct}%</span>}
+          {hasIllegal && <span className="text-rose-300">Illegale Werbung an</span>}
           {shadyOwned.includes('auto_stammtisch') && <span>Auto-Stammtisch an</span>}
           {shadyOwned.includes('auto_satzung') && <span>Notar-Bot an</span>}
         </div>

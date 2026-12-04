@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 13
+export const SAVE_VERSION = 14
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -48,6 +48,14 @@ export const RATES = {
   clickTokenBonus: 22,
   clickVertrauenGain: 3,
   clickStrukturGain: 1,
+  /** Illegale Werbung (Akquise-Pfad): lange Intervalle */
+  illegalAdIntervalMs: 18 * 60 * 1000,
+  illegalAdIntervalSpamMult: 0.65,
+  illegalAdIntervalFunnelMult: 0.55,
+  illegalAdChance: 0.42,
+  illegalAdMembersMin: 1,
+  illegalAdMembersMax: 3,
+  illegalAdVerdacht: 2.2,
   vertrauenDecayPerMonth: 1.2,
   verdachtIdlePerMonth: 0.12,
   /** Ab diesen Schwellen greifen Monatsstrafen / Krisen-Boost */
@@ -549,7 +557,7 @@ export const STAFF: StaffDef[] = [
 
 export const LAWYER_QUIT_SHADY_LEVEL = 6
 
-export type ShadyPath = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g'
+export type ShadyPath = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h'
 
 export interface ShadyUpgradeDef {
   id: string
@@ -1321,6 +1329,127 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 0,
     unlockAtMitglieder: 4000,
   },
+
+  // ─── Pfad H · Akquise (Mariana-Funnel) ───
+  {
+    id: 'aq_whatsapp',
+    path: 'h',
+    name: 'WhatsApp-Broadcastliste',
+    description:
+      '„Alle rein, niemand raus.“ Akquise-Cooldown −10 %. Status: „Noch Plätze frei (wirklich).“',
+    cost: 9_500,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 0,
+  },
+  {
+    id: 'aq_beitritt',
+    path: 'h',
+    name: 'Beitritts-Paket Gold',
+    description:
+      'Token-Vorauszahlung +35 %. Im Flyer steht „freiwillig“, im Kleingedruckten „sofort fällig“.',
+    cost: 11_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 1,
+  },
+  {
+    id: 'aq_schnell',
+    path: 'h',
+    name: 'Türsteher mit Klemmbrett',
+    description:
+      'Cooldown −15 %. Wer zögert, steht schon auf der Liste – „Nur zur Sicherheit.“',
+    cost: 28_000,
+    requires: ['aq_whatsapp'],
+    shadyPoints: 2,
+    tier: 1,
+    branch: 0,
+  },
+  {
+    id: 'aq_token2',
+    path: 'h',
+    name: 'Jahresbeitrag im Kleingedruckten',
+    description:
+      'Akquise-Token +40 %. Die Rechnung kommt, bevor das Willkommenspaket ankommt.',
+    cost: 32_000,
+    requires: ['aq_beitritt'],
+    shadyPoints: 2,
+    tier: 1,
+    branch: 1,
+  },
+  {
+    id: 'aq_fuenfer',
+    path: 'h',
+    name: 'Gruppenanmeldung',
+    description:
+      '12 % Chance auf 5er-Akquise. Fünf Freunde, ein Formular, eine Ausrede für die Warteliste.',
+    cost: 75_000,
+    requires: ['aq_schnell', 'aq_token2'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 0,
+  },
+  {
+    id: 'aq_cd3',
+    path: 'h',
+    name: 'Cold-Call-Skript',
+    description:
+      'Cooldown −18 %. Skript Seite 1: „Haben Sie schon von unserem sozialen Projekt gehört?“',
+    cost: 70_000,
+    requires: ['aq_schnell'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 1,
+  },
+  {
+    id: 'aq_fuenfer2',
+    path: 'h',
+    name: 'Busladung Probemitglieder',
+    description:
+      '+18 % Chance auf 5er-Akquise. Der Bus hält „zufällig“ vor dem CSC – und fährt voll wieder los.',
+    cost: 160_000,
+    requires: ['aq_fuenfer'],
+    shadyPoints: 3,
+    tier: 3,
+    branch: 0,
+  },
+  {
+    id: 'aq_illegal',
+    path: 'h',
+    name: 'Illegale Plakatierung',
+    description:
+      'Passiv alle ~18 Min Chance auf Mitglieder – ohne Klick. StA bekommt mit. „Öffentliches Interesse.“',
+    cost: 190_000,
+    requires: ['aq_cd3', 'aq_fuenfer'],
+    shadyPoints: 3,
+    tier: 3,
+    branch: 1,
+  },
+  {
+    id: 'aq_spam',
+    path: 'h',
+    name: 'Dark-Social Kampagne',
+    description:
+      'Illegale Werbung häufiger (−35 % Intervall), etwas mehr Mitglieder – und mehr Verdacht.',
+    cost: 320_000,
+    requires: ['aq_illegal'],
+    shadyPoints: 3,
+    tier: 4,
+    branch: 1,
+  },
+  {
+    id: 'aq_mariana_funnel',
+    path: 'h',
+    name: 'Mariana-Funnel',
+    description:
+      'Meisterklasse: kürzerer CD, mehr Token, höhere 5er-Chance, schnellere Illegal-Werbung. „Community first.“',
+    cost: 750_000,
+    requires: ['aq_fuenfer2', 'aq_spam'],
+    shadyPoints: 5,
+    tier: 4,
+    branch: 0,
+    unlockAtMitglieder: 4000,
+  },
 ]
 
 export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string; color: string }> = {
@@ -1331,6 +1460,44 @@ export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string
   e: { title: 'Leadership', short: 'Lead', color: '#f472b6' },
   f: { title: 'Produktion', short: 'Grow', color: '#86efac' },
   g: { title: 'Cluster / Zellen', short: 'Cluster', color: '#fca5a5' },
+  h: { title: 'Akquise', short: 'Akquise', color: '#fdba74' },
+}
+
+/** Akquise-Cooldown-Multiplikator (mit älteren Büro-Skills gestapelt). */
+export function akquiseCooldownMult(shadyOwned: string[]): number {
+  let m = 1
+  if (shadyOwned.includes('click_desk')) m *= 0.75
+  if (shadyOwned.includes('aq_whatsapp')) m *= 0.9
+  if (shadyOwned.includes('aq_schnell')) m *= 0.85
+  if (shadyOwned.includes('aq_cd3')) m *= 0.82
+  if (shadyOwned.includes('aq_mariana_funnel')) m *= 0.9
+  return Math.max(0.28, m)
+}
+
+/** Token-/Geld-Multiplikator bei Akquise-Klick. */
+export function akquiseTokenMult(shadyOwned: string[]): number {
+  let m = 1
+  if (shadyOwned.includes('tokenupsell')) m *= 2
+  if (shadyOwned.includes('aq_beitritt')) m *= 1.35
+  if (shadyOwned.includes('aq_token2')) m *= 1.4
+  if (shadyOwned.includes('aq_mariana_funnel')) m *= 1.15
+  return m
+}
+
+/** Chance, dass ein Klick 5 Mitglieder bringt (statt 1–2). */
+export function akquiseFiveChance(shadyOwned: string[]): number {
+  let c = 0
+  if (shadyOwned.includes('aq_fuenfer')) c += 0.12
+  if (shadyOwned.includes('aq_fuenfer2')) c += 0.18
+  if (shadyOwned.includes('aq_mariana_funnel')) c += 0.08
+  return Math.min(0.48, c)
+}
+
+export function illegalAdIntervalMs(shadyOwned: string[]): number {
+  let ms = RATES.illegalAdIntervalMs
+  if (shadyOwned.includes('aq_spam')) ms *= RATES.illegalAdIntervalSpamMult
+  if (shadyOwned.includes('aq_mariana_funnel')) ms *= RATES.illegalAdIntervalFunnelMult
+  return Math.max(6 * 60 * 1000, ms)
 }
 
 /** Parallele CSC-Zellen in Hallen (Pfad Cluster). */
@@ -1496,6 +1663,8 @@ export const LOG_TEMPLATES = {
     club
       ? `Akquise: +${n} für ${club}. Token +${token.toFixed(0)} € in die Gesamtvereins-Kasse.`
       : `+${n} Mitglieder angeworben. Token +${token.toFixed(0)} € in die Vereinskasse.`,
+  illegalAd: (n: number, club: string, heat: number) =>
+    `Illegale Werbung: +${n} für ${club}. StA +${heat.toFixed(1)} („öffentliches Interesse“).`,
   clickStammtisch: (v: number) => `Video-Stammtisch: Vertrauen +${v.toFixed(0)} %. Mikrofon aus, Applaus an.`,
   clickSatzung: (p: number) => `Satzungsparagraph umformuliert: +${p} Struktur-Punkt(e).`,
   monthIncome: (fee: number, members: number) =>

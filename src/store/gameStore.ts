@@ -26,11 +26,15 @@ import {
   STRAINS,
   TABS,
   TICK_MS,
+  akquiseCooldownMult,
+  akquiseFiveChance,
+  akquiseTokenMult,
   clamp,
   clusterCellCount,
   clusterRentMult,
   formatEuro,
   getBranchSlot,
+  illegalAdIntervalMs,
   skillTierUnlockAt,
   staffCost,
   type CrisisId,
@@ -240,6 +244,8 @@ export interface GameState {
   /** Passives Mitglieder-Scouting freigeschaltet */
   scoutUnlocked: boolean
   lastPassiveScoutAt: number
+  /** Illegale Plakatierung / Dark-Social (Akquise-Pfad) */
+  lastIllegalAdAt: number
   uiToast: UiToast | null
   settings: UiSettings
 }
@@ -468,6 +474,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     activeCscId: starter.id,
     scoutUnlocked: false,
     lastPassiveScoutAt: now,
+    lastIllegalAdAt: now,
     uiToast: null,
     settings: { reducedMotion: false, tickSpeed: 1 },
     ...overrides,
@@ -535,6 +542,50 @@ function tryPassiveScout(s: GameState, now: number): GameState {
     s,
     `${LOG_TEMPLATES.scout(npc.name)}${note} → ${target.name} · Slots ${used + 1}/${caps}`,
     'info',
+  )
+  return s
+}
+
+/** Illegale Plakatierung / Dark-Social: seltene passive Mitglieder. */
+function tryPassiveIllegalAd(s: GameState, now: number): GameState {
+  if (!hasShady(s, 'aq_illegal')) return s
+  const interval = illegalAdIntervalMs(s.shadyOwned)
+  if (now - s.lastIllegalAdAt < interval) return s
+  s.lastIllegalAdAt = now
+  if (Math.random() >= RATES.illegalAdChance) {
+    s.log = pushLog(s, 'Illegale Werbung: Plakate hängen – niemand kam.', 'info')
+    return s
+  }
+  const open = s.cscs.filter((c) => clubCanOperate(c) && c.members < MAX_MEMBERS_PER_CSC)
+  const club = open.length
+    ? open[Math.floor(Math.random() * open.length)]
+    : pickRandomOperableClub(s.cscs)
+  if (!club || !clubCanOperate(club) || club.members >= MAX_MEMBERS_PER_CSC) {
+    s.log = pushLog(s, 'Illegale Werbung: alle CSCs voll – nur StA hat zugeschaut.', 'warn')
+    s.verdacht = clamp(s.verdacht + RATES.illegalAdVerdacht * 0.5, 0, 100)
+    return s
+  }
+  let maxN = RATES.illegalAdMembersMax
+  if (hasShady(s, 'aq_spam')) maxN += 1
+  if (hasShady(s, 'aq_mariana_funnel')) maxN += 1
+  const room = MAX_MEMBERS_PER_CSC - club.members
+  const n = Math.min(
+    room,
+    RATES.illegalAdMembersMin +
+      Math.floor(Math.random() * (maxN - RATES.illegalAdMembersMin + 1)),
+  )
+  if (n <= 0) return s
+  s.cscs = s.cscs.map((c) =>
+    c.id === club.id ? { ...c, members: clampCscMembers(c.members + n) } : c,
+  )
+  s.mitglieder = syncMitgliederFromClubs(s.cscs)
+  let heat = RATES.illegalAdVerdacht
+  if (hasShady(s, 'aq_spam')) heat *= 1.35
+  s.verdacht = clamp(s.verdacht + heat, 0, 100)
+  s.log = pushLog(
+    s,
+    LOG_TEMPLATES.illegalAd(n, club.name, heat),
+    'shady',
   )
   return s
 }
@@ -722,6 +773,7 @@ function migrateSave(raw: unknown): GameState | null {
     activeCscId: data.activeCscId ?? 'csc-starter',
     scoutUnlocked: (data.shadyOwned ?? []).includes('auto_scout'),
     lastPassiveScoutAt: (data as Partial<GameState>).lastPassiveScoutAt ?? Date.now(),
+    lastIllegalAdAt: (data as Partial<GameState>).lastIllegalAdAt ?? Date.now(),
     uiToast: null,
     settings: {
       reducedMotion: !!(data as Partial<GameState>).settings?.reducedMotion,
@@ -861,6 +913,17 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
       if (added?.vorstandKandidat) scoutKandidaten += 1
     } else if (beforeUsed >= beforeCaps) {
       scoutBlocked += 1
+    }
+  }
+  // Illegale Werbung offline nachziehen (seltene Intervalle)
+  if (hasShady(s, 'aq_illegal')) {
+    let adCursor = s.lastIllegalAdAt || scoutEnd - elapsedMs
+    let adGuard = 0
+    while (adGuard++ < 80) {
+      const adInterval = illegalAdIntervalMs(s.shadyOwned)
+      if (adCursor + adInterval > scoutEnd) break
+      adCursor += adInterval
+      s = tryPassiveIllegalAd({ ...s, lastIllegalAdAt: adCursor - adInterval }, adCursor)
     }
   }
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
@@ -1551,6 +1614,7 @@ export const useGameStore = create<Store>((set, get) => ({
     // lastTick nur um simulierte dt vorrücken (nicht auf wall-clock springen)
     let s = applyDelta({ ...state, lastTick: state.lastTick + dt }, dt)
     s = tryPassiveScout(s, now)
+    s = tryPassiveIllegalAd(s, now)
 
     // Crisis spawn
     if (!s.activeCrisis && now - s.lastCrisisCheck > RATES.crisisCheckEveryMs) {
@@ -1623,16 +1687,19 @@ export const useGameStore = create<Store>((set, get) => ({
       return
     }
 
-    const min = RATES.clickMitgliederMin
-    const max = RATES.clickMitgliederMax + Math.floor(s.finanzhaiLevel / 3)
     const room = MAX_MEMBERS_PER_CSC - club.members
-    const n = Math.min(
-      room,
-      min + Math.floor(Math.random() * (max - min + 1)),
-    )
+    const fiveChance = akquiseFiveChance(s.shadyOwned)
+    let n: number
+    if (fiveChance > 0 && Math.random() < fiveChance) {
+      n = Math.min(room, 5)
+    } else {
+      const min = RATES.clickMitgliederMin
+      const max = RATES.clickMitgliederMax + Math.floor(s.finanzhaiLevel / 3)
+      n = Math.min(room, min + Math.floor(Math.random() * (max - min + 1)))
+    }
     if (n <= 0) return
-    const tokenBase = RATES.clickTokenBonus * n
-    const token = hasShady(s, 'tokenupsell') ? tokenBase * 2 : tokenBase
+    const token =
+      RATES.clickTokenBonus * n * akquiseTokenMult(s.shadyOwned)
     const cscs = s.cscs.map((c) =>
       c.id === club.id ? { ...c, members: clampCscMembers(c.members + n) } : c,
     )
@@ -1642,8 +1709,8 @@ export const useGameStore = create<Store>((set, get) => ({
         id: floatSeq++,
         x,
         y,
-        text: `+${n} → ${club.name}`,
-        color: '#10b981',
+        text: n >= 5 ? `5er! +${n} → ${club.name}` : `+${n} → ${club.name}`,
+        color: n >= 5 ? '#fbbf24' : '#10b981',
       },
       {
         id: floatSeq++,
@@ -1654,16 +1721,22 @@ export const useGameStore = create<Store>((set, get) => ({
       },
     ]
 
-    const cd =
-      CLICK_ACTIONS.werbung.cooldownMs * (hasShady(s, 'click_desk') ? 0.75 : 1)
+    const cd = CLICK_ACTIONS.werbung.cooldownMs * akquiseCooldownMult(s.shadyOwned)
     set({
       mitglieder,
       cscs,
       vereinKasse: s.vereinKasse + token,
       cooldowns: { ...s.cooldowns, werbung: now + cd },
-      log: pushLog(s, LOG_TEMPLATES.clickWerbung(n, token, club.name), 'money'),
+      log: pushLog(
+        s,
+        n >= 5
+          ? `5er-Akquise: +${n} für ${club.name}. Token +${token.toFixed(0)} €.`
+          : LOG_TEMPLATES.clickWerbung(n, token, club.name),
+        'money',
+      ),
       floating: [...floating, ...s.floating].slice(0, 20),
       clickPulse: s.clickPulse + 1,
+      uiToast: n >= 5 ? makeToast(`5er-Akquise → ${club.name}`, 'shady') : s.uiToast,
     })
   },
 
@@ -1902,6 +1975,7 @@ export const useGameStore = create<Store>((set, get) => ({
       scoutUnlocked: nextOwned.includes('auto_scout'),
       lastPassiveScoutAt:
         id === 'auto_scout' ? Date.now() : s.lastPassiveScoutAt,
+      lastIllegalAdAt: id === 'aq_illegal' ? Date.now() : s.lastIllegalAdAt,
       uiToast: makeToast(`Skill aktiv: ${def.name}`, 'shady'),
       log: pushLog(s, msg, 'shady'),
     })
