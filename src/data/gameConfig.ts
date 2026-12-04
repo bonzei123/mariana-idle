@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 14
+export const SAVE_VERSION = 15
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -156,6 +156,10 @@ export const RATES = {
   scoutUnlockCost: 8_500,
   scoutUnlockMinMitglieder: 28,
   scoutIntervalMs: 5 * 60 * 1000,
+  /** Manuelles Scouting (Tier 0) – langer CD, bricht Hardlock vor Expansion */
+  manualScoutCooldownMs: 10 * 60 * 1000,
+  /** Manuell: etwas höhere Trefferchance als Passiv-Basis */
+  manualScoutChance: 0.72,
   /** scout_tempo: Intervall-Multiplikator */
   scoutTempoMult: 0.65,
   /** scout_radar: Chance- und Kandidaten-Boost */
@@ -677,6 +681,17 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
 
   // ─── Pfad B · Mitglieder & Büro ───
   {
+    id: 'manual_scout',
+    path: 'b',
+    name: 'Mitglieder-Scouting (manuell)',
+    description:
+      'Button im Personal-Tab: langer Cooldown (~10 Min), findet NPCs/Kandidaten. Brauchst du für den 2. CSC.',
+    cost: 14_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 0,
+  },
+  {
     id: 'autoverlaengerung',
     path: 'b',
     name: 'Kündigungs-Labyrinth',
@@ -684,7 +699,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     cost: 12_000,
     shadyPoints: 1,
     tier: 0,
-    branch: 0,
+    branch: 1,
   },
   {
     id: 'click_desk',
@@ -694,16 +709,16 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     cost: 18_000,
     shadyPoints: 1,
     tier: 0,
-    branch: 1,
+    branch: 2,
   },
   {
     id: 'auto_scout',
     path: 'b',
-    name: 'Mitglieder-Scouting',
+    name: 'Passiv-Scouting',
     description:
-      'Schaltet passives Scouting frei (~alle 5 Min). Erst ab ~1000 Mitgl. (Tier I) – du brauchst Expansion.',
+      'Automatisches Scouting (~alle 5 Min). Ab 1000 Mitgl. – nachdem du per manuellem Scout expandiert hast.',
     cost: 45_000,
-    requires: ['autoverlaengerung'],
+    requires: ['manual_scout'],
     shadyPoints: 2,
     tier: 1,
     branch: 0,
@@ -1690,6 +1705,8 @@ export const LOG_TEMPLATES = {
     `KI-Agent übernimmt ${name}. Kein geeigneter linientreuer Mensch – Algorithmus springt ein.`,
   scout: (names: string) => `Passiv-Scout: entdeckt ${names}.`,
   scoutMiss: () => `Passiv-Scout: diesmal niemand Brauchbares in der Mitgliedschaft.`,
+  manualScout: (names: string) => `Manuell-Scout: entdeckt ${names}.`,
+  manualScoutMiss: () => `Manuell-Scout: diesmal niemand – Klemmbrett bleibt leer.`,
   scoutDismiss: (name: string, trust: number) =>
     `${name} abgelehnt und weggeschickt. Vertrauen −${trust} %.`,
   assignNpc: (name: string, role: string) => `${name} positioniert als ${role}.`,

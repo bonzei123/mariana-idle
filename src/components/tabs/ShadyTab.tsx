@@ -99,8 +99,8 @@ export function ShadyTab() {
           <div>
             <h2 className="font-display text-lg font-bold text-amber-300">Skilltree</h2>
             <p className="mt-1 text-sm text-emerald-200/60">
-              Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Scouting unter Büro ab Tier I.
-              Akquise bufft den Klick; Illegale Plakatierung triggert dieselbe Akquise automatisch.
+              Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Manuell-Scout = Büro Tier 0;
+              Passiv-Scout ab 1000. Akquise bufft den Klick; illegale Plakatierung = Auto-Akquise.
             </p>
           </div>
         </div>

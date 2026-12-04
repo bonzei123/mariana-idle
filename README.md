@@ -39,7 +39,7 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Menü: Speichern / Export / Import / Optionen / Prestige / Komplett-Reset (2× Bestätigung)
 - Offline-Nachrechnung mit Übersicht (gedämpft, Softcap auf Privat-Zinsen)
 - Skilltree: GmbH, Büro, Cover, Malta, Leadership, Produktion, Cluster, **Akquise**
-- Skill-Tiers nach Mitgliederzahl (~1000er); Scouting erst ab Tier I / 1000 Mitgl.
+- Skill-Tiers nach Mitgliederzahl (~1000er); Manuell-Scout Tier 0, Passiv ab 1000 Mitgl.
 - CSC-Expansion ab 500 Mitgl.; Hallen skalieren, Keller softcapt
 - NPCs/Staff skalieren Grow, Trimm und Ausgabe spürbar; Hallen & Sorten lohnen sich
 - Siphon mit Kassen-Reserve (Verein kann große Upgrades ansparen)

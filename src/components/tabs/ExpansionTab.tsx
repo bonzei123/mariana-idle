@@ -48,8 +48,9 @@ export function ExpansionTab() {
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
           Expansion erst ab 500 Imperiums-Mitgliedern. Weitere CSCs brauchen einen freien{' '}
-          <span className="text-pink-300">Vorstandskandidaten</span> (Scouting: Skilltree Büro ab
-          1000 Mitgl.). Cluster-Skills lassen mehrere CSCs eine Halle teilen.
+          <span className="text-pink-300">Vorstandskandidaten</span> – den findest du per{' '}
+          <span className="text-amber-300">manuellem Scouting</span> (Büro, Tier 0). Passiv erst ab
+          1000. Cluster-Skills lassen mehrere CSCs eine Halle teilen.
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-200">

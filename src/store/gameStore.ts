@@ -268,6 +268,8 @@ interface GameActions {
   manualTrim: () => void
   /** Manuell an Mitglieder ausgeben */
   manualDispense: () => void
+  /** Manuelles Scouting (Tier-0-Skill, langer Cooldown) */
+  manualScout: () => void
   hireStaff: (id: StaffId) => void
   buyShady: (id: string) => void
   foundBranch: () => void
@@ -494,32 +496,13 @@ export function effectiveScoutChance(state: GameState): number {
   return Math.min(0.92, hasShady(state, 'scout_radar') ? base * RATES.scoutRadarChanceMult : base)
 }
 
-function tryPassiveScout(s: GameState, now: number): GameState {
-  // Scouting nur über Skilltree (auto_scout) – NPCs gehören zu einem CSC
-  if (!hasShady(s, 'auto_scout')) return s
-  const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId)
-  if (!target) {
-    if (now - s.lastPassiveScoutAt >= effectiveScoutIntervalMs(s)) {
-      s.lastPassiveScoutAt = now
-      s.log = pushLog(
-        s,
-        'Passiv-Scout: kein CSC mit freien Mitarbeiter-Slots. Wegschicken oder wachsen lassen.',
-        'warn',
-      )
-    }
-    return s
-  }
+function spawnScoutNpc(
+  s: GameState,
+  now: number,
+  target: { id: string; name: string; members: number },
+): { s: GameState; npc: MemberNpc; caps: number; used: number } {
   const caps = staffSlotsForMembers(target.members)
   const used = usedStaffSlotsOnCsc(s.npcs, target.id)
-  const interval = effectiveScoutIntervalMs(s)
-  if (now - s.lastPassiveScoutAt < interval) return s
-
-  s.lastPassiveScoutAt = now
-  if (Math.random() >= effectiveScoutChance(s)) {
-    s.log = pushLog(s, LOG_TEMPLATES.scoutMiss(), 'info')
-    return s
-  }
-
   const kandidatChance = hasShady(s, 'scout_radar')
     ? Math.min(0.35, RATES.vorstandKandidatChance * RATES.scoutRadarKandidatMult)
     : RATES.vorstandKandidatChance
@@ -536,11 +519,44 @@ function tryPassiveScout(s: GameState, now: number): GameState {
     role: 'idle',
     assignedCscId: target.id,
   }
-  s.npcs = [...s.npcs, npc]
-  const note = npc.vorstandKandidat ? ` · Vorstandskandidat!` : ''
+  return {
+    s: { ...s, npcs: [...s.npcs, npc] },
+    npc,
+    caps,
+    used,
+  }
+}
+
+function tryPassiveScout(s: GameState, now: number): GameState {
+  // Passiv nur mit auto_scout
+  if (!hasShady(s, 'auto_scout')) return s
+  const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId)
+  if (!target) {
+    if (now - s.lastPassiveScoutAt >= effectiveScoutIntervalMs(s)) {
+      s.lastPassiveScoutAt = now
+      s.log = pushLog(
+        s,
+        'Passiv-Scout: kein CSC mit freien Mitarbeiter-Slots. Wegschicken oder wachsen lassen.',
+        'warn',
+      )
+    }
+    return s
+  }
+  const interval = effectiveScoutIntervalMs(s)
+  if (now - s.lastPassiveScoutAt < interval) return s
+
+  s.lastPassiveScoutAt = now
+  if (Math.random() >= effectiveScoutChance(s)) {
+    s.log = pushLog(s, LOG_TEMPLATES.scoutMiss(), 'info')
+    return s
+  }
+
+  const spawned = spawnScoutNpc(s, now, target)
+  s = spawned.s
+  const note = spawned.npc.vorstandKandidat ? ` · Vorstandskandidat!` : ''
   s.log = pushLog(
     s,
-    `${LOG_TEMPLATES.scout(npc.name)}${note} → ${target.name} · Slots ${used + 1}/${caps}`,
+    `${LOG_TEMPLATES.scout(spawned.npc.name)}${note} → ${target.name} · Slots ${spawned.used + 1}/${spawned.caps}`,
     'info',
   )
   return s
@@ -793,7 +809,9 @@ function migrateSave(raw: unknown): GameState | null {
     tutorialStartAt: data.tutorialStartAt ?? Date.now(),
     tutorialDismissed: data.tutorialDismissed ?? [],
     activeCscId: data.activeCscId ?? 'csc-starter',
-    scoutUnlocked: (data.shadyOwned ?? []).includes('auto_scout'),
+    scoutUnlocked:
+      (data.shadyOwned ?? []).includes('manual_scout') ||
+      (data.shadyOwned ?? []).includes('auto_scout'),
     lastPassiveScoutAt: (data as Partial<GameState>).lastPassiveScoutAt ?? Date.now(),
     lastIllegalAdAt: (data as Partial<GameState>).lastIllegalAdAt ?? Date.now(),
     uiToast: null,
@@ -802,15 +820,17 @@ function migrateSave(raw: unknown): GameState | null {
       tickSpeed: Math.min(2, Math.max(0.75, (data as Partial<GameState>).settings?.tickSpeed ?? 1)),
     },
   }
-  // Legacy: Personal-Unlock → Skilltree auto_scout migrieren
+  // Legacy: Personal-Unlock / auto_scout → manual_scout mitgeben (Hardlock-Fix)
   const legacyScout = !!(data as Partial<GameState>).scoutUnlocked
-  if (legacyScout && !merged.shadyOwned.includes('auto_scout')) {
-    merged.shadyOwned = [...merged.shadyOwned, 'auto_scout']
+  if (legacyScout && !merged.shadyOwned.includes('auto_scout') && !merged.shadyOwned.includes('manual_scout')) {
+    merged.shadyOwned = [...merged.shadyOwned, 'manual_scout']
     merged.shadyLevel += 1
-    merged.scoutUnlocked = true
-  } else {
-    merged.scoutUnlocked = merged.shadyOwned.includes('auto_scout')
   }
+  if (merged.shadyOwned.includes('auto_scout') && !merged.shadyOwned.includes('manual_scout')) {
+    merged.shadyOwned = [...merged.shadyOwned, 'manual_scout']
+  }
+  merged.scoutUnlocked =
+    merged.shadyOwned.includes('manual_scout') || merged.shadyOwned.includes('auto_scout')
   // Milestone-IDs an Tab-Schwellen angleichen (v13 Spreizung)
   {
     const map: Record<string, string> = {
@@ -1909,6 +1929,71 @@ export const useGameStore = create<Store>((set, get) => ({
     })
   },
 
+  manualScout: () => {
+    const s = get()
+    if (!hasShady(s, 'manual_scout') && !hasShady(s, 'auto_scout')) {
+      set({
+        uiToast: makeToast(
+          'Zuerst Skill „Mitglieder-Scouting (manuell)“ im Büro-Pfad freischalten.',
+          'warn',
+        ),
+      })
+      return
+    }
+    const now = Date.now()
+    if ((s.cooldowns.manualScout ?? 0) > now) {
+      const left = Math.ceil(((s.cooldowns.manualScout ?? 0) - now) / 1000)
+      set({ uiToast: makeToast(`Scout-Cooldown: noch ${left}s`, 'warn') })
+      return
+    }
+    const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId)
+    if (!target) {
+      set({
+        cooldowns: { ...s.cooldowns, manualScout: now + RATES.manualScoutCooldownMs },
+        log: pushLog(
+          s,
+          'Manuell-Scout: kein CSC mit freien Slots. Wegschicken oder wachsen.',
+          'warn',
+        ),
+        uiToast: makeToast('Keine freien Mitarbeiter-Slots.', 'warn'),
+      })
+      return
+    }
+    const chance = Math.min(
+      0.95,
+      RATES.manualScoutChance *
+        (hasShady(s, 'scout_radar') ? RATES.scoutRadarChanceMult : 1),
+    )
+    if (Math.random() >= chance) {
+      set({
+        cooldowns: { ...s.cooldowns, manualScout: now + RATES.manualScoutCooldownMs },
+        log: pushLog(s, LOG_TEMPLATES.manualScoutMiss(), 'info'),
+        uiToast: makeToast('Scout ohne Treffer', 'info'),
+      })
+      return
+    }
+    const spawned = spawnScoutNpc(s, now, target)
+    const note = spawned.npc.vorstandKandidat ? ' · Vorstandskandidat!' : ''
+    set({
+      ...spawned.s,
+      cooldowns: {
+        ...spawned.s.cooldowns,
+        manualScout: now + RATES.manualScoutCooldownMs,
+      },
+      log: pushLog(
+        spawned.s,
+        `${LOG_TEMPLATES.manualScout(spawned.npc.name)}${note} → ${target.name} · Slots ${spawned.used + 1}/${spawned.caps}`,
+        'info',
+      ),
+      uiToast: makeToast(
+        spawned.npc.vorstandKandidat
+          ? `Kandidat: ${spawned.npc.name}`
+          : `Scout: ${spawned.npc.name}`,
+        spawned.npc.vorstandKandidat ? 'shady' : 'info',
+      ),
+    })
+  },
+
   hireStaff: (id) => {
     const s = get()
     const def = STAFF.find((x) => x.id === id)
@@ -1977,13 +2062,16 @@ export const useGameStore = create<Store>((set, get) => ({
     const msg =
       id === 'auto_scout'
         ? `${LOG_TEMPLATES.shady(def.name)} Passiv-Scout läuft (~alle 5 Min).`
-        : LOG_TEMPLATES.shady(def.name)
+        : id === 'manual_scout'
+          ? `${LOG_TEMPLATES.shady(def.name)} Manuell-Scout im Personal-Tab (~10 Min CD).`
+          : LOG_TEMPLATES.shady(def.name)
     set({
       vereinKasse: kasse,
       privatVermoegen: privat,
       shadyOwned: nextOwned,
       shadyLevel,
-      scoutUnlocked: nextOwned.includes('auto_scout'),
+      scoutUnlocked:
+        nextOwned.includes('manual_scout') || nextOwned.includes('auto_scout'),
       lastPassiveScoutAt:
         id === 'auto_scout' ? Date.now() : s.lastPassiveScoutAt,
       lastIllegalAdAt: id === 'aq_illegal' ? Date.now() : s.lastIllegalAdAt,

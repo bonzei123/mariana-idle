@@ -32,15 +32,18 @@ export function PersonalTab() {
   const shadyLevel = useGameStore((s) => s.shadyLevel)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
   const lastPassiveScoutAt = useGameStore((s) => s.lastPassiveScoutAt)
+  const cooldowns = useGameStore((s) => s.cooldowns)
   const hireStaff = useGameStore((s) => s.hireStaff)
   const dismissNpc = useGameStore((s) => s.dismissNpc)
   const assignNpc = useGameStore((s) => s.assignNpc)
   const bulkAssignIdle = useGameStore((s) => s.bulkAssignIdle)
   const setCscManager = useGameStore((s) => s.setCscManager)
   const setTab = useGameStore((s) => s.setTab)
+  const manualScout = useGameStore((s) => s.manualScout)
 
-  const unlocked = shadyOwned.includes('auto_scout')
-  const intervalMs = unlocked
+  const manualUnlocked = shadyOwned.includes('manual_scout') || shadyOwned.includes('auto_scout')
+  const passiveUnlocked = shadyOwned.includes('auto_scout')
+  const intervalMs = passiveUnlocked
     ? Math.floor(
         RATES.scoutIntervalMs *
           (shadyOwned.includes('scout_tempo') ? RATES.scoutTempoMult : 1),
@@ -51,16 +54,22 @@ export function PersonalTab() {
     RATES.scoutPassiveChance *
       (shadyOwned.includes('scout_radar') ? RATES.scoutRadarChanceMult : 1),
   )
+  const manualChance = Math.min(
+    0.95,
+    RATES.manualScoutChance *
+      (shadyOwned.includes('scout_radar') ? RATES.scoutRadarChanceMult : 1),
+  )
 
   const [, setTick] = useState(0)
   useEffect(() => {
-    if (!unlocked) return
+    if (!manualUnlocked && !passiveUnlocked) return
     const id = window.setInterval(() => setTick((n) => n + 1), 1000)
     return () => clearInterval(id)
-  }, [unlocked])
+  }, [manualUnlocked, passiveUnlocked])
 
   const now = Date.now()
-  const nextIn = unlocked ? Math.max(0, intervalMs - (now - lastPassiveScoutAt)) : 0
+  const nextIn = passiveUnlocked ? Math.max(0, intervalMs - (now - lastPassiveScoutAt)) : 0
+  const manualCd = Math.max(0, (cooldowns.manualScout ?? 0) - now)
 
   const activeClub = cscs.find((c) => c.id === activeCscId) ?? cscs[0]
   const clubNpcs = npcs.filter((n) => n.assignedCscId === activeClub?.id)
@@ -129,11 +138,12 @@ export function PersonalTab() {
 
       <div className="card border-sky-900/40 p-4">
         <h3 className="font-display font-bold text-sky-200">Mitglieder-Scouting</h3>
-        {!unlocked ? (
+        {!manualUnlocked ? (
           <>
             <p className="mt-1 text-xs text-emerald-200/65">
-              Gesperrt. Freischaltung ausschließlich im Skilltree unter{' '}
-              <span className="text-amber-300">Firmengeflecht → Büro → Mitglieder-Scouting</span>.
+              Gesperrt. Zuerst Tier-0-Skill{' '}
+              <span className="text-amber-300">Büro → Mitglieder-Scouting (manuell)</span> – sonst
+              Hardlock vor dem 2. CSC.
             </p>
             <button
               type="button"
@@ -146,18 +156,39 @@ export function PersonalTab() {
         ) : (
           <>
             <p className="mt-1 text-xs text-emerald-200/65">
-              Aktiv · Intervall {(intervalMs / 60_000).toFixed(1)} Min · Trefferchance{' '}
-              {Math.round(chance * 100)} % · aktiver CSC {usedSlots}/{totalSlots}
-              {shadyOwned.includes('scout_tempo') ? ' · Tempo' : ''}
+              Manuell · CD {(RATES.manualScoutCooldownMs / 60_000).toFixed(0)} Min · Chance ~
+              {Math.round(manualChance * 100)} % · Slots {usedSlots}/{totalSlots}
               {shadyOwned.includes('scout_radar') ? ' · Radar' : ''}
             </p>
-            <p className="mt-2 text-[11px] text-sky-300/80">
+            <button
+              type="button"
+              className="btn btn-primary mt-3 text-sm"
+              disabled={manualCd > 0 || slotsFull}
+              onClick={() => manualScout()}
+            >
               {slotsFull
-                ? 'Slots voll – kein neuer Scout bis Wegschicken oder Wachstum.'
-                : nextIn > 0
-                  ? `Nächster Scan in ca. ${Math.ceil(nextIn / 1000)}s`
-                  : 'Scan steht an…'}
-            </p>
+                ? 'Slots voll'
+                : manualCd > 0
+                  ? `Scout in ${Math.ceil(manualCd / 1000)}s`
+                  : 'Jetzt scouten'}
+            </button>
+            {passiveUnlocked ? (
+              <p className="mt-2 text-[11px] text-sky-300/80">
+                Passiv an · alle {(intervalMs / 60_000).toFixed(1)} Min · Chance ~
+                {Math.round(chance * 100)} %
+                {shadyOwned.includes('scout_tempo') ? ' · Tempo' : ''}
+                {slotsFull
+                  ? ' · pausiert (Slots voll)'
+                  : nextIn > 0
+                    ? ` · nächster Scan ~${Math.ceil(nextIn / 1000)}s`
+                    : ' · Scan steht an…'}
+              </p>
+            ) : (
+              <p className="mt-2 text-[11px] text-amber-200/75">
+                Passiv-Scouting erst ab 1000 Mitgl. (Skill „Passiv-Scouting“). Bis dahin nur der
+                Button.
+              </p>
+            )}
           </>
         )}
       </div>
@@ -178,7 +209,9 @@ export function PersonalTab() {
           </ul>
         ) : (
           <p className="mt-2 text-[11px] text-amber-200/70">
-            {unlocked ? 'Noch keiner – warte auf Passiv-Scout.' : 'Zuerst Scouting im Skilltree freischalten.'}
+            {manualUnlocked
+              ? 'Noch keiner – manuell scouten (langer CD).'
+              : 'Zuerst manuelles Scouting im Skilltree freischalten.'}
           </p>
         )}
         <button
@@ -216,9 +249,9 @@ export function PersonalTab() {
       <div className="grid gap-2 md:grid-cols-2">
         {clubNpcs.length === 0 && (
           <div className="card col-span-full p-6 text-center text-sm text-emerald-200/40">
-            {unlocked
-              ? `Keine NPCs bei ${activeClub?.name ?? 'diesem CSC'}. Scout füllt freie Slots.`
-              : 'Skilltree → Mitglieder-Scouting, dann kommen Kandidaten von allein.'}
+            {manualUnlocked
+              ? `Keine NPCs bei ${activeClub?.name ?? 'diesem CSC'}. Manuell scouten füllt Slots.`
+              : 'Skilltree → Büro → Mitglieder-Scouting (manuell).'}
           </div>
         )}
         {clubNpcs.map((n) => {
