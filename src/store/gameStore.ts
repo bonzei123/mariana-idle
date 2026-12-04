@@ -4,6 +4,7 @@ import {
   AUTO_OFFICE,
   CLICK_ACTIONS,
   CRISES,
+  FASCISM_FLAVOR_IDS,
   GROW_ROOMS,
   GOAL_PRIVAT,
   HALL_EMPIRE_SCALE_AT,
@@ -1858,33 +1859,42 @@ export const useGameStore = create<Store>((set, get) => ({
     s = tryPassiveScout(s, now)
     s = tryPassiveIllegalAd(s, now)
 
-    // Random events (Krise / gut / Flavor)
+    // Random events (Krise / gut / Flavor) — Shady-Wellen: mehr Insider-Flavor bei hohem shadyLevel
     if (!s.activeCrisis && now - s.lastCrisisCheck > RATES.crisisCheckEveryMs) {
       s.lastCrisisCheck = now
+      const shadyLv = s.shadyLevel ?? 0
       let chance = RATES.crisisChance
       if (s.chargeQuality < 40) chance += QUALITY_RATES.crisisBiasIfBad
       if (s.verdacht >= RATES.verdachtWarnAt) chance += 0.18
       if (s.verdacht >= RATES.verdachtDangerAt) chance += 0.22
-      // Flavor/Good etwas früher möglich
+      // Wellen: je tiefer im Firmengeflecht, desto öfter ploppen Events (v. a. Flavor)
+      chance += Math.min(0.22, shadyLv * 0.035)
       const eventGate = s.mitglieder >= 25
       if (eventGate && Math.random() < chance) {
         const pool = CRISES.filter((c) => {
           if (c.id === 'labor' && !s.rooms.some((r) => r.unlocked && r.saveOnVent)) return false
           if (c.id === 'durchsuchung' && s.verdacht < 35) return false
           if (c.kind === 'crisis' && s.mitglieder < 40) return false
+          // Autoritär-/Faschismus-Flavor erst ab etwas Shady (Welle 2+)
+          if ((FASCISM_FLAVOR_IDS as readonly string[]).includes(c.id) && shadyLv < 2) return false
           return true
         })
-        // Gewichtung: bei niedrigem Verdacht mehr Good/Flavor, sonst mehr Krisen
+        // Gewichtung: Verdacht → Krisen; Shady-Wellen → Flavor (Insider-Biss)
         const weighted: (typeof pool)[number][] = []
         for (const c of pool) {
-          const w =
-            c.kind === 'crisis'
-              ? s.verdacht >= RATES.verdachtWarnAt
-                ? 3
-                : 2
-              : c.kind === 'good'
-                ? 2
-                : 2
+          let w = 2
+          if (c.kind === 'crisis') {
+            w = s.verdacht >= RATES.verdachtWarnAt ? 3 : 2
+          } else if (c.kind === 'good') {
+            w = shadyLv >= 4 ? 1 : 2
+          } else {
+            // flavor: Basis 2, +1 je ~2 Shady-Stufen (bis +4)
+            w = 2 + Math.min(4, Math.floor(shadyLv / 2))
+            // autoritäre Flavor-Events etwas häufiger, sobald freigeschaltet
+            if ((FASCISM_FLAVOR_IDS as readonly string[]).includes(c.id)) {
+              w += Math.min(3, Math.floor(shadyLv / 2))
+            }
+          }
           for (let i = 0; i < w; i++) weighted.push(c)
         }
         const crisis = weighted[Math.floor(Math.random() * weighted.length)]

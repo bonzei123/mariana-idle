@@ -294,6 +294,15 @@ export const SUBTITLE_POOL = [
   'Mindestbeitrag, Maximaldrama',
   'Dachverband first, Lokalclub maybe',
   'Gerichtsfest formuliert, praxisfern serviert',
+  'Linientreue > Intelligenz, und das ist Absicht',
+  'Mute-Button ist die neue Gewaltenteilung',
+  'Führerprinzip light: „Ich entscheide, ihr klatscht“',
+  'Gleichschaltung per Discord-Rollen',
+  'Kritik ist Verrat, Applaus ist Kompetenz',
+  'Braune Folie, grüne Caps, gleiche Rhetorik',
+  'Einheit, Disziplin, Jahresbeitrag',
+  'Wer fragt, fliegt. Wer zahlt, bleibt',
+  'Autokratie mit Vereinsstempel',
 ] as const
 
 export function randomSubtitle(): string {
@@ -1960,6 +1969,27 @@ export type CrisisId =
   | 'inkasso_warmup'
   | 'lizenz_vs_abgabe'
   | 'app_friedhof'
+  // fascism / autoritäre Satire (schwarzer Humor)
+  | 'fuehrerprinzip_light'
+  | 'gleichschaltung_roles'
+  | 'mute_als_ordnung'
+  | 'linientreue_vor_hirn'
+  | 'braune_folie'
+  | 'einheit_disziplin_beitrag'
+  | 'kritik_ist_verrat'
+  | 'marschbefehl_stammtisch'
+
+/** Flavor-Events mit autoritärer Satire — ab Shady-Welle 2, Gewichtung steigt mit shadyLevel. */
+export const FASCISM_FLAVOR_IDS: readonly CrisisId[] = [
+  'fuehrerprinzip_light',
+  'gleichschaltung_roles',
+  'mute_als_ordnung',
+  'linientreue_vor_hirn',
+  'braune_folie',
+  'einheit_disziplin_beitrag',
+  'kritik_ist_verrat',
+  'marschbefehl_stammtisch',
+] as const
 
 export type CrisisEffect =
   | 'trust+'
@@ -2329,6 +2359,102 @@ export const CRISES: CrisisDef[] = [
       { id: 'roadmap', label: 'Neue Roadmap malen', effect: 'noop', value: 0 },
       { id: 'beta', label: 'Als Beta deklarieren', effect: 'noop', value: 0 },
       { id: 'nostalgie', label: 'Alte Screenshots feiern', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'fuehrerprinzip_light',
+    kind: 'flavor',
+    title: 'Führerprinzip light™',
+    body: 'Im Call heißt es: „Ich höre euch alle.“ Dann entscheidet einer. Demokratie war nur Warmup.',
+    countdownSec: 18,
+    choices: [
+      { id: 'klatschen', label: 'Klatschen und nicken', effect: 'noop', value: 0 },
+      { id: 'protokoll', label: '„Steht so im Protokoll“', effect: 'noop', value: 0 },
+      { id: 'frage', label: 'Eine Frage stellen (Fehler)', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'gleichschaltung_roles',
+    kind: 'flavor',
+    title: 'Gleichschaltung per Discord-Rollen',
+    body: 'Neue Rollen: Linientreu, Sehr linientreu, Darf reden. Die letzte Rolle bleibt leer.',
+    countdownSec: 17,
+    choices: [
+      { id: 'beantragen', label: 'Rolle „Darf reden“ beantragen', effect: 'noop', value: 0 },
+      { id: 'emoji', label: 'Mit Emoji-Salve applaudieren', effect: 'noop', value: 0 },
+      { id: 'screenshot', label: 'Rollen-Screenshot archivieren', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'mute_als_ordnung',
+    kind: 'flavor',
+    title: 'Mute-Button als Gewaltenteilung',
+    body: 'Kritik kommt. Mute folgt. Ordnung ist wiederhergestellt. Rechtsstaat war gestern, Push-to-talk ist heute.',
+    countdownSec: 16,
+    choices: [
+      { id: 'respekt', label: '„Respektiere die Moderation“', effect: 'noop', value: 0 },
+      { id: 'chat', label: 'Im Chat weiter kritisieren', effect: 'noop', value: 0 },
+      { id: 'neues_mikro', label: 'Neues Mikro kaufen (hilft nicht)', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'linientreue_vor_hirn',
+    kind: 'flavor',
+    title: 'Linientreue vor Intelligenz',
+    body: 'Die Skillformel ist kein Bug: Wer denkt, bremst. Wer nickt, steigt. Meritokratie hat Feierabend.',
+    countdownSec: 19,
+    choices: [
+      { id: 'nicken', label: 'Intensiv nicken', effect: 'noop', value: 0 },
+      { id: 'kurs', label: 'Kurs „Kritisches Denken“ absagen', effect: 'noop', value: 0 },
+      { id: 'folie', label: 'Folie „Einheit macht stark“ teilen', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'braune_folie',
+    kind: 'flavor',
+    title: 'Braune Folie, grüne Caps',
+    body: 'Die Rhetorik klingt nach Aufmarsch, das Logo nach Wellness. Marketing nennt das „starke Führung“.',
+    countdownSec: 18,
+    choices: [
+      { id: 'rebrand', label: 'Rebrand auf „starke Community“', effect: 'noop', value: 0 },
+      { id: 'archiv', label: 'Folie ins „intern only“-Archiv', effect: 'noop', value: 0 },
+      { id: 'teilen', label: 'Trotzdem in die Mitgliedergruppe', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'einheit_disziplin_beitrag',
+    kind: 'flavor',
+    title: 'Einheit · Disziplin · Jahresbeitrag',
+    body: 'Drei Säulen der Bewegung: Gleichschritt im Chat, Schweigen bei Kritik, pünktliche SEPA-Lastschrift.',
+    countdownSec: 17,
+    choices: [
+      { id: 'marsch', label: 'Im Gleichschritt „👍“ spammen', effect: 'noop', value: 0 },
+      { id: 'sepa', label: 'SEPA als Treueschwur feiern', effect: 'noop', value: 0 },
+      { id: 'lied', label: 'Vereinslied vorschlagen (peinlich)', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'kritik_ist_verrat',
+    kind: 'flavor',
+    title: 'Kritik ist Verrat (internes Memo)',
+    body: 'Wer Transparenz will, ist „zerstörerisch“. Wer zahlt und schweigt, ist „konstruktiv“. Glossar updated.',
+    countdownSec: 18,
+    choices: [
+      { id: 'glossar', label: 'Glossar ausdrucken', effect: 'noop', value: 0 },
+      { id: 'schweigen', label: 'Konstruktiv schweigen', effect: 'noop', value: 0 },
+      { id: 'fragezeichen', label: 'Ein „?“ tippen und bereuen', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'marschbefehl_stammtisch',
+    kind: 'flavor',
+    title: 'Marschbefehl: Stammtisch 19:00',
+    body: 'Anwesenheit Pflicht. Meinung optional. Mikrofon nur für Genehmigte. Danach: Siegesfolie und Spendenaufruf.',
+    countdownSec: 16,
+    choices: [
+      { id: 'antreten', label: 'Pünktlich antreten', effect: 'noop', value: 0 },
+      { id: 'entschuldigt', label: '„Arbeitsbedingt verhindert“', effect: 'noop', value: 0 },
+      { id: 'banner', label: 'Willkommensbanner designen', effect: 'noop', value: 0 },
     ],
   },
 ]
