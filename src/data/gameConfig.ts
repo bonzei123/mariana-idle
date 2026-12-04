@@ -603,7 +603,7 @@ export type SkillPaySource = 'kasse' | 'privat'
  * Privat → Skill muss „zurück in den Verein getunnelt“ werden
  * (Scheinrechnungen, Darlehen an Services-GmbH, …). Deshalb teurer.
  */
-export const SKILL_PRIVAT_PAY_MULT = 4
+export const SKILL_PRIVAT_PAY_MULT = 10
 
 export function skillPayCost(baseCost: number, source: SkillPaySource): number {
   if (source === 'privat') return Math.ceil(baseCost * SKILL_PRIVAT_PAY_MULT)
