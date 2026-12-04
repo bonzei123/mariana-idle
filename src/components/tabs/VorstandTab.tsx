@@ -9,7 +9,9 @@ import {
   akquiseCooldownMult,
   akquiseFiveChance,
   akquiseTokenMult,
+  formatEuro,
 } from '../../data/gameConfig'
+import { PR_RATES } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
 import { totalEmpireMembers } from '../../store/vereinLogic'
 import { ParticleLeaf, ResinousBud, VereinStamp } from '../CannabisIcons'
@@ -41,6 +43,7 @@ export function VorstandTab() {
   const vertrauen = useGameStore((s) => s.vertrauen)
   const shadyLevel = useGameStore((s) => s.shadyLevel)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
+  const vereinKasse = useGameStore((s) => s.vereinKasse)
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
 
   const [pressed, setPressed] = useState(false)
@@ -202,20 +205,15 @@ export function VorstandTab() {
         ))}
       </div>
 
-      <div className="card border-sky-900/40 p-4">
-        <h3 className="font-display font-bold text-sky-100">Öffentlichkeitsarbeit · PR</h3>
-        <p className="mt-1 text-xs text-emerald-200/60">
-          Pressemitteilung senkt StA-Verdacht (aktuell {verdacht.toFixed(0)} %). Barometer{' '}
-          {prBarometer.toFixed(0)} – ab 40 leichter Schild gegen Idle-Verdacht.
-        </p>
-        <button
-          type="button"
-          className="btn btn-primary mt-3 text-xs"
-          onClick={() => doPrPress()}
-        >
-          PR-Pressemitteilung ({prBarometer.toFixed(0)})
-        </button>
-      </div>
+      <PrPressCard
+        prBarometer={prBarometer}
+        verdacht={verdacht}
+        vereinKasse={vereinKasse}
+        privatVermoegen={privatVermoegen}
+        shadyOwned={shadyOwned}
+        prCooldownUntil={cooldowns.pr ?? 0}
+        onPress={() => doPrPress()}
+      />
 
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">CSCs im Imperium</h3>
@@ -317,6 +315,114 @@ export function VorstandTab() {
           Insider-Status: {cscs.length}/{MAX_VEREINE} Vereine.
         </div>
       </div>
+    </div>
+  )
+}
+
+function PrPressCard({
+  prBarometer,
+  verdacht,
+  vereinKasse,
+  privatVermoegen,
+  shadyOwned,
+  prCooldownUntil,
+  onPress,
+}: {
+  prBarometer: number
+  verdacht: number
+  vereinKasse: number
+  privatVermoegen: number
+  shadyOwned: string[]
+  prCooldownUntil: number
+  onPress: () => void
+}) {
+  const now = Date.now()
+  const hotline = shadyOwned.includes('pr_hotline')
+  const cost = Math.floor(PR_RATES.cost * (hotline ? 0.7 : 1))
+  const cut = Math.round(PR_RATES.verdachtReduction * (hotline ? 1.25 : 1))
+  const trust = PR_RATES.trustGain + (hotline ? 1 : 0)
+  const baroGain = Math.round(PR_RATES.barometerPerPress * (hotline ? 1.15 : 1))
+  const cdLeft = Math.max(0, prCooldownUntil - now)
+  const cdFrac = cdLeft / PR_RATES.cooldownMs
+  const canPay = vereinKasse >= cost || privatVermoegen >= cost
+  const shieldOn = prBarometer >= PR_RATES.shieldAt
+  const baroPct = Math.min(100, (prBarometer / PR_RATES.barometerMax) * 100)
+  const shieldPct = (PR_RATES.shieldAt / PR_RATES.barometerMax) * 100
+  const payHint = vereinKasse >= cost ? 'Vereinskasse' : 'Privat'
+  const busy = cdLeft > 0
+  const disabled = busy || !canPay
+
+  return (
+    <div className="card border-sky-900/40 p-4">
+      <h3 className="font-display font-bold text-sky-100">Öffentlichkeitsarbeit · PR</h3>
+      <p className="mt-1 text-xs text-emerald-200/60">
+        Eine Pressemitteilung kostet Geld und senkt sofort den StA-Verdacht. Nebenbei füllt sie das{' '}
+        <span className="text-sky-200/90">PR-Barometer</span> — ein Image-Polster. Ab{' '}
+        {PR_RATES.shieldAt} läuft Idle-Verdacht langsamer (×{PR_RATES.shieldVerdachtMult}). Das
+        Barometer zerfällt jeden Spielmonat um ~{PR_RATES.barometerDecayPerMonth}.
+      </p>
+
+      <div className="mt-3 rounded-lg border border-sky-900/50 bg-[#071018]/p-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+          <span className="font-display font-semibold text-sky-100">
+            PR-Barometer {prBarometer.toFixed(0)}/{PR_RATES.barometerMax}
+          </span>
+          <span className={shieldOn ? 'text-sky-300' : 'text-emerald-500/70'}>
+            {shieldOn
+              ? `Schild aktiv · Idle-Verdacht ×${PR_RATES.shieldVerdachtMult}`
+              : `Schild ab ${PR_RATES.shieldAt} · noch ${(PR_RATES.shieldAt - prBarometer).toFixed(0)}`}
+          </span>
+        </div>
+        <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-sky-950">
+          <div
+            className={`h-full transition-all ${shieldOn ? 'bg-sky-400/80' : 'bg-sky-600/70'}`}
+            style={{ width: `${baroPct}%` }}
+          />
+          <div
+            className="absolute top-0 h-full w-px bg-amber-300/80"
+            style={{ left: `${shieldPct}%` }}
+            title={`Schild ab ${PR_RATES.shieldAt}`}
+          />
+        </div>
+        <div className="mt-1 flex justify-between text-[10px] text-emerald-600">
+          <span>0</span>
+          <span className="text-amber-200/70">Schild {PR_RATES.shieldAt}</span>
+          <span>{PR_RATES.barometerMax}</span>
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-emerald-300/75">
+        <span>Aktuell Verdacht {verdacht.toFixed(0)} %</span>
+        <span>
+          Pro Klick: Verdacht −{cut} · Vertrauen +{trust} · Barometer +{baroGain}
+        </span>
+        {hotline && <span className="text-sky-300/80">Rundmail-Hotline aktiv</span>}
+      </div>
+
+      <button
+        type="button"
+        className="btn btn-primary mt-3 w-full text-xs disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+        disabled={disabled}
+        onClick={onPress}
+      >
+        {busy
+          ? `Presse-Team … ${(cdLeft / 1000).toFixed(1)}s`
+          : !canPay
+            ? `Zu teuer · ${formatEuro(cost)}`
+            : `Pressemitteilung · ${formatEuro(cost)} (${payHint})`}
+      </button>
+      {busy && (
+        <div className="mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-sky-950">
+          <div
+            className="h-full bg-sky-400/70 transition-all"
+            style={{ width: `${(1 - cdFrac) * 100}%` }}
+          />
+        </div>
+      )}
+      <p className="mt-2 text-[10px] text-emerald-600">
+        Cooldown {(PR_RATES.cooldownMs / 1000).toFixed(0)}s · zahlt zuerst aus der Vereinskasse,
+        sonst Privat.
+      </p>
     </div>
   )
 }

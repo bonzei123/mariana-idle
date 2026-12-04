@@ -2620,28 +2620,55 @@ export const useGameStore = create<Store>((set, get) => ({
   doPrPress: () => {
     const s = get()
     const now = Date.now()
-    if ((s.cooldowns.pr ?? 0) > now) return
+    const cdLeft = Math.max(0, (s.cooldowns.pr ?? 0) - now)
+    if (cdLeft > 0) {
+      set({
+        uiToast: makeToast(
+          `Presse-Team noch ${(cdLeft / 1000).toFixed(1)}s beschäftigt.`,
+          'warn',
+        ),
+      })
+      return
+    }
     const hotline = hasShady(s, 'pr_hotline')
     const cost = Math.floor(PR_RATES.cost * (hotline ? 0.7 : 1))
     const cut = Math.round(PR_RATES.verdachtReduction * (hotline ? 1.25 : 1))
     const trust = PR_RATES.trustGain + (hotline ? 1 : 0)
-    if (s.vereinKasse < cost && s.privatVermoegen < cost) return
+    const baroGain = Math.round(PR_RATES.barometerPerPress * (hotline ? 1.15 : 1))
+    if (s.vereinKasse < cost && s.privatVermoegen < cost) {
+      set({
+        uiToast: makeToast(
+          `Pressemitteilung kostet ${formatEuro(cost)} (Kasse oder Privat).`,
+          'warn',
+        ),
+      })
+      return
+    }
     let kasse = s.vereinKasse
     let privat = s.privatVermoegen
-    if (kasse >= cost) kasse -= cost
+    const paidFrom = kasse >= cost ? 'kasse' : 'privat'
+    if (paidFrom === 'kasse') kasse -= cost
     else privat -= cost
+    const nextBaro = clamp(s.prBarometer + baroGain, 0, PR_RATES.barometerMax)
+    const shieldOn = nextBaro >= PR_RATES.shieldAt
     set({
       vereinKasse: kasse,
       privatVermoegen: privat,
       verdacht: clamp(s.verdacht - cut, 0, 100),
       vertrauen: clamp(s.vertrauen + trust, 0, 100),
-      prBarometer: clamp(
-        s.prBarometer + PR_RATES.barometerPerPress * (hotline ? 1.15 : 1),
-        0,
-        PR_RATES.barometerMax,
-      ),
+      prBarometer: nextBaro,
       cooldowns: { ...s.cooldowns, pr: now + PR_RATES.cooldownMs },
-      log: pushLog(s, `PR-Pressemitteilung: Verdacht −${cut}, Barometer hoch.`, 'info'),
+      log: pushLog(
+        s,
+        `PR (−${formatEuro(cost)} ${paidFrom === 'kasse' ? 'Kasse' : 'Privat'}): Verdacht −${cut}, Vertrauen +${trust}, Barometer ${nextBaro.toFixed(0)}${shieldOn ? ' · Schild an' : ''}.`,
+        'info',
+      ),
+      uiToast: makeToast(
+        shieldOn
+          ? `PR: Verdacht −${cut}, Schild aktiv (${nextBaro.toFixed(0)})`
+          : `PR: Verdacht −${cut}, Barometer ${nextBaro.toFixed(0)}/${PR_RATES.shieldAt}`,
+        'info',
+      ),
     })
   },
 
