@@ -281,6 +281,19 @@ export const SUBTITLE_POOL = [
   'Finanzaufsicht im Kalender, Klarheit im Exil',
   'Vorstand sagt ja, Register sagt vielleicht',
   'Wenn der Stammtisch länger ist als das Protokoll',
+  'Aufnahmestopp aktiv, Zahlungslink weiterhin aktiv',
+  'Mahnung ist nur der letzte erste Schritt',
+  'Inkasso any% Speedrun (Glitchless)',
+  'Erste Zahlung = Mitglied, erste Ernte = irgendwann',
+  '18.000 Mitglieder, 1 Gramm später',
+  'Lizenz im Newsletter, Abgabe im Konjunktiv',
+  'App eingestampft, Folien weiterentwickelt',
+  'Kündigung gelesen, Beitrag bleibt motiviert',
+  'No-Go laut Verband, Go-Go im Mahnwesen',
+  'Leasingfahrzeug gefunden, Transparenz vermisst',
+  'Mindestbeitrag, Maximaldrama',
+  'Dachverband first, Lokalclub maybe',
+  'Gerichtsfest formuliert, praxisfern serviert',
 ] as const
 
 export function randomSubtitle(): string {
@@ -1944,6 +1957,9 @@ export type CrisisId =
   | 'northdata_drop'
   | 'passwort_pingpong'
   | 'mediationskarussell'
+  | 'inkasso_warmup'
+  | 'lizenz_vs_abgabe'
+  | 'app_friedhof'
 
 export type CrisisEffect =
   | 'trust+'
@@ -2277,6 +2293,42 @@ export const CRISES: CrisisDef[] = [
       { id: 'vorschlagen', label: 'Nochmals vorschlagen', effect: 'noop', value: 0 },
       { id: 'finanzaufsicht', label: 'An Finanzaufsicht weiterreichen', effect: 'noop', value: 0 },
       { id: 'meeting', label: 'Erstmal weiteres Meeting planen', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'inkasso_warmup',
+    kind: 'flavor',
+    title: 'Mahnwesen-Warmup',
+    body: 'Im Vorstand heißt es: „Das ist nur Erinnerung“. Im Footer steht bereits das Inkasso-Powerup.',
+    countdownSec: 18,
+    choices: [
+      { id: 'freundlich', label: 'Freundlich formulieren', effect: 'noop', value: 0 },
+      { id: 'juristisch', label: 'Juristisch aufblasen', effect: 'noop', value: 0 },
+      { id: 'eskalieren', label: '„Letzter erster Schritt“ posten', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'lizenz_vs_abgabe',
+    kind: 'good',
+    title: 'Lizenz da, Realität später',
+    body: 'Die Lizenzmeldung sorgt kurz für Euphorie. Die eigentliche Abgabe bleibt ein Kreativprojekt.',
+    countdownSec: 22,
+    choices: [
+      { id: 'hoffnung', label: 'Hoffnung verkaufen (+Vertrauen)', effect: 'trust+', value: 3 },
+      { id: 'nuechtern', label: 'Nüchtern kommunizieren (−Verdacht)', effect: 'verdacht-', value: 2 },
+      { id: 'link', label: 'Nur den Newsletter verlinken', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'app_friedhof',
+    kind: 'flavor',
+    title: 'App-Friedhof Release 1.0',
+    body: 'Die Mitglieder-App wird als „Lernschritt“ beerdigt. Das Budget ist jetzt spirituell gebunden.',
+    countdownSec: 16,
+    choices: [
+      { id: 'roadmap', label: 'Neue Roadmap malen', effect: 'noop', value: 0 },
+      { id: 'beta', label: 'Als Beta deklarieren', effect: 'noop', value: 0 },
+      { id: 'nostalgie', label: 'Alte Screenshots feiern', effect: 'noop', value: 0 },
     ],
   },
 ]
