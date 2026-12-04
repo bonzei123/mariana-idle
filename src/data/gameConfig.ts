@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 16
+export const SAVE_VERSION = 17
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -569,6 +569,20 @@ export const STAFF: StaffDef[] = [
 export const LAWYER_QUIT_SHADY_LEVEL = 6
 
 export type ShadyPath = 'a' | 'b' | 'c' | 'd' | 'e' | 'f' | 'g' | 'h'
+
+/** Skill-Kauf: Vereinskasse (1×) oder Privatvermögen (Tunnel-Aufpreis). */
+export type SkillPaySource = 'kasse' | 'privat'
+
+/**
+ * Privat → Skill muss „zurück in den Verein getunnelt“ werden
+ * (Scheinrechnungen, Darlehen an Services-GmbH, …). Deshalb teurer.
+ */
+export const SKILL_PRIVAT_PAY_MULT = 4
+
+export function skillPayCost(baseCost: number, source: SkillPaySource): number {
+  if (source === 'privat') return Math.ceil(baseCost * SKILL_PRIVAT_PAY_MULT)
+  return baseCost
+}
 
 export interface ShadyUpgradeDef {
   id: string

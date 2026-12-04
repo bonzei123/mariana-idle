@@ -20,6 +20,9 @@ import {
   RATES,
   SAVE_KEY,
   SAVE_VERSION,
+  SKILL_PRIVAT_PAY_MULT,
+  skillPayCost,
+  type SkillPaySource,
   SHADY_UPGRADES,
   STAFF,
   START,
@@ -246,6 +249,8 @@ export interface GameState {
   lastPassiveScoutAt: number
   /** Illegale Plakatierung / Dark-Social (Akquise-Pfad) */
   lastIllegalAdAt: number
+  /** Skilltree-Kauf: Vereinskasse (1×) oder Privat (×SKILL_PRIVAT_PAY_MULT) */
+  skillPaySource: SkillPaySource
   uiToast: UiToast | null
   settings: UiSettings
 }
@@ -272,6 +277,7 @@ interface GameActions {
   manualScout: () => void
   hireStaff: (id: StaffId) => void
   buyShady: (id: string) => void
+  setSkillPaySource: (source: SkillPaySource) => void
   foundBranch: () => void
   hireStrohmann: (cscId: string) => void
   setCscManager: (cscId: string, manager: CscManager, npcId?: string) => void
@@ -477,6 +483,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     scoutUnlocked: false,
     lastPassiveScoutAt: now,
     lastIllegalAdAt: now,
+    skillPaySource: 'kasse',
     uiToast: null,
     settings: { reducedMotion: false, tickSpeed: 1 },
     ...overrides,
@@ -824,6 +831,8 @@ function migrateSave(raw: unknown): GameState | null {
       (data.shadyOwned ?? []).includes('auto_scout'),
     lastPassiveScoutAt: (data as Partial<GameState>).lastPassiveScoutAt ?? Date.now(),
     lastIllegalAdAt: (data as Partial<GameState>).lastIllegalAdAt ?? Date.now(),
+    skillPaySource:
+      (data as Partial<GameState>).skillPaySource === 'privat' ? 'privat' : 'kasse',
     uiToast: null,
     settings: {
       reducedMotion: !!(data as Partial<GameState>).settings?.reducedMotion,
@@ -2031,6 +2040,10 @@ export const useGameStore = create<Store>((set, get) => ({
     })
   },
 
+  setSkillPaySource: (source) => {
+    set({ skillPaySource: source === 'privat' ? 'privat' : 'kasse' })
+  },
+
   buyShady: (id) => {
     const s = get()
     const def = SHADY_UPGRADES.find((x) => x.id === id)
@@ -2056,21 +2069,46 @@ export const useGameStore = create<Store>((set, get) => ({
       })
       return
     }
-    if (s.vereinKasse < def.cost && s.privatVermoegen < def.cost) return
+
+    const paySource = s.skillPaySource === 'privat' ? 'privat' : 'kasse'
+    const cost = skillPayCost(def.cost, paySource)
+    if (paySource === 'kasse') {
+      if (s.vereinKasse < cost) {
+        set({
+          uiToast: makeToast(
+            `Vereinskasse zu knapp (${formatEuro(cost)}). Oder Privat mit ×${SKILL_PRIVAT_PAY_MULT} Tunneln.`,
+            'warn',
+          ),
+        })
+        return
+      }
+    } else if (s.privatVermoegen < cost) {
+      set({
+        uiToast: makeToast(
+          `Privat zu knapp für Tunnel-Kauf (${formatEuro(cost)} = ×${SKILL_PRIVAT_PAY_MULT}).`,
+          'warn',
+        ),
+      })
+      return
+    }
 
     let kasse = s.vereinKasse
     let privat = s.privatVermoegen
-    if (kasse >= def.cost) kasse -= def.cost
-    else privat -= def.cost
+    if (paySource === 'kasse') kasse -= cost
+    else privat -= cost
 
     const shadyLevel = s.shadyLevel + def.shadyPoints
     const nextOwned = [...s.shadyOwned, id]
+    const payNote =
+      paySource === 'privat'
+        ? ` Privat getunnelt ×${SKILL_PRIVAT_PAY_MULT} (−${formatEuro(cost)}).`
+        : ` Vereinskasse (−${formatEuro(cost)}).`
     const msg =
       id === 'auto_scout'
-        ? `${LOG_TEMPLATES.shady(def.name)} Passiv-Scout läuft (~alle 5 Min).`
+        ? `${LOG_TEMPLATES.shady(def.name)}${payNote} Passiv-Scout läuft (~alle 5 Min).`
         : id === 'manual_scout'
-          ? `${LOG_TEMPLATES.shady(def.name)} Manuell-Scout im Personal-Tab (~10 Min CD).`
-          : LOG_TEMPLATES.shady(def.name)
+          ? `${LOG_TEMPLATES.shady(def.name)}${payNote} Manuell-Scout im Personal-Tab (~10 Min CD).`
+          : `${LOG_TEMPLATES.shady(def.name)}${payNote}`
     set({
       vereinKasse: kasse,
       privatVermoegen: privat,
@@ -2081,7 +2119,12 @@ export const useGameStore = create<Store>((set, get) => ({
       lastPassiveScoutAt:
         id === 'auto_scout' ? Date.now() : s.lastPassiveScoutAt,
       lastIllegalAdAt: id === 'aq_illegal' ? Date.now() : s.lastIllegalAdAt,
-      uiToast: makeToast(`Skill aktiv: ${def.name}`, 'shady'),
+      uiToast: makeToast(
+        paySource === 'privat'
+          ? `Skill aktiv (getunnelt ×${SKILL_PRIVAT_PAY_MULT}): ${def.name}`
+          : `Skill aktiv: ${def.name}`,
+        'shady',
+      ),
       log: pushLog(s, msg, 'shady'),
     })
   },

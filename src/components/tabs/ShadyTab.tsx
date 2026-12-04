@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   SHADY_PATH_LABELS,
   SHADY_UPGRADES,
+  SKILL_PRIVAT_PAY_MULT,
   SKILL_TIER_UNLOCK_AT,
   formatEuro,
+  skillPayCost,
   skillTierUnlockAt,
   type ShadyPath,
   type ShadyUpgradeDef,
@@ -72,13 +74,16 @@ export function ShadyTab() {
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const mitglieder = useGameStore((s) => s.mitglieder)
   const blackboxMonthsLeft = useGameStore((s) => s.blackboxMonthsLeft)
+  const skillPaySource = useGameStore((s) => s.skillPaySource)
   const buyShady = useGameStore((s) => s.buyShady)
+  const setSkillPaySource = useGameStore((s) => s.setSkillPaySource)
   const activateBlackbox = useGameStore((s) => s.activateBlackbox)
   const siphonPreview = useGameStore((s) => getSiphonPreview(s))
   const [path, setPath] = useState<ShadyPath>('b')
   const [focusId, setFocusId] = useState<string | null>(null)
   const compact = useCompactTree()
   const metrics = compact ? MOBILE_METRICS : DESKTOP_METRICS
+  const payPrivat = skillPaySource === 'privat'
 
   const meta = SHADY_PATH_LABELS[path]
   const upgrades = useMemo(
@@ -99,11 +104,54 @@ export function ShadyTab() {
           <div>
             <h2 className="font-display text-lg font-bold text-amber-300">Skilltree</h2>
             <p className="mt-1 text-sm text-emerald-200/60">
-              Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Manuell-Scout = Büro Tier 0;
-              Passiv-Scout ab 1000. Akquise bufft den Klick; illegale Plakatierung = Auto-Akquise.
+              Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Skills zahlen standardmäßig die
+              Vereinskasse – Privat geht nur mit teurem Tunneln.
             </p>
           </div>
         </div>
+
+        <div className="mt-3 rounded-xl border border-emerald-900/50 bg-[#07110c] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="font-display text-xs font-bold text-emerald-100">
+                Zahlungsquelle
+              </div>
+              <p className="mt-0.5 max-w-xl text-[10px] leading-snug text-emerald-200/55">
+                Privatvermögen muss erst wieder „in den Verein getunnelt“ werden (Scheinrechnung,
+                Darlehen an Services-GmbH, …) – deshalb ×{SKILL_PRIVAT_PAY_MULT} Aufpreis.
+              </p>
+            </div>
+            <div
+              className="inline-flex rounded-full border border-emerald-900/60 bg-black/30 p-0.5"
+              role="group"
+              aria-label="Skill-Zahlungsquelle"
+            >
+              <button
+                type="button"
+                className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                  !payPrivat
+                    ? 'bg-emerald-700/80 text-emerald-50 shadow'
+                    : 'text-emerald-400/70 hover:text-emerald-200'
+                }`}
+                onClick={() => setSkillPaySource('kasse')}
+              >
+                Vereinskasse · 1×
+              </button>
+              <button
+                type="button"
+                className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                  payPrivat
+                    ? 'bg-amber-700/85 text-amber-50 shadow'
+                    : 'text-amber-400/60 hover:text-amber-200'
+                }`}
+                onClick={() => setSkillPaySource('privat')}
+              >
+                Privat · ×{SKILL_PRIVAT_PAY_MULT}
+              </button>
+            </div>
+          </div>
+        </div>
+
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-amber-800/50 bg-amber-950/30 px-2 py-1 text-amber-300">
             Shady-Level {shadyLevel}
@@ -120,8 +168,14 @@ export function ShadyTab() {
           <span className="rounded border border-amber-700/40 px-2 py-1 text-amber-400">
             Privat {formatEuro(privatVermoegen)}
           </span>
-          <span className="rounded border border-emerald-950 px-2 py-1 text-emerald-600">
-            Kauf: zuerst Kasse, sonst Privat
+          <span
+            className={`rounded border px-2 py-1 ${
+              payPrivat
+                ? 'border-amber-600/50 text-amber-300'
+                : 'border-emerald-700/50 text-emerald-300'
+            }`}
+          >
+            Aktiv: {payPrivat ? `Privat ×${SKILL_PRIVAT_PAY_MULT}` : 'Vereinskasse'}
           </span>
         </div>
         <p className="mt-2 text-[10px] text-emerald-600">
@@ -213,6 +267,7 @@ export function ShadyTab() {
               vereinKasse={vereinKasse}
               privatVermoegen={privatVermoegen}
               mitglieder={mitglieder}
+              skillPaySource={skillPaySource}
               buyShady={buyShady}
             />
           </div>
@@ -272,7 +327,10 @@ export function ShadyTab() {
               const tierNeed = skillTierUnlockAt(up.tier)
               const memberNeed = Math.max(tierNeed, up.unlockAtMitglieder ?? 0)
               const membersOk = mitglieder >= memberNeed
-              const canPay = vereinKasse >= up.cost || privatVermoegen >= up.cost
+              const price = skillPayCost(up.cost, skillPaySource)
+              const canPay = payPrivat
+                ? privatVermoegen >= price
+                : vereinKasse >= price
               const locked = !owned && (!reqOk || !membersOk)
               const selected = focusId === up.id
               return (
@@ -326,10 +384,15 @@ export function ShadyTab() {
                     ) : (
                       <span
                         className={
-                          canPay && reqOk && membersOk ? 'text-emerald-300' : 'text-emerald-700'
+                          canPay && reqOk && membersOk
+                            ? payPrivat
+                              ? 'text-amber-300'
+                              : 'text-emerald-300'
+                            : 'text-emerald-700'
                         }
                       >
-                        {formatEuro(up.cost)}
+                        {formatEuro(price)}
+                        {payPrivat ? ' P' : ''}
                       </span>
                     )}
                   </div>
@@ -347,6 +410,7 @@ export function ShadyTab() {
               vereinKasse={vereinKasse}
               privatVermoegen={privatVermoegen}
               mitglieder={mitglieder}
+              skillPaySource={skillPaySource}
               buyShady={buyShady}
             />
           </div>
@@ -362,6 +426,7 @@ function FocusPanel({
   vereinKasse,
   privatVermoegen,
   mitglieder,
+  skillPaySource,
   buyShady,
 }: {
   focus: ShadyUpgradeDef
@@ -369,10 +434,12 @@ function FocusPanel({
   vereinKasse: number
   privatVermoegen: number
   mitglieder: number
+  skillPaySource: 'kasse' | 'privat'
   buyShady: (id: string) => void
 }) {
-  const payFrom =
-    vereinKasse >= focus.cost ? 'Kasse' : privatVermoegen >= focus.cost ? 'Privat' : '—'
+  const price = skillPayCost(focus.cost, skillPaySource)
+  const payPrivat = skillPaySource === 'privat'
+  const canPay = payPrivat ? privatVermoegen >= price : vereinKasse >= price
   const tierNeed = skillTierUnlockAt(focus.tier)
   const memberNeed = Math.max(tierNeed, focus.unlockAtMitglieder ?? 0)
   const membersOk = mitglieder >= memberNeed
@@ -398,7 +465,11 @@ function FocusPanel({
         </p>
         <p className="mt-1 text-[10px] text-amber-500/80">
           +{focus.shadyPoints} Shady-Punkt{focus.shadyPoints === 1 ? '' : 'e'}
-          {!shadyOwned.includes(focus.id) && payFrom !== '—' ? ` · zahlt ${payFrom}` : ''}
+          {!shadyOwned.includes(focus.id)
+            ? payPrivat
+              ? ` · Privat getunnelt ×${SKILL_PRIVAT_PAY_MULT} (${formatEuro(focus.cost)} → ${formatEuro(price)})`
+              : ` · Vereinskasse ${formatEuro(price)}`
+            : ''}
         </p>
       </div>
       {shadyOwned.includes(focus.id) ? (
@@ -408,17 +479,15 @@ function FocusPanel({
       ) : (
         <button
           type="button"
-          className="btn btn-gold text-xs"
-          disabled={
-            !reqOk ||
-            !membersOk ||
-            (vereinKasse < focus.cost && privatVermoegen < focus.cost)
-          }
+          className={`btn text-xs ${payPrivat ? 'btn-gold' : 'btn-primary'}`}
+          disabled={!reqOk || !membersOk || !canPay}
           onClick={() => buyShady(focus.id)}
         >
           {!membersOk
             ? `Ab ${memberNeed.toLocaleString('de-DE')} Mitgl.`
-            : `Freischalten · ${formatEuro(focus.cost)}`}
+            : payPrivat
+              ? `Tunneln · ${formatEuro(price)}`
+              : `Freischalten · ${formatEuro(price)}`}
         </button>
       )}
     </div>
