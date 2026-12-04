@@ -272,10 +272,42 @@ h3,
   }
 }
 
+@keyframes action-pad-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.03);
+    filter: brightness(1.08);
+  }
+}
+
+@keyframes action-pad-icon-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.action-pad-ready {
+  animation: action-pad-breathe 2.2s ease-in-out infinite;
+}
+
+.action-pad-icon {
+  animation: action-pad-icon-bob 1.6s ease-in-out infinite;
+}
+
 .reduce-motion .bud-pulse,
 .reduce-motion .mold-fog,
 .reduce-motion .led-cone,
-.reduce-motion .float-num {
+.reduce-motion .float-num,
+.reduce-motion .action-pad-ready,
+.reduce-motion .action-pad-icon {
   animation: none !important;
 }
 

@@ -8,6 +8,7 @@ import {
   type StrainId,
 } from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
+import { ActionPad, HarvestIcon } from '../ActionPad'
 import { GrowLamp, PlantSprite } from '../CannabisIcons'
 
 export function AnbauTab() {
@@ -161,7 +162,7 @@ export function AnbauTab() {
                       </div>
                     </div>
                   </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <select
                       className="rounded border border-emerald-900/50 bg-[#070d0a] px-2 py-1 text-[11px] text-emerald-100"
                       value={room.strainId}
@@ -180,19 +181,23 @@ export function AnbauTab() {
                     >
                       {room.saveOnVent ? 'Lüftung gespart' : 'Lüftung ok'}
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary text-[10px]"
+                  </div>
+                  <div className="mt-3">
+                    <ActionPad
+                      tone="harvest"
+                      title={ready ? 'Ernten' : 'Noch nicht reif'}
+                      subtitle={
+                        ready
+                          ? autoHarvest
+                            ? 'Manuell möglich · Zyklus voll'
+                            : 'Zyklus voll · tippen!'
+                          : `${(room.progress * 100).toFixed(0)} % · ab ${(RATES.manualHarvestMinProgress * 100).toFixed(0)} %`
+                      }
+                      icon={<HarvestIcon size={26} />}
+                      ready={ready}
                       disabled={!ready}
                       onClick={() => manualHarvest(def.id)}
-                      title={
-                        autoHarvest
-                          ? 'Auch mit Auto-Ernte jederzeit manuell möglich'
-                          : 'Ernten, wenn der Balken voll ist'
-                      }
-                    >
-                      Ernten
-                    </button>
+                    />
                   </div>
                 </>
               )}

@@ -9,6 +9,7 @@ import {
 } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
 import { totalEmpireMembers } from '../../store/vereinLogic'
+import { ActionPad, CureIcon, DispenseIcon } from '../ActionPad'
 
 export function ErnteTab() {
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
@@ -96,27 +97,51 @@ export function ErnteTab() {
           Bis Personal da ist, hält dich das über Wasser. Mehr Ernter/Ausgabe-NPCs = größere
           Klick-Mengen.
         </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <button
-            type="button"
-            className="btn btn-primary text-xs"
-            disabled={cannabisVorrat < 1 || cdLeft('manualTrim') > 0}
+        <div className="mt-3 flex flex-wrap gap-3 sm:flex-nowrap">
+          <ActionPad
+            tone="cure"
+            title={
+              cdLeft('manualTrim') > 0
+                ? `Curen ${(cdLeft('manualTrim') / 1000).toFixed(1)}s`
+                : 'Curen / Trimmen'
+            }
+            subtitle={
+              cannabisVorrat < 1
+                ? 'Kein Roh-Vorrat'
+                : `~${RATES.manualTrimBaseG} g+ · tippen`
+            }
+            icon={<CureIcon size={26} />}
+            ready={cannabisVorrat >= 1 && cdLeft('manualTrim') <= 0}
+            disabled={cannabisVorrat < 1}
+            cooldownFrac={
+              cdLeft('manualTrim') > 0
+                ? Math.min(1, cdLeft('manualTrim') / RATES.manualTrimCooldownMs)
+                : 0
+            }
             onClick={() => manualTrim()}
-          >
-            {cdLeft('manualTrim') > 0
-              ? `Curen ${(cdLeft('manualTrim') / 1000).toFixed(1)}s`
-              : `Curen / Trimmen (~${RATES.manualTrimBaseG} g+)`}
-          </button>
-          <button
-            type="button"
-            className="btn btn-gold text-xs"
-            disabled={trimmedBuffer < 1 || cdLeft('manualDispense') > 0}
+          />
+          <ActionPad
+            tone="dispense"
+            title={
+              cdLeft('manualDispense') > 0
+                ? `Ausgabe ${(cdLeft('manualDispense') / 1000).toFixed(1)}s`
+                : 'Ausgabe'
+            }
+            subtitle={
+              trimmedBuffer < 1
+                ? 'Erst curen'
+                : `~${RATES.manualDispenseBaseG} g+ → €`
+            }
+            icon={<DispenseIcon size={26} />}
+            ready={trimmedBuffer >= 1 && cdLeft('manualDispense') <= 0}
+            disabled={trimmedBuffer < 1}
+            cooldownFrac={
+              cdLeft('manualDispense') > 0
+                ? Math.min(1, cdLeft('manualDispense') / RATES.manualDispenseCooldownMs)
+                : 0
+            }
             onClick={() => manualDispense()}
-          >
-            {cdLeft('manualDispense') > 0
-              ? `Ausgabe ${(cdLeft('manualDispense') / 1000).toFixed(1)}s`
-              : `An Mitglieder ausgeben (~${RATES.manualDispenseBaseG} g+)`}
-          </button>
+          />
         </div>
       </div>
 
