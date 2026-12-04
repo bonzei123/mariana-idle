@@ -21,21 +21,64 @@ export function CrisisModal() {
   const total = def.countdownSec
   const pct = (left / total) * 100
 
+  const kind = def.kind ?? 'crisis'
+  const shell =
+    kind === 'good'
+      ? {
+          card: 'border-emerald-800/55',
+          eyebrow: 'text-emerald-400',
+          title: 'text-emerald-100',
+          badge: 'border-emerald-800 bg-emerald-950/50 text-emerald-300',
+          label: 'Gute Nachricht',
+          bar: '',
+        }
+      : kind === 'flavor'
+        ? {
+            card: 'border-amber-800/50',
+            eyebrow: 'text-amber-400',
+            title: 'text-amber-100',
+            badge: 'border-amber-800 bg-amber-950/45 text-amber-300',
+            label: 'Stammtisch-Moment',
+            bar: 'danger',
+          }
+        : {
+            card: 'border-rose-900/50',
+            eyebrow: 'text-rose-400',
+            title: 'text-rose-100',
+            badge: 'border-rose-800 bg-rose-950/50 text-rose-300',
+            label: 'Krisen-Event',
+            bar: 'danger',
+          }
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="card max-w-lg w-full border-rose-900/50 p-5">
+      <div className={`card max-w-lg w-full p-5 ${shell.card}`}>
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-[10px] uppercase tracking-widest text-rose-400">Krisen-Event</div>
-            <h2 className="font-display text-xl font-bold text-rose-100">{def.title}</h2>
+            <div className={`text-[10px] uppercase tracking-widest ${shell.eyebrow}`}>
+              {shell.label}
+            </div>
+            <h2 className={`font-display text-xl font-bold ${shell.title}`}>{def.title}</h2>
           </div>
-          <div className="rounded-lg border border-rose-800 bg-rose-950/50 px-3 py-1 font-display text-lg font-bold text-rose-300">
+          <div
+            className={`rounded-lg border px-3 py-1 font-display text-lg font-bold ${shell.badge}`}
+          >
             {left}s
           </div>
         </div>
         <p className="mt-3 text-sm text-emerald-100/75">{def.body}</p>
         <div className="progress-track mt-4">
-          <div className="progress-fill danger" style={{ width: `${pct}%` }} />
+          <div
+            className={`progress-fill ${kind === 'good' ? '' : shell.bar}`}
+            style={{
+              width: `${pct}%`,
+              ...(kind === 'good'
+                ? { background: 'linear-gradient(90deg, #059669, #34d399)' }
+                : kind === 'flavor'
+                  ? { background: 'linear-gradient(90deg, #b45309, #fbbf24)' }
+                  : undefined),
+            }}
+          />
         </div>
         <div className="mt-4 flex flex-col gap-2">
           {def.choices.map((c) => (

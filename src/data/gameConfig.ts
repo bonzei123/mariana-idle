@@ -1678,24 +1678,64 @@ export function getCscSlot(index: number): CityDef {
   }
 }
 
-export type CrisisId = 'stammtisch' | 'presse' | 'durchsuchung' | 'labor' | 'austritt'
+export type CrisisKind = 'crisis' | 'good' | 'flavor'
+
+export type CrisisId =
+  | 'stammtisch'
+  | 'presse'
+  | 'durchsuchung'
+  | 'labor'
+  | 'austritt'
+  // gut (kleiner Plus)
+  | 'dank_folie'
+  | 'mietvergessen'
+  | 'ueberzahler'
+  | 'rival_pr'
+  | 'trim_glueck'
+  | 'finanzaufsicht_nick'
+  // flavor (kein Effekt, nur Satire)
+  | 'zehnseiter'
+  | 'anwalt_mute'
+  | 'holding_q3'
+  | 'token_sermon'
+  | 'plaetze_frei'
+  | 'folie_180'
+  | 'auszug_mai'
+  | 'stimmgewicht'
+
+export type CrisisEffect =
+  | 'trust+'
+  | 'trust-'
+  | 'verdacht-'
+  | 'verdacht+'
+  | 'kasse-'
+  | 'kasse+'
+  | 'privat-'
+  | 'privat+'
+  | 'vorrat+'
+  | 'ignore'
+  | 'noop'
 
 export interface CrisisDef {
   id: CrisisId
+  /** crisis = Risiko, good = kleiner Bonus, flavor = reiner Stammtisch-Humor */
+  kind: CrisisKind
   title: string
   body: string
   countdownSec: number
   choices: {
     id: string
     label: string
-    effect: 'trust+' | 'trust-' | 'verdacht-' | 'verdacht+' | 'kasse-' | 'privat-' | 'ignore'
+    effect: CrisisEffect
     value: number
   }[]
 }
 
 export const CRISES: CrisisDef[] = [
+  // ─── Krisen ───
   {
     id: 'stammtisch',
+    kind: 'crisis',
     title: 'Discord-Stammtisch eskaliert',
     body: '130+ im Voice. Jemand fragt nach Darlehen und Kontoauszügen. Mute-Button glüht.',
     countdownSec: 28,
@@ -1707,6 +1747,7 @@ export const CRISES: CrisisDef[] = [
   },
   {
     id: 'presse',
+    kind: 'crisis',
     title: 'Presse-Anfrage',
     body: 'Lokalblatt fragt: Services-GmbH, Hallenmieten, „Wo ist das Geld hin?“ Deadline: heute Abend.',
     countdownSec: 35,
@@ -1718,6 +1759,7 @@ export const CRISES: CrisisDef[] = [
   },
   {
     id: 'durchsuchung',
+    kind: 'crisis',
     title: 'Durchsuchung durch Staatsanwaltschaft',
     body: 'Es klopft. Ordner, USB, Beraterkonto – und die Frage, wer überhaupt Vollmacht hat.',
     countdownSec: 22,
@@ -1729,6 +1771,7 @@ export const CRISES: CrisisDef[] = [
   },
   {
     id: 'labor',
+    kind: 'crisis',
     title: 'Laborbericht: Schimmel',
     body: 'Eine Charge ist durch. Das Labor will den Bericht an Behörden weiterleiten.',
     countdownSec: 30,
@@ -1740,6 +1783,7 @@ export const CRISES: CrisisDef[] = [
   },
   {
     id: 'austritt',
+    kind: 'crisis',
     title: 'Massenaustritts-Drohung',
     body: 'Eine WhatsApp-Gruppe organisiert den Exitus. Inkasso wartet schon.',
     countdownSec: 26,
@@ -1747,6 +1791,178 @@ export const CRISES: CrisisDef[] = [
       { id: 'rabatt', label: '„Treuebonus“ (−Kasse)', effect: 'kasse-', value: 4_000 },
       { id: 'inkasso', label: 'Inkasso losschicken', effect: 'trust-', value: 10 },
       { id: 'stammtisch2', label: 'Notfall-Stammtisch', effect: 'trust+', value: 6 },
+    ],
+  },
+
+  // ─── Kleine Positive ───
+  {
+    id: 'dank_folie',
+    kind: 'good',
+    title: 'Jemand hat die Folie verstanden',
+    body: 'Ein Mitglied schreibt: „Tokens sind kein Geld – danke für die Klarheit.“ Chat klatscht. Selten.',
+    countdownSec: 24,
+    choices: [
+      { id: 'demut', label: 'Demütig nicken (+Vertrauen)', effect: 'trust+', value: 5 },
+      { id: 'upsell', label: 'Sofort Jahresbeitrag erwähnen (+Kasse klein)', effect: 'kasse+', value: 350 },
+      { id: 'screenshot', label: 'Screenshot ins Vorstandschannel', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'mietvergessen',
+    kind: 'good',
+    title: 'Vermieter vergisst die Rechnung',
+    body: 'Die Hallenmiete ist „irgendwo in der Post“. Services-GmbH schweigt höflich mit.',
+    countdownSec: 22,
+    choices: [
+      { id: 'einloesen', label: 'Still genießen (+Kasse)', effect: 'kasse+', value: 1_200 },
+      { id: 'erinnern', label: 'Freundlich erinnern (noop)', effect: 'noop', value: 0 },
+      { id: 'gutschrift', label: 'Als „Rabatt“ verbuchen (+Privat klein)', effect: 'privat+', value: 400 },
+    ],
+  },
+  {
+    id: 'ueberzahler',
+    kind: 'good',
+    title: 'Freiwilliger Überzahler',
+    body: 'Jemand zahlt mehr als den Mindestbeitrag „für die Community“. Tokens bleiben natürlich kein Geld.',
+    countdownSec: 20,
+    choices: [
+      { id: 'kasse_rein', label: 'In die Vereinskasse', effect: 'kasse+', value: 280 },
+      { id: 'danke', label: 'Öffentlich danken (+Vertrauen)', effect: 'trust+', value: 4 },
+      { id: 'beispiel', label: 'Als Best Practice posten', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'rival_pr',
+    kind: 'good',
+    title: 'Rivalen-PR kracht',
+    body: 'Ein anderer Club tweetet peinliche Zahlen. Kurz bist du nicht die schlechteste Headline.',
+    countdownSec: 22,
+    choices: [
+      { id: 'leise', label: 'Leise freuen (−Verdacht)', effect: 'verdacht-', value: 3 },
+      { id: 'retweet', label: '„Wir machen das anders“ posten (+Vertrauen)', effect: 'trust+', value: 3 },
+      { id: 'ignor', label: 'Ignorieren', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'trim_glueck',
+    kind: 'good',
+    title: 'Überraschungs-Trim',
+    body: 'Im Puffer lag noch „Schwund“, der keiner war. Jemand hat falsch etikettiert – zu eurem Vorteil.',
+    countdownSec: 20,
+    choices: [
+      { id: 'einbuchen', label: 'Einbuchen (+Vorrat)', effect: 'vorrat+', value: 45 },
+      { id: 'feier', label: 'Im Stammtisch erwähnen (+Vertrauen)', effect: 'trust+', value: 3 },
+      { id: 'still', label: 'Still einstecken', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'finanzaufsicht_nick',
+    kind: 'good',
+    title: 'Finanzaufsicht nickt zur Folie',
+    body: 'Zustimmungsvorbehalt „in Arbeit“, PowerPoint ausreichend. Niemand will die Excel-Datei.',
+    countdownSec: 24,
+    choices: [
+      { id: 'durchatmen', label: 'Durchatmen (−Verdacht)', effect: 'verdacht-', value: 5 },
+      { id: 'nachlegen', label: 'Noch eine Folie nachschieben', effect: 'noop', value: 0 },
+      { id: 'kasse_bonus', label: '„Prüfungsrückstellung“ auflösen (+Kasse)', effect: 'kasse+', value: 800 },
+    ],
+  },
+
+  // ─── Flavor / kein Effekt ───
+  {
+    id: 'zehnseiter',
+    kind: 'flavor',
+    title: 'Der Zehnseiter kursiert',
+    body: 'Im Discord landet ein anonymes PDF: Satzung noch nicht im Register, also seien die anderen gar nicht im Amt. Niemand liest Seite 7.',
+    countdownSec: 18,
+    choices: [
+      { id: 'ablage', label: 'In #offtopic speichern', effect: 'noop', value: 0 },
+      { id: 'emoji', label: 'Nur mit 👀 reagieren', effect: 'noop', value: 0 },
+      { id: 'lesen', label: '„Hab’s gelesen“ lügen', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'anwalt_mute',
+    kind: 'flavor',
+    title: 'Anwalt verlässt den Voice',
+    body: 'Mitten im Satz zu den Darlehensverträgen: Disconnect. Später: Mandatsniederlegung per DM.',
+    countdownSec: 16,
+    choices: [
+      { id: 'wave', label: 'Winken ins Leere', effect: 'noop', value: 0 },
+      { id: 'next', label: 'Nächsten Anwalt googeln', effect: 'noop', value: 0 },
+      { id: 'ki', label: '„KI kann das auch“ flüstern', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'holding_q3',
+    kind: 'flavor',
+    title: '„Wann kommt die Community-Holding?“',
+    body: 'Klassiker im Chat. Antwort seit Monaten: Q3. Welches Q3, fragt niemand mehr.',
+    countdownSec: 16,
+    choices: [
+      { id: 'q3', label: '„Q3“ antworten', effect: 'noop', value: 0 },
+      { id: 'stiftung', label: 'Stiftung oder Genossenschaft andeuten', effect: 'noop', value: 0 },
+      { id: 'thread', label: 'Alten Thread verlinken', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'token_sermon',
+    kind: 'flavor',
+    title: 'Token-Predigt (40 Min)',
+    body: 'Erneut: Tokens sind kein Geld, kein Gutschein, nicht auszahlbar, verfallen beim Austritt. Der Chat scrollt weiter.',
+    countdownSec: 18,
+    choices: [
+      { id: 'amen', label: '„Amen“ in den Chat', effect: 'noop', value: 0 },
+      { id: 'clip', label: 'Als Clip speichern', effect: 'noop', value: 0 },
+      { id: 'mute', label: 'Channel stummschalten', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'plaetze_frei',
+    kind: 'flavor',
+    title: 'Status: „Noch Plätze frei“',
+    body: 'Während der Aufnahmestopp-Seite. Der Broadcast läuft trotzdem. Umstrukturierung, sagt man.',
+    countdownSec: 15,
+    choices: [
+      { id: 'status', label: 'Status so lassen', effect: 'noop', value: 0 },
+      { id: 'update', label: '„Wirklich“ hinter dem Status ergänzen', effect: 'noop', value: 0 },
+      { id: 'screenshot', label: 'Screenshot für später', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'folie_180',
+    kind: 'flavor',
+    title: 'Neue Folie: 180 × 500',
+    body: 'Vision unverändert. Pfeile nach oben. Keine Ist-Zahlen. Applaus in der Vorschau-Reaktion.',
+    countdownSec: 15,
+    choices: [
+      { id: 'pfeil', label: 'Pfeil animieren lassen', effect: 'noop', value: 0 },
+      { id: 'archiv', label: 'Zur Vision-Map legen', effect: 'noop', value: 0 },
+      { id: 'tee', label: 'Tee holen', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'auszug_mai',
+    kind: 'flavor',
+    title: 'Mai-Kontoauszüge gesucht',
+    body: '„Werden gesichert.“ Seit Wochen. Irgendwo zwischen Keller und Postfach.',
+    countdownSec: 16,
+    choices: [
+      { id: 'suchen', label: 'Weiter suchen lassen', effect: 'noop', value: 0 },
+      { id: 'ordner', label: 'Neuen Ordner „Mai_final_v3“ anlegen', effect: 'noop', value: 0 },
+      { id: 'spaeter', label: 'Auf nächste Delegiertenversammlung verschieben', effect: 'noop', value: 0 },
+    ],
+  },
+  {
+    id: 'stimmgewicht',
+    kind: 'flavor',
+    title: 'Debatte: zwei Fünfunddreißigstel',
+    body: 'Gründungsmitglieder-Stimmen. Jemand zeichnet ein Tortendiagramm. Discord crasht kurz.',
+    countdownSec: 17,
+    choices: [
+      { id: 'kuchen', label: 'Torte posten', effect: 'noop', value: 0 },
+      { id: 'satzung', label: 'Satzung zitieren ohne zu lesen', effect: 'noop', value: 0 },
+      { id: 'pause', label: 'Breakout-Room vorschlagen', effect: 'noop', value: 0 },
     ],
   },
 ]
@@ -1794,8 +2010,12 @@ export const LOG_TEMPLATES = {
   lawyerQuit: () =>
     'Vereins-Anwalt legt Mandat nieder: „Das überschreitet meine Compliance-Grenze.“',
   crisis: (title: string) => `Krise: ${title}`,
+  eventGood: (title: string) => `Gute Nachricht: ${title}`,
+  eventFlavor: (title: string) => `Stammtisch-Moment: ${title}`,
   crisisResolved: (title: string, choice: string) => `Krise entschärft (${title}): ${choice}`,
+  eventResolved: (title: string, choice: string) => `Event „${title}“: ${choice}`,
   crisisTimeout: (title: string) => `Keine Reaktion auf „${title}“ – Verdacht steigt.`,
+  eventTimeout: (title: string) => `„${title}“ verzieht sich von selbst – niemand hat reagiert.`,
   prestige: (level: number, kept: number) =>
     `Abgesetzt. Finanzhai-Level ${level}. Offshore gesichert: ${kept.toFixed(0)} €.`,
   offline: (hours: number) => `Offline-Fortschritt: ${hours.toFixed(1)} Stunden nachgezogen.`,

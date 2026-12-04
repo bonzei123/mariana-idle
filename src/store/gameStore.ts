@@ -1673,39 +1673,78 @@ export const useGameStore = create<Store>((set, get) => ({
     s = tryPassiveScout(s, now)
     s = tryPassiveIllegalAd(s, now)
 
-    // Crisis spawn
+    // Random events (Krise / gut / Flavor)
     if (!s.activeCrisis && now - s.lastCrisisCheck > RATES.crisisCheckEveryMs) {
       s.lastCrisisCheck = now
       let chance = RATES.crisisChance
       if (s.chargeQuality < 40) chance += QUALITY_RATES.crisisBiasIfBad
       if (s.verdacht >= RATES.verdachtWarnAt) chance += 0.18
       if (s.verdacht >= RATES.verdachtDangerAt) chance += 0.22
-      if (s.mitglieder >= 40 && Math.random() < chance) {
+      // Flavor/Good etwas früher möglich
+      const eventGate = s.mitglieder >= 25
+      if (eventGate && Math.random() < chance) {
         const pool = CRISES.filter((c) => {
           if (c.id === 'labor' && !s.rooms.some((r) => r.unlocked && r.saveOnVent)) return false
           if (c.id === 'durchsuchung' && s.verdacht < 35) return false
+          if (c.kind === 'crisis' && s.mitglieder < 40) return false
           return true
         })
-        const crisis = pool[Math.floor(Math.random() * pool.length)]
+        // Gewichtung: bei niedrigem Verdacht mehr Good/Flavor, sonst mehr Krisen
+        const weighted: (typeof pool)[number][] = []
+        for (const c of pool) {
+          const w =
+            c.kind === 'crisis'
+              ? s.verdacht >= RATES.verdachtWarnAt
+                ? 3
+                : 2
+              : c.kind === 'good'
+                ? 2
+                : 2
+          for (let i = 0; i < w; i++) weighted.push(c)
+        }
+        const crisis = weighted[Math.floor(Math.random() * weighted.length)]
         if (crisis) {
-          const secs = effectiveCrisisCountdownSec(crisis.countdownSec, s)
+          const secs =
+            crisis.kind === 'crisis'
+              ? effectiveCrisisCountdownSec(crisis.countdownSec, s)
+              : crisis.countdownSec
           s.activeCrisis = {
             id: crisis.id,
             startedAt: now,
             endsAt: now + secs * 1000,
           }
-          s.log = pushLog(s, LOG_TEMPLATES.crisis(crisis.title), 'crisis')
+          const logLine =
+            crisis.kind === 'good'
+              ? LOG_TEMPLATES.eventGood(crisis.title)
+              : crisis.kind === 'flavor'
+                ? LOG_TEMPLATES.eventFlavor(crisis.title)
+                : LOG_TEMPLATES.crisis(crisis.title)
+          s.log = pushLog(
+            s,
+            logLine,
+            crisis.kind === 'crisis' ? 'crisis' : crisis.kind === 'good' ? 'money' : 'info',
+          )
         }
       }
     }
 
-    // Crisis timeout
+    // Event / Crisis timeout
     if (s.activeCrisis && now >= s.activeCrisis.endsAt) {
-      const def = CRISES.find((c) => c.id === s.activeCrisis!.id)!
-      const heat = hasShady(s, 'aktenkeller') ? 6 : 12
-      s.verdacht = clamp(s.verdacht + heat, 0, 100)
-      s.vertrauen = clamp(s.vertrauen - 8, 0, 100)
-      s.log = pushLog(s, LOG_TEMPLATES.crisisTimeout(def.title), 'crisis')
+      const def = CRISES.find((c) => c.id === s.activeCrisis!.id)
+      if (def) {
+        if (def.kind === 'crisis') {
+          const heat = hasShady(s, 'aktenkeller') ? 6 : 12
+          s.verdacht = clamp(s.verdacht + heat, 0, 100)
+          s.vertrauen = clamp(s.vertrauen - 8, 0, 100)
+          s.log = pushLog(s, LOG_TEMPLATES.crisisTimeout(def.title), 'crisis')
+        } else if (def.kind === 'good') {
+          // Chance verpasst – nur winziger Trust-Tick
+          s.vertrauen = clamp(s.vertrauen - 2, 0, 100)
+          s.log = pushLog(s, LOG_TEMPLATES.eventTimeout(def.title), 'warn')
+        } else {
+          s.log = pushLog(s, LOG_TEMPLATES.eventTimeout(def.title), 'info')
+        }
+      }
       s.activeCrisis = null
     }
 
@@ -2777,6 +2816,7 @@ export const useGameStore = create<Store>((set, get) => ({
     let privat = s.privatVermoegen
     let vertrauen = s.vertrauen
     let verdacht = s.verdacht
+    let vorrat = s.cannabisVorrat
 
     switch (choice.effect) {
       case 'trust+':
@@ -2802,21 +2842,40 @@ export const useGameStore = create<Store>((set, get) => ({
         if (choiceId === 'zahlen') vertrauen = clamp(vertrauen + 3, 0, 100)
         if (choiceId === 'rabatt') vertrauen = clamp(vertrauen + 8, 0, 100)
         break
+      case 'kasse+':
+        kasse += choice.value
+        break
       case 'privat-':
         privat = Math.max(0, privat - choice.value)
         if (choiceId === 'anzeige') verdacht = clamp(verdacht - 6, 0, 100)
         break
+      case 'privat+':
+        privat += choice.value
+        break
+      case 'vorrat+':
+        vorrat += choice.value
+        break
+      case 'noop':
+      case 'ignore':
       default:
         break
     }
+
+    const logTone =
+      def.kind === 'crisis' ? 'crisis' : def.kind === 'good' ? 'money' : 'info'
+    const logText =
+      def.kind === 'crisis'
+        ? LOG_TEMPLATES.crisisResolved(def.title, choice.label)
+        : LOG_TEMPLATES.eventResolved(def.title, choice.label)
 
     next = {
       ...next,
       vereinKasse: kasse,
       privatVermoegen: privat,
+      cannabisVorrat: vorrat,
       vertrauen,
       verdacht,
-      log: pushLog(s, LOG_TEMPLATES.crisisResolved(def.title, choice.label), 'crisis'),
+      log: pushLog(s, logText, logTone),
     }
     set(next)
   },
