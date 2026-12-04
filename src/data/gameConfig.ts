@@ -264,7 +264,7 @@ export const TABS: {
 }[] = [
   { id: 'vorstand', label: 'Gesamtverein', short: 'Zentrale', unlockAtMitglieder: 0 },
   { id: 'anbau', label: 'Anbau & Ernten', short: 'Anbau', unlockAtMitglieder: 25 },
-  { id: 'ernte', label: 'Cure & Ausgabe', short: 'Cure', unlockAtMitglieder: 40 },
+  { id: 'ernte', label: 'Cure & Abgabe', short: 'Cure/Abg.', unlockAtMitglieder: 40 },
   { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 80 },
   /** Scouting erst später per Skill; Tab öffnet den Tree */
   { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 120 },
@@ -341,7 +341,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm40',
     atMitglieder: 40,
-    label: 'Ernte & Ausgabe freigeschaltet',
+    label: 'Cure & Abgabe freigeschaltet',
     reward: 'harvest',
     buffLabel: '+2 % Beiträge',
     incomeBonus: 0.02,
