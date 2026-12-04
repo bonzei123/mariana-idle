@@ -37,6 +37,9 @@ export function ActionPad({
   disabled,
   ready = true,
   cooldownFrac = 0,
+  /** 0..1 aktive Station (füllt sich) – statt Spam-CD */
+  progressFrac = 0,
+  busy = false,
   onClick,
 }: {
   tone: Tone
@@ -48,26 +51,31 @@ export function ActionPad({
   ready?: boolean
   /** 0 = ready, 1 = full cooldown */
   cooldownFrac?: number
+  progressFrac?: number
+  busy?: boolean
   onClick: () => void
 }) {
   const t = TONE[tone]
   const onCd = cooldownFrac > 0.02
-  const live = !disabled && ready && !onCd
+  const working = busy || progressFrac > 0.02
+  const live = !disabled && ready && !onCd && !working
 
   return (
     <button
       type="button"
-      disabled={disabled || onCd || !ready}
+      disabled={disabled || onCd || !ready || working}
       onClick={onClick}
       className={`group relative flex min-w-[7.5rem] flex-1 flex-col items-center gap-2 rounded-2xl border px-3 py-3 text-center transition duration-150 ${
         t.ring
       } bg-gradient-to-b ${t.fill} ${
         live ? 'action-pad-ready cursor-pointer hover:-translate-y-0.5' : 'opacity-55'
-      } disabled:cursor-not-allowed disabled:hover:translate-y-0`}
+      } ${working ? 'opacity-90' : ''} disabled:cursor-not-allowed disabled:hover:translate-y-0`}
       style={
         live
           ? { boxShadow: `0 0 22px ${t.glow}, inset 0 0 18px rgba(255,255,255,0.04)` }
-          : undefined
+          : working
+            ? { boxShadow: `0 0 16px ${t.glow}` }
+            : undefined
       }
     >
       <span className="pointer-events-none absolute inset-0 rounded-2xl bg-[radial-gradient(circle_at_50%_35%,rgba(255,255,255,0.08),transparent_55%)]" />
@@ -88,11 +96,19 @@ export function ActionPad({
           </span>
         )}
       </span>
-      {onCd && (
-        <span className="relative z-10 h-1 w-full max-w-[5.5rem] overflow-hidden rounded-full bg-black/40">
+      {(onCd || working) && (
+        <span className="relative z-10 h-1.5 w-full max-w-[5.5rem] overflow-hidden rounded-full bg-black/40">
           <span
-            className={`block h-full ${t.bar} transition-[width] duration-200`}
-            style={{ width: `${Math.max(0, Math.min(100, (1 - cooldownFrac) * 100))}%` }}
+            className={`block h-full ${t.bar} transition-[width] duration-150`}
+            style={{
+              width: `${Math.max(
+                0,
+                Math.min(
+                  100,
+                  working ? progressFrac * 100 : (1 - cooldownFrac) * 100,
+                ),
+              )}%`,
+            }}
           />
         </span>
       )}

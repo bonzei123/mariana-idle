@@ -197,6 +197,14 @@ export interface UiSettings {
   tickSpeed: number
 }
 
+/** Eine Station gleichzeitig: Cure-Charge oder Ausgabe-Schicht */
+export interface PipelineJob {
+  kind: 'cure' | 'dispense'
+  grams: number
+  startedAt: number
+  endsAt: number
+}
+
 export interface GameState {
   version: number
   vereinKasse: number
@@ -231,6 +239,8 @@ export interface GameState {
   victoryReached: boolean
   clickPulse: number
   trimmedBuffer: number
+  /** Manuelle Pipeline: Cure ODER Ausgabe, nie parallel spambar */
+  pipelineJob: PipelineJob | null
   runId: number
   /** Neue Systeme */
   seasonId: SeasonId
@@ -474,6 +484,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     victoryReached: false,
     clickPulse: 0,
     trimmedBuffer: 0,
+    pipelineJob: null,
     runId: 1,
     seasonId: 'normal',
     seasonMonthsLeft: 4,
@@ -841,6 +852,7 @@ function migrateSave(raw: unknown): GameState | null {
     lastIllegalAdAt: (data as Partial<GameState>).lastIllegalAdAt ?? Date.now(),
     skillPaySource:
       (data as Partial<GameState>).skillPaySource === 'privat' ? 'privat' : 'kasse',
+    pipelineJob: (data as Partial<GameState>).pipelineJob ?? null,
     uiToast: null,
     settings: {
       reducedMotion: !!(data as Partial<GameState>).settings?.reducedMotion,
@@ -957,8 +969,9 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     let feeMult = 1
     if (offlineMonths >= RATES.offlineMidFeeMonths) feeMult = RATES.offlineLateFeeMult
     else if (offlineMonths >= RATES.offlineFullFeeMonths) feeMult = RATES.offlineMidFeeMult
+    const growMult = offlineGrowYieldMult(offlineMonths)
     const accBefore = s.monthAcc
-    s = applyDelta(s, step, feeMult)
+    s = applyDelta(s, step, feeMult, growMult)
     offlineMonths += Math.floor((accBefore + step) / MONTH_MS)
   }
   // Passiv-Scout nachziehen (Skilltree-Intervall inkl. Tempo-Skill)
@@ -1011,6 +1024,11 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   notes.push(`${monthsSimulated} Spielmonat(e) nachgerechnet`)
   if (kasseDelta < 0) notes.push('Kasse ist offline geschrumpft (Löhne/Miete)')
   if (privatDelta > 0) notes.push('Privatvermögen durch Siphon/Holding gestiegen')
+  if (cannabisDelta > 200) {
+    notes.push(
+      'Ernte offline gedämpft – ohne Trimm-Crew stoppt Auto-Ernte bei Roh-Stau',
+    )
+  }
   if (clubDeltas.some((c) => c.membersDelta > 0)) notes.push('CSCs haben passiv Mitglieder gewonnen')
   if (hasShady(s, 'auto_scout') && scoutFinds > 0) {
     notes.push(
@@ -1044,7 +1062,47 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   return s
 }
 
-function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
+function offlineGrowYieldMult(offlineMonths: number): number {
+  if (offlineMonths < RATES.offlineGrowFullMonths) return RATES.offlineGrowEarlyMult
+  if (offlineMonths < RATES.offlineGrowMidMonths) return RATES.offlineGrowMidMult
+  return RATES.offlineGrowLateMult
+}
+
+function completePipelineJob(s: GameState, now: number): GameState {
+  const job = s.pipelineJob
+  if (!job || now < job.endsAt) return s
+  if (job.kind === 'cure') {
+    return {
+      ...s,
+      cannabisVorrat: Math.max(0, s.cannabisVorrat),
+      trimmedBuffer: s.trimmedBuffer + job.grams,
+      pipelineJob: null,
+      log: pushLog(s, `Cure fertig: ${job.grams.toFixed(0)} g getrimmt.`, 'info'),
+      uiToast: makeToast(`Cure fertig · ${job.grams.toFixed(0)} g`, 'info'),
+    }
+  }
+  let euroPerG = RATES.distributeEuroPerGram
+  if (hasShady(s, 'quality_lab')) euroPerG += 0.8
+  const sale = job.grams * euroPerG
+  return {
+    ...s,
+    vereinKasse: s.vereinKasse + sale,
+    pipelineJob: null,
+    log: pushLog(
+      s,
+      `Ausgabe-Schicht: ${job.grams.toFixed(0)} g → +${sale.toFixed(0)} € Kasse.`,
+      'money',
+    ),
+    uiToast: makeToast(`+${sale.toFixed(0)} € aus Ausgabe`, 'info'),
+  }
+}
+
+function applyDelta(
+  state: GameState,
+  dtMs: number,
+  feeMult = 1,
+  growYieldMult = 1,
+): GameState {
   if (dtMs <= 0) return state
   let s: GameState = {
     ...state,
@@ -1054,6 +1112,9 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
     npcs: state.npcs.map((n) => ({ ...n })),
   }
 
+  const now = Date.now()
+  s = completePipelineJob(s, now)
+
   const monthFrac = dtMs / MONTH_MS
   s.monthAcc += dtMs
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
@@ -1061,6 +1122,10 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   // Grow ist Gesamtverein-global (Einstellungen für alle CSCs)
   const canGrow = s.cscs.some((c) => clubCanOperate(c))
   const anbauNpcs = s.npcs.filter((n) => n.role === 'anbau')
+  const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
+  const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
+  const hasTrimCrew = ernteNpcs.length > 0 || s.staff.ernter > 0
+  const hasDistCrew = ausgabeNpcs.length > 0 || s.staff.ausgabe > 0
   const anbauBonus =
     anbauNpcs.reduce((a, n) => a + n.koerperlich, 0) / 100 / Math.max(1, anbauNpcs.length || 1)
   let growSpeed =
@@ -1078,6 +1143,8 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   >
   // Auto-Ernte nur mit Anbau-Personal; sonst wartet Progress bei 100 % auf manuellen Klick
   const autoHarvest = anbauNpcs.length > 0 || s.staff.grower > 0
+  const rawBlocked =
+    !hasTrimCrew && s.cannabisVorrat >= RATES.rawStockAutoHarvestSoftcapG
 
   for (const room of s.rooms) {
     if (!canGrow) break
@@ -1093,23 +1160,29 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
       : Math.max(0, room.moldRiskVisual - monthFrac * 0.4)
 
     if (autoHarvest && room.progress >= 1) {
+      if (rawBlocked) {
+        // Roh-Stau: warten bis getrimmt – kein Offline-Kilo-Berg
+        room.progress = Math.min(room.progress, 0.995)
+        continue
+      }
       const cycles = Math.floor(room.progress)
       room.progress -= cycles
       const harvested = harvestRoomYield(s, room, def, cycles)
       s = harvested.next
+      let yieldG = harvested.yieldG * growYieldMult
       s.chargeQuality = applyQualityAfterHarvest(s.chargeQuality, {
         mold: harvested.molded,
         saveOnVent: room.saveOnVent,
-        good: !harvested.molded && harvested.yieldG > 0,
+        good: !harvested.molded && yieldG > 0,
       })
-      if (hasShady(s, 'quality_lab') && harvested.yieldG > 0) {
+      if (hasShady(s, 'quality_lab') && yieldG > 0) {
         s.chargeQuality = clamp(s.chargeQuality + 1.5 * cycles, 0, 100)
       }
-      s.cannabisVorrat += harvested.yieldG
-      if (cycles > 0 && harvested.yieldG > 0) {
+      s.cannabisVorrat += yieldG
+      if (cycles > 0 && yieldG > 0) {
         s.log = pushLog(
           s,
-          `${LOG_TEMPLATES.harvest(harvested.yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
+          `${LOG_TEMPLATES.harvest(yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
           'info',
         )
       }
@@ -1122,16 +1195,11 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   }
 
   // Trim & distribute – ohne Personal kaum Auto; NPCs skalieren stark
-  const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
-  const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
   const ernteStat =
     ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
     Math.max(1, ernteNpcs.length)
   const ausgabeStat =
     ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
-
-  const hasTrimCrew = ernteNpcs.length > 0 || s.staff.ernter > 0
-  const hasDistCrew = ausgabeNpcs.length > 0 || s.staff.ausgabe > 0
   let trimBase = hasTrimCrew ? RATES.trimCapacityBase : RATES.trimCapacityBase * 0.08
   if (hasShady(s, 'cure_rack')) trimBase *= 1.35
   if (hasShady(s, 'schere_waage')) trimBase *= 1.12
@@ -1980,63 +2048,105 @@ export const useGameStore = create<Store>((set, get) => ({
   },
 
   manualTrim: () => {
-    const s = get()
+    const s0 = get()
     const now = Date.now()
-    if ((s.cooldowns.manualTrim ?? 0) > now) return
-    if (s.cannabisVorrat < 1) {
+    const s = completePipelineJob(s0, now)
+    if (s !== s0) set(s)
+    const cur = get()
+    if (cur.pipelineJob) {
+      set({
+        uiToast: makeToast(
+          cur.pipelineJob.kind === 'cure'
+            ? 'Cure läuft noch – eine Station gleichzeitig.'
+            : 'Ausgabe-Schicht läuft – erst fertig, dann curen.',
+          'warn',
+        ),
+      })
+      return
+    }
+    if (cur.cannabisVorrat < 1) {
       set({ uiToast: makeToast('Kein Roh-Vorrat zum Curen.', 'warn') })
       return
     }
-    const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
+    const ernteNpcs = cur.npcs.filter((n) => n.role === 'ernte')
     const fit =
       ernteNpcs.reduce((a, n) => a + n.koerperlich * 0.6 + n.geistig * 0.4, 0) /
       Math.max(1, ernteNpcs.length)
-    let amount = RATES.manualTrimBaseG + s.staff.ernter * 12 + ernteNpcs.length * 18 * (0.5 + fit / 200)
-    if (hasShady(s, 'cure_rack')) amount *= 1.4
-    if (hasShady(s, 'schere_waage')) amount *= 1.25
-    amount = Math.min(s.cannabisVorrat, amount)
+    let amount =
+      RATES.manualTrimBaseG + cur.staff.ernter * 12 + ernteNpcs.length * 18 * (0.5 + fit / 200)
+    if (hasShady(cur, 'cure_rack')) amount *= 1.4
+    if (hasShady(cur, 'schere_waage')) amount *= 1.25
+    amount = Math.min(cur.cannabisVorrat, amount)
+    let duration = RATES.manualCureDurationMs
+    if (hasShady(cur, 'cure_rack')) duration *= 0.85
+    if (hasShady(cur, 'schere_waage')) duration *= 0.9
     set({
-      cannabisVorrat: s.cannabisVorrat - amount,
-      trimmedBuffer: s.trimmedBuffer + amount,
-      cooldowns: { ...s.cooldowns, manualTrim: now + RATES.manualTrimCooldownMs },
-      log: pushLog(s, `Manuell getrimmt/gecuret: ${amount.toFixed(0)} g.`, 'info'),
-      uiToast: makeToast(`${amount.toFixed(0)} g cured`, 'info'),
+      cannabisVorrat: cur.cannabisVorrat - amount,
+      pipelineJob: {
+        kind: 'cure',
+        grams: amount,
+        startedAt: now,
+        endsAt: now + duration,
+      },
+      log: pushLog(
+        cur,
+        `Cure angesetzt: ${amount.toFixed(0)} g · ${(duration / 1000).toFixed(0)}s Station.`,
+        'info',
+      ),
+      uiToast: makeToast(`Cure läuft · ${amount.toFixed(0)} g`, 'info'),
     })
   },
 
   manualDispense: () => {
-    const s = get()
+    const s0 = get()
     const now = Date.now()
-    if ((s.cooldowns.manualDispense ?? 0) > now) return
-    if (s.trimmedBuffer < 1) {
+    const s = completePipelineJob(s0, now)
+    if (s !== s0) set(s)
+    const cur = get()
+    if (cur.pipelineJob) {
+      set({
+        uiToast: makeToast(
+          cur.pipelineJob.kind === 'dispense'
+            ? 'Ausgabe läuft noch – eine Station gleichzeitig.'
+            : 'Cure läuft – erst fertig, dann ausgeben.',
+          'warn',
+        ),
+      })
+      return
+    }
+    if (cur.trimmedBuffer < 1) {
       set({ uiToast: makeToast('Kein getrimmter Vorrat – erst curen.', 'warn') })
       return
     }
-    const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
+    const ausgabeNpcs = cur.npcs.filter((n) => n.role === 'ausgabe')
     const fit =
       ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
     let amount =
       RATES.manualDispenseBaseG +
-      s.staff.ausgabe * 10 +
+      cur.staff.ausgabe * 10 +
       ausgabeNpcs.length * 16 * (0.4 + fit / 150)
-    if (hasShady(s, 'ausgabe_desk')) amount *= 1.35
-    if (hasShady(s, 'ausgabe_247')) amount *= 1.2
-    if (hasShady(s, 'schere_waage')) amount *= 1.25
-    if (hasShady(s, 'retail_flow')) amount *= 1.2
-    amount = Math.min(s.trimmedBuffer, amount)
-    let euroPerG = RATES.distributeEuroPerGram
-    if (hasShady(s, 'quality_lab')) euroPerG += 0.8
-    const sale = amount * euroPerG
+    if (hasShady(cur, 'ausgabe_desk')) amount *= 1.35
+    if (hasShady(cur, 'ausgabe_247')) amount *= 1.2
+    if (hasShady(cur, 'schere_waage')) amount *= 1.25
+    if (hasShady(cur, 'retail_flow')) amount *= 1.2
+    amount = Math.min(cur.trimmedBuffer, amount)
+    let duration = RATES.manualDispenseDurationMs
+    if (hasShady(cur, 'ausgabe_desk')) duration *= 0.85
+    if (hasShady(cur, 'ausgabe_247')) duration *= 0.9
     set({
-      trimmedBuffer: s.trimmedBuffer - amount,
-      vereinKasse: s.vereinKasse + sale,
-      cooldowns: { ...s.cooldowns, manualDispense: now + RATES.manualDispenseCooldownMs },
+      trimmedBuffer: cur.trimmedBuffer - amount,
+      pipelineJob: {
+        kind: 'dispense',
+        grams: amount,
+        startedAt: now,
+        endsAt: now + duration,
+      },
       log: pushLog(
-        s,
-        `Manuelle Ausgabe: ${amount.toFixed(0)} g → +${sale.toFixed(0)} € Kasse.`,
-        'money',
+        cur,
+        `Ausgabe-Schicht: ${amount.toFixed(0)} g in Ausgabe · ${(duration / 1000).toFixed(0)}s.`,
+        'info',
       ),
-      uiToast: makeToast(`+${sale.toFixed(0)} € aus Ausgabe`, 'info'),
+      uiToast: makeToast(`Ausgabe läuft · ${amount.toFixed(0)} g`, 'info'),
     })
   },
 

@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 17
+export const SAVE_VERSION = 18
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -89,13 +89,24 @@ export const RATES = {
   trimCapacityBase: 18,
   unpaidMemberFraction: 0.18,
   /** Basis-Ernte niedrig → Hallen & bessere Sorten zählen */
-  yieldMult: 0.4,
-  growSpeedMult: 0.72,
+  yieldMult: 0.22,
+  growSpeedMult: 0.55,
+  /**
+   * Ab diesem Roh-Vorrat stockt Auto-Ernte ohne Trimm-Crew
+   * (sonst stapelt Offline/AFK Rohkilo).
+   */
+  rawStockAutoHarvestSoftcapG: 420,
+  /** Offline: Ernte-Ertrag zusätzlich dämpfen (Monate = elapsed/MONTH_MS) */
+  offlineGrowFullMonths: 1,
+  offlineGrowMidMonths: 6,
+  offlineGrowEarlyMult: 0.45,
+  offlineGrowMidMult: 0.22,
+  offlineGrowLateMult: 0.1,
   /** Lagerkosten €/g/Monat ab Softcap */
-  lagerSoftcapG: 2_500,
-  lagerCostPerGramMonat: 0.18,
+  lagerSoftcapG: 1_800,
+  lagerCostPerGramMonat: 0.22,
   /** Verderb %/Monat oberhalb Softcap */
-  lagerSpoilFracMonat: 0.08,
+  lagerSpoilFracMonat: 0.12,
   /** Offline: volle Beiträge nur kurz, dann hart dämpfen */
   offlineFullFeeMonths: 6,
   offlineMidFeeMonths: 18,
@@ -195,9 +206,14 @@ export const RATES = {
   vorstandMaxGeistigIdeal: 55,
   /** Manuelle Frühspiel-Pipeline */
   manualHarvestMinProgress: 0.92,
-  manualTrimBaseG: 35,
+  /** Manuelle Cure-Charge (Batch, nicht Spam-Klick) */
+  manualTrimBaseG: 40,
+  manualCureDurationMs: 10_000,
+  /** Manuelle Ausgabe-Schicht */
+  manualDispenseBaseG: 32,
+  manualDispenseDurationMs: 12_000,
+  /** @deprecated kurze CDs – durch Pipeline-Jobs ersetzt */
   manualTrimCooldownMs: 2_800,
-  manualDispenseBaseG: 28,
   manualDispenseCooldownMs: 3_200,
   /** Bedarf/Mitglied: erreichbar mit Personal, ohne bleibt Vertrauen unter Druck */
   memberDemandGramsPerMonth: 0.7,
@@ -406,8 +422,8 @@ export const STRAINS: StrainDef[] = [
     name: 'Standard Hecke',
     description: 'Zuverlässig, aber schwach – reicht nur für den Startkeller.',
     unlockCost: 0,
-    yieldPerCycle: 48,
-    cycleMs: 42_000,
+    yieldPerCycle: 36,
+    cycleMs: 48_000,
     rarity: 'common',
   },
   {
@@ -415,8 +431,8 @@ export const STRAINS: StrainDef[] = [
     name: 'Göttinger Gold',
     description: 'Lokale Legende. Deutlich mehr Ertrag, leichter Vertrauensbonus.',
     unlockCost: 3_800,
-    yieldPerCycle: 110,
-    cycleMs: 40_000,
+    yieldPerCycle: 78,
+    cycleMs: 46_000,
     rarity: 'common',
   },
   {
@@ -458,7 +474,7 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     unlockCost: 900,
     tents: 1,
     baseRentMonat: 320,
-    tentYield: 0.26,
+    tentYield: 0.22,
   },
   {
     id: 'halle1',
@@ -467,7 +483,7 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     unlockCost: 9_500,
     tents: 3,
     baseRentMonat: 1_400,
-    tentYield: 0.48,
+    tentYield: 0.42,
   },
   {
     id: 'halle2',

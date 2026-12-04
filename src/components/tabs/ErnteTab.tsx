@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RATES, formatEuro, formatGrams } from '../../data/gameConfig'
 import {
   BURN_STOCK,
@@ -21,6 +21,7 @@ export function ErnteTab() {
   const verdacht = useGameStore((s) => s.verdacht)
   const cooldowns = useGameStore((s) => s.cooldowns)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const pipelineJob = useGameStore((s) => s.pipelineJob)
   const streetSell = useGameStore((s) => s.streetSell)
   const donationScam = useGameStore((s) => s.donationScam)
   const paySilence = useGameStore((s) => s.paySilence)
@@ -34,6 +35,13 @@ export function ErnteTab() {
   const [sellG, setSellG] = useState(500)
   const [burnG, setBurnG] = useState(500)
   const [scamAmt, setScamAmt] = useState(10_000)
+  const [now, setNow] = useState(Date.now())
+
+  useEffect(() => {
+    if (!pipelineJob) return
+    const id = window.setInterval(() => setNow(Date.now()), 200)
+    return () => clearInterval(id)
+  }, [pipelineJob])
 
   const ernteNpcs = npcs.filter((n) => n.role === 'ernte')
   const ausgabeNpcs = npcs.filter((n) => n.role === 'ausgabe')
@@ -64,7 +72,6 @@ export function ErnteTab() {
   const demand = totalEmpireMembers(cscs) * RATES.memberDemandGramsPerMonth
   const coverage = demand > 0 ? Math.min(100, (distCap / demand) * 100) : 100
   const stock = cannabisVorrat + trimmedBuffer
-  const now = Date.now()
   const net = shadyOwned.includes(STREET_SALE.skillId)
   const sellPreview =
     Math.min(sellG, stock) *
@@ -76,14 +83,21 @@ export function ErnteTab() {
     (net ? STREET_SALE.skillVerdachtMult : 1)
 
   const cdLeft = (key: string) => Math.max(0, (cooldowns[key] ?? 0) - now)
+  const job = pipelineJob
+  const jobProg =
+    job && job.endsAt > job.startedAt
+      ? Math.min(1, Math.max(0, (now - job.startedAt) / (job.endsAt - job.startedAt)))
+      : 0
+  const jobLeft = job ? Math.max(0, (job.endsAt - now) / 1000) : 0
+  const stationBusy = !!job
 
   return (
     <div className="space-y-4">
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Ernte & „Ausgabe“</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Frühspiel: selbst curen und ausgeben. NPCs/Staff skalieren die Auto-Kapazität stark.
-          Überbestand kostet Lager – oder Schwarzmarkt.
+          Frühspiel: eine Station nach der anderen – Cure-Charge ansetzen, warten, dann
+          Ausgabe-Schicht. NPCs skalieren Auto; Roh-Stau ohne Trimm-Crew stoppt Auto-Ernte.
         </p>
       </div>
 
@@ -94,54 +108,63 @@ export function ErnteTab() {
       </div>
 
       <div className="card border-emerald-700/40 p-4">
-        <h3 className="font-display font-bold text-emerald-100">Manuell · Cure & Ausgabe</h3>
+        <h3 className="font-display font-bold text-emerald-100">Manuell · Stationen</h3>
         <p className="mt-1 text-xs text-emerald-200/55">
-          Bis Personal da ist, hält dich das über Wasser. Mehr Ernter/Ausgabe-NPCs = größere
-          Klick-Mengen.
+          Nur eine Station gleichzeitig. Tippen startet eine Charge/Schicht mit Laufzeit – kein
+          Doppel-Spam. Personal verkürzt und vergrößert Batches.
         </p>
+        {stationBusy && (
+          <p className="mt-2 text-[11px] text-lime-200/80">
+            Aktiv:{' '}
+            {job!.kind === 'cure' ? 'Cure-Regale' : 'Ausgabe-Schalter'} ·{' '}
+            {job!.grams.toFixed(0)} g · noch {jobLeft.toFixed(1)}s
+          </p>
+        )}
         <div className="mt-3 flex flex-wrap gap-3 sm:flex-nowrap">
           <ActionPad
             tone="cure"
             title={
-              cdLeft('manualTrim') > 0
-                ? `Curen ${(cdLeft('manualTrim') / 1000).toFixed(1)}s`
-                : 'Curen / Trimmen'
+              job?.kind === 'cure'
+                ? `Curen ${jobLeft.toFixed(1)}s`
+                : stationBusy
+                  ? 'Wartet auf Station'
+                  : 'Cure ansetzen'
             }
             subtitle={
-              cannabisVorrat < 1
-                ? 'Kein Roh-Vorrat'
-                : `~${RATES.manualTrimBaseG} g+ · tippen`
+              job?.kind === 'cure'
+                ? `${job.grams.toFixed(0)} g in den Regalen`
+                : cannabisVorrat < 1
+                  ? 'Kein Roh-Vorrat'
+                  : `Charge ~${RATES.manualTrimBaseG} g+ · ${(RATES.manualCureDurationMs / 1000).toFixed(0)}s`
             }
             icon={<CureIcon size={26} />}
-            ready={cannabisVorrat >= 1 && cdLeft('manualTrim') <= 0}
-            disabled={cannabisVorrat < 1}
-            cooldownFrac={
-              cdLeft('manualTrim') > 0
-                ? Math.min(1, cdLeft('manualTrim') / RATES.manualTrimCooldownMs)
-                : 0
-            }
+            ready={cannabisVorrat >= 1 && !stationBusy}
+            disabled={cannabisVorrat < 1 || (stationBusy && job?.kind !== 'cure')}
+            busy={job?.kind === 'cure'}
+            progressFrac={job?.kind === 'cure' ? jobProg : 0}
             onClick={() => manualTrim()}
           />
           <ActionPad
             tone="dispense"
             title={
-              cdLeft('manualDispense') > 0
-                ? `Ausgabe ${(cdLeft('manualDispense') / 1000).toFixed(1)}s`
-                : 'Ausgabe'
+              job?.kind === 'dispense'
+                ? `Ausgabe ${jobLeft.toFixed(1)}s`
+                : stationBusy
+                  ? 'Wartet auf Station'
+                  : 'Ausgabe-Schicht'
             }
             subtitle={
-              trimmedBuffer < 1
-                ? 'Erst curen'
-                : `~${RATES.manualDispenseBaseG} g+ → €`
+              job?.kind === 'dispense'
+                ? `${job.grams.toFixed(0)} g am Schalter`
+                : trimmedBuffer < 1
+                  ? 'Erst curen'
+                  : `Schicht ~${RATES.manualDispenseBaseG} g+ → € · ${(RATES.manualDispenseDurationMs / 1000).toFixed(0)}s`
             }
             icon={<DispenseIcon size={26} />}
-            ready={trimmedBuffer >= 1 && cdLeft('manualDispense') <= 0}
-            disabled={trimmedBuffer < 1}
-            cooldownFrac={
-              cdLeft('manualDispense') > 0
-                ? Math.min(1, cdLeft('manualDispense') / RATES.manualDispenseCooldownMs)
-                : 0
-            }
+            ready={trimmedBuffer >= 1 && !stationBusy}
+            disabled={trimmedBuffer < 1 || (stationBusy && job?.kind !== 'dispense')}
+            busy={job?.kind === 'dispense'}
+            progressFrac={job?.kind === 'dispense' ? jobProg : 0}
             onClick={() => manualDispense()}
           />
         </div>
