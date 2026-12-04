@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ACHIEVEMENTS, type AchievementSnapshot } from '../../data/achievements'
 import {
   CLICK_ACTIONS,
+  MAX_VEREINE,
   MILESTONES,
   TABS,
   UI_COPY,
@@ -36,6 +38,10 @@ export function VorstandTab() {
   const doPrPress = useGameStore((s) => s.doPrPress)
   const prBarometer = useGameStore((s) => s.prBarometer)
   const verdacht = useGameStore((s) => s.verdacht)
+  const vertrauen = useGameStore((s) => s.vertrauen)
+  const shadyLevel = useGameStore((s) => s.shadyLevel)
+  const privatVermoegen = useGameStore((s) => s.privatVermoegen)
+  const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -90,6 +96,19 @@ export function VorstandTab() {
   const fivePct = Math.round(akquiseFiveChance(shadyOwned) * 100)
   const tokenMult = akquiseTokenMult(shadyOwned)
   const hasIllegal = shadyOwned.includes('aq_illegal')
+  const achievementState: AchievementSnapshot = {
+    mitglieder,
+    privatVermoegen,
+    verdacht,
+    vertrauen,
+    shadyLevel,
+    cscCount: cscs.length,
+    cannabisVorrat,
+    prBarometer,
+    shadyOwned,
+  }
+  const unlockedAchievementIds = ACHIEVEMENTS.filter((a) => a.check(achievementState)).map((a) => a.id)
+  const unlockedCount = unlockedAchievementIds.length
 
   return (
     <div className="space-y-4">
@@ -236,6 +255,66 @@ export function VorstandTab() {
           {TABS.filter((t) => mitglieder >= t.unlockAtMitglieder)
             .map((t) => t.label)
             .join(' · ')}
+        </div>
+      </div>
+
+      <div className="card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="font-display font-bold text-emerald-100">Achievements</h3>
+          <span className="rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1 text-[10px] text-amber-300">
+            {unlockedCount}/{ACHIEVEMENTS.length} freigeschaltet
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-emerald-200/55">
+          Nicht in der Menüleiste, aber mit Biss: sichtbare + versteckte Insider-Ziele. 180 Vereine
+          bleiben als Satire-Marke drin.
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {ACHIEVEMENTS.map((a) => {
+            const unlocked = unlockedAchievementIds.includes(a.id)
+            const hiddenLocked = a.hidden && !unlocked
+            return (
+              <div
+                key={a.id}
+                className={`rounded border px-3 py-2 text-xs ${
+                  unlocked
+                    ? 'border-amber-700/50 bg-amber-950/20'
+                    : 'border-emerald-900/40 bg-[#0a1210]'
+                }`}
+              >
+                <div className="font-display font-semibold">
+                  {unlocked ? '🏆 ' : '· '}
+                  {hiddenLocked ? '???' : a.title}
+                </div>
+                <p className={unlocked ? 'mt-1 text-amber-200/80' : 'mt-1 text-emerald-200/55'}>
+                  {hiddenLocked ? 'Geheim. Vielleicht hilft ein besonders „serviceorientierter“ Ausbau.' : a.description}
+                </p>
+                {unlocked && a.id === 'warteliste_satire' && (
+                  <p className="mt-1 text-[10px] text-amber-300/80">
+                    Reveal: Aufnahmestopp-Premium — kassieren und trotzdem „keine Plätze“.
+                  </p>
+                )}
+                {unlocked && a.id === 'token_sermon' && (
+                  <p className="mt-1 text-[10px] text-amber-300/80">
+                    Reveal: Token-Predigt Any% — viel PR, null Auszahlbarkeit.
+                  </p>
+                )}
+                {unlocked && a.id === 'mute_meta' && (
+                  <p className="mt-1 text-[10px] text-amber-300/80">
+                    Reveal: Mute-Button Governance — KI redet, Anwalt schweigt.
+                  </p>
+                )}
+                {unlocked && a.id === 'adac_180' && (
+                  <p className="mt-1 text-[10px] text-amber-300/80">
+                    Reveal: GrünPannenhilfe 180/180 — ADAC für Cannabis im Vollausbau.
+                  </p>
+                )}
+            </div>
+            )
+          })}
+        </div>
+        <div className="mt-2 text-[10px] text-emerald-600">
+          Insider-Status: {cscs.length}/{MAX_VEREINE} Vereine.
         </div>
       </div>
     </div>
