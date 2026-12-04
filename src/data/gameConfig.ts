@@ -108,6 +108,12 @@ export const RATES = {
   consultantSiphonRate: 0.06,
   immobilienMultiplier: 1.6,
   softwareFeePerZweig: 120,
+  /** KnospenDoc Telemedizin: „Plattformgebühr“ pro zahlendem Mitglied → Privat */
+  knospendocFeePerMember: 1.85,
+  /** Europa-Standard™-Siegel: monatliche Zertifizierungsgebühr */
+  europaStandardFeePerMember: 0.55,
+  /** ADAC-für-Cannabis / GrünPannenhilfe: Mitgliederschutz-Abo */
+  cannabisAdacFeePerMember: 0.95,
   /** Einnahme pro ausgegebenem Gramm (Hauptgeldquelle neben knappen Beiträgen) */
   distributeEuroPerGram: 8.2,
   /** Schulden-Deckel; darunter greift Notbetrieb */
@@ -614,6 +620,17 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 0,
   },
   {
+    id: 'spesen_heft',
+    path: 'a',
+    name: 'Spesen-Belegheft',
+    description:
+      '+1,5 % Siphon. Jede Fahrt zur Halle ist „Vorstandsdienst“ – Belegheft nie leer.',
+    cost: 9_500,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 1,
+  },
+  {
     id: 'steuerpool',
     path: 'a',
     name: 'Finanzaufsicht-Folie',
@@ -624,6 +641,18 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     shadyPoints: 1,
     tier: 1,
     branch: 0,
+  },
+  {
+    id: 'pruef_vermeid',
+    path: 'a',
+    name: 'Prüfungsvermeidungs-GmbH',
+    description:
+      'Schein-Audit −40 % Kosten. Die GmbH prüft den Verein – und stellt dem Verein die Rechnung.',
+    cost: 95_000,
+    requires: ['steuerpool', 'spesen_heft'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 2,
   },
   {
     id: 'immobilien',
@@ -745,6 +774,28 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 2,
   },
   {
+    id: 'mv_light',
+    path: 'b',
+    name: 'Mitgliederversammlung light',
+    description:
+      '+0,6 Vertrauen/Monat. 12 Minuten Zoom, keine Zahlen, alle fühlen sich gehört.',
+    cost: 10_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 3,
+  },
+  {
+    id: 'sepa_zwang',
+    path: 'b',
+    name: 'SEPA-Lastschrift-Zwang',
+    description:
+      '+5 % Beiträge (Softcap). Wer kein Mandat erteilt, „ist noch in Klärung“ – Verdacht-Idle +0,04.',
+    cost: 13_500,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 4,
+  },
+  {
     id: 'auto_scout',
     path: 'b',
     name: 'Passiv-Scouting',
@@ -856,9 +907,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'communityapp',
     path: 'b',
-    name: 'Clubdoktor-Anbindung',
+    name: 'Mitglieder-App Premium',
     description:
-      '+4 % Beiträge. Telemedizin-Upsell, analoge Enttäuschung vor Ort. In-App: „Bitte warten.“',
+      '+4 % Beiträge. In-App-Käufe, Push „Bitte warten“, analoge Enttäuschung vor Ort.',
     cost: 280_000,
     requires: ['warteliste'],
     shadyPoints: 3,
@@ -866,16 +917,52 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 1,
   },
   {
+    id: 'knospendoc',
+    path: 'b',
+    name: 'KnospenDoc Telemedizin',
+    description:
+      'Medizinal-Plattform: ~1,85 €/Mitglied/Monat → Privat. Rezept per Video, Verein zahlt „Infrastruktur“. Name: bewusst dämlich.',
+    cost: 360_000,
+    requires: ['communityapp'],
+    shadyPoints: 3,
+    tier: 6,
+    branch: 1,
+  },
+  {
+    id: 'europa_standard',
+    path: 'b',
+    name: 'Europa-Standard™',
+    description:
+      'Siegel gegen Gebühr (~0,55 €/Mitgl./Mon. → Privat) +3 % Beiträge. Qualität aus der Folie, nicht aus dem Labor.',
+    cost: 410_000,
+    requires: ['knospendoc'],
+    shadyPoints: 3,
+    tier: 6,
+    branch: 0,
+  },
+  {
+    id: 'cannabis_adac',
+    path: 'b',
+    name: 'ADAC für Cannabis',
+    description:
+      'Offiziell „GrünPannenhilfe“: ~0,95 €/Mitgl./Mon. → Privat, +0,4 Vertrauen. Abschleppen? Eher Abkassieren.',
+    cost: 440_000,
+    requires: ['knospendoc'],
+    shadyPoints: 3,
+    tier: 6,
+    branch: 2,
+  },
+  {
     id: 'loyalitytrap',
     path: 'b',
     name: 'Token-Verfall-Falle',
     description:
       'Weniger Vertrauensverlust, schärferes Inkasso. Austritt = Tokens weg. Community first.',
-    cost: 420_000,
-    requires: ['communityapp', 'mahnwesen'],
+    cost: 520_000,
+    requires: ['knospendoc', 'mahnwesen'],
     shadyPoints: 3,
     tier: 6,
-    branch: 1,
+    branch: 3,
   },
 
   // ─── Pfad C · Verschleierung ───
@@ -889,6 +976,28 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     shadyPoints: 2,
     tier: 0,
     branch: 0,
+  },
+  {
+    id: 'satzung_schild',
+    path: 'c',
+    name: '„Alles nach Satzung“-Schild',
+    description:
+      'Verdacht-Idle −15 %. Laminierter Ausdruck an der Tür. StA liest trotzdem weiter.',
+    cost: 12_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 1,
+  },
+  {
+    id: 'geruchsfolie',
+    path: 'c',
+    name: 'Geruchsfilter-Folie',
+    description:
+      'Mold-Vertrauenshit −35 %. Folie aus dem Baumarkt, Zertifikat aus dem Copy-Shop.',
+    cost: 11_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 2,
   },
   {
     id: 'schimmel',
@@ -1097,6 +1206,17 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 0,
   },
   {
+    id: 'schichtplan',
+    path: 'e',
+    name: 'Ehrenamtlicher Schichtplan',
+    description:
+      'NPC-Löhne −8 %. Excel heißt „Ehrenamt“, die Stunden sind trotzdem echt.',
+    cost: 16_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 1,
+  },
+  {
     id: 'lead_roster',
     path: 'e',
     name: 'Personalakte digital',
@@ -1228,6 +1348,28 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 2,
   },
   {
+    id: 'schere_waage',
+    path: 'f',
+    name: 'Schere & Waage',
+    description:
+      'Manuelles Curen/Ausgabe +25 %. Frühspiel-Pipeline: tippen lohnt sich spürbarer.',
+    cost: 7_500,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 3,
+  },
+  {
+    id: 'entfeuchter',
+    path: 'f',
+    name: 'Keller-Entfeuchter',
+    description:
+      'Schimmelrisiko −25 %. Brummt laut, Folie sagt „EU-Luftgüte“.',
+    cost: 9_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 4,
+  },
+  {
     id: 'hall_rebate',
     path: 'f',
     name: 'Hallen-Förderung',
@@ -1238,6 +1380,18 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     shadyPoints: 2,
     tier: 2,
     branch: 0,
+  },
+  {
+    id: 'ausgabe_247',
+    path: 'f',
+    name: '24/7 Ausgabe-Schicht',
+    description:
+      '+20 % Ausgabekapazität (Auto + manuell). Jemand „Ehrenamt“ um 3 Uhr – Lohn trotzdem.',
+    cost: 75_000,
+    requires: ['ausgabe_desk', 'schere_waage'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 3,
   },
   {
     id: 'quality_lab',
@@ -1322,6 +1476,17 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     shadyPoints: 1,
     tier: 0,
     branch: 1,
+  },
+  {
+    id: 'parkplatz',
+    path: 'g',
+    name: 'Parkplatz-Deal',
+    description:
+      'Hallen-Unlock −10 %, Hallenmiete −5 %. Der Platz gehört dem Cousin – Rechnung dem Verein.',
+    cost: 22_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 2,
   },
   {
     id: 'brandschutz_luecke',
@@ -1447,6 +1612,17 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 1,
   },
   {
+    id: 'flyer_plaetze',
+    path: 'h',
+    name: 'Flyer „Plätze frei“',
+    description:
+      'Akquise-CD −8 %. Flyer lügt freundlich – Aufnahmestopp steht klein hinten.',
+    cost: 6_500,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 2,
+  },
+  {
     id: 'aq_schnell',
     path: 'h',
     name: 'Türsteher mit Klemmbrett',
@@ -1547,7 +1723,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
 
 export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string; color: string }> = {
   a: { title: 'Services / GmbH-Geflecht', short: 'GmbH', color: '#10b981' },
-  b: { title: 'Stammtisch & Büro', short: 'Büro', color: '#f59e0b' },
+  b: { title: 'Büro / KnospenDoc', short: 'Büro', color: '#f59e0b' },
   c: { title: 'Konten & Cover', short: 'Cover', color: '#a855f7' },
   d: { title: 'Malta Holding', short: 'Malta', color: '#38bdf8' },
   e: { title: 'Vorstand & Mute', short: 'Lead', color: '#f472b6' },
@@ -1561,6 +1737,7 @@ export function akquiseCooldownMult(shadyOwned: string[]): number {
   let m = 1
   if (shadyOwned.includes('click_desk')) m *= 0.75
   if (shadyOwned.includes('aq_whatsapp')) m *= 0.9
+  if (shadyOwned.includes('flyer_plaetze')) m *= 0.92
   if (shadyOwned.includes('aq_schnell')) m *= 0.85
   if (shadyOwned.includes('aq_cd3')) m *= 0.82
   if (shadyOwned.includes('aq_mariana_funnel')) m *= 0.9

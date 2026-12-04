@@ -375,6 +375,7 @@ function harvestRoomYield(
     RATES.moldBaseChancePerMonth * RATES.moldSavedVentMultiplier * 0.35 * cycles
   if (hasShady(s, 'brandschutz_luecke')) moldChance *= 1.25
   if (hasShady(s, 'lueftung_shared')) moldChance *= 0.6
+  if (hasShady(s, 'entfeuchter')) moldChance *= 0.75
   if (room.saveOnVent && Math.random() < moldChance) {
     const lossFrac =
       RATES.moldLossFractionMin +
@@ -382,7 +383,11 @@ function harvestRoomYield(
     const lost = yieldG * lossFrac
     yieldG -= lost
     molded = true
-    const trustHit = hasShady(s, 'schimmel') ? 2 : 6
+    const trustHit = hasShady(s, 'schimmel')
+      ? 2
+      : hasShady(s, 'geruchsfolie')
+        ? 4
+        : 6
     next = {
       ...next,
       vertrauen: clamp(next.vertrauen - trustHit, 0, 100),
@@ -688,8 +693,10 @@ function finanzhaiMult(state: GameState): number {
 function contributionMultiplier(state: GameState): number {
   let m = 1
   if (hasShady(state, 'autoverlaengerung')) m *= 1.08
+  if (hasShady(state, 'sepa_zwang')) m *= 1.05
   if (hasShady(state, 'warteliste')) m *= 1.05
   if (hasShady(state, 'communityapp')) m *= 1.04
+  if (hasShady(state, 'europa_standard')) m *= 1.03
   m *= 1 + milestoneIncomeBonus(state) * 0.65
   m *= getSeason(state).memberIncomeMult
   return m * finanzhaiMult(state)
@@ -708,6 +715,7 @@ function membershipFeeIncome(payingMembers: number, state: GameState, feeMult: n
 function siphonRate(state: GameState): number {
   let rate = 0
   if (hasShady(state, 'berater')) rate += RATES.consultantSiphonRate
+  if (hasShady(state, 'spesen_heft')) rate += 0.015
   if (hasShady(state, 'darlehen')) rate += 0.03
   if (hasShady(state, 'fuhrpark')) rate += 0.02
   if (hasShady(state, 'holdingdach')) rate += 0.04
@@ -1126,6 +1134,7 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   const hasDistCrew = ausgabeNpcs.length > 0 || s.staff.ausgabe > 0
   let trimBase = hasTrimCrew ? RATES.trimCapacityBase : RATES.trimCapacityBase * 0.08
   if (hasShady(s, 'cure_rack')) trimBase *= 1.35
+  if (hasShady(s, 'schere_waage')) trimBase *= 1.12
   const trimCap =
     (trimBase +
       s.staff.ernter * RATES.trimCapacityBase * 0.28 +
@@ -1138,6 +1147,7 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   const season = getSeason(s)
   let distBase = hasDistCrew ? RATES.distributionCapacityBase : RATES.distributionCapacityBase * 0.08
   if (hasShady(s, 'ausgabe_desk')) distBase *= 1.4
+  if (hasShady(s, 'ausgabe_247')) distBase *= 1.2
   if (hasShady(s, 'retail_flow')) distBase *= 1.25
   const distCap =
     (distBase +
@@ -1179,6 +1189,8 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   // Suspicion idle
   let verdachtIdle = RATES.verdachtIdlePerMonth
   if (hasShady(s, 'kontovollmacht')) verdachtIdle *= 0.7
+  if (hasShady(s, 'satzung_schild')) verdachtIdle *= 0.85
+  if (hasShady(s, 'sepa_zwang')) verdachtIdle += 0.04
   if (hasShady(s, 'nachbar_petzen')) verdachtIdle += 0.05
   if (s.mitglieder > 2000) verdachtIdle *= 1.4
   verdachtIdle += s.shadyLevel * 0.05
@@ -1316,6 +1328,7 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
 
   // NPC wages (Mitglieder auf Stellen)
   let npcWageMult = hasShady(s, 'lead_roster') ? 0.85 : 1
+  if (hasShady(s, 'schichtplan')) npcWageMult *= 0.92
   if (hasShady(s, 'gemeinschaftskueche')) npcWageMult *= 0.92
   for (const n of s.npcs) {
     if (n.role === 'idle') continue
@@ -1332,6 +1345,7 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     const def = GROW_ROOMS.find((g) => g.id === room.id)!
     let rent = def.baseRentMonat
     if (hasShady(s, 'prod_holding')) rent *= 0.8
+    if (hasShady(s, 'parkplatz') && def.id !== 'keller') rent *= 0.95
     if (hasShady(s, 'nachbar_petzen') && def.id !== 'keller') rent *= 0.88
     if (hasShady(s, 'mariana_cluster_ops') && def.id !== 'keller') rent *= 0.85
     // Cluster: eine Halle, mehrere Zellen – Miete steigt unterproportional
@@ -1366,6 +1380,43 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     s.privatVermoegen += malta * 0.92
     s.totalPrivatEver += malta * 0.92
     s.log = pushLog(s, LOG_TEMPLATES.maltaFee(malta * 0.92), 'shady')
+  }
+
+  // Medizinal-/Siegel-/Pannenhilfe-Plattformen (Verein zahlt, Privat kassiert)
+  if (!inDebt) {
+    if (hasShady(s, 'knospendoc')) {
+      const fee = payingMembers * RATES.knospendocFeePerMember
+      expenses += fee
+      s.privatVermoegen += fee * 0.9
+      s.totalPrivatEver += fee * 0.9
+      s.log = pushLog(
+        s,
+        LOG_TEMPLATES.siphon(fee * 0.9, 'KnospenDoc Telemedizin'),
+        'shady',
+      )
+    }
+    if (hasShady(s, 'europa_standard')) {
+      const fee = payingMembers * RATES.europaStandardFeePerMember
+      expenses += fee
+      s.privatVermoegen += fee * 0.88
+      s.totalPrivatEver += fee * 0.88
+      s.log = pushLog(
+        s,
+        LOG_TEMPLATES.siphon(fee * 0.88, 'Europa-Standard™-Siegel'),
+        'shady',
+      )
+    }
+    if (hasShady(s, 'cannabis_adac')) {
+      const fee = payingMembers * RATES.cannabisAdacFeePerMember
+      expenses += fee
+      s.privatVermoegen += fee * 0.9
+      s.totalPrivatEver += fee * 0.9
+      s.log = pushLog(
+        s,
+        LOG_TEMPLATES.siphon(fee * 0.9, 'ADAC für Cannabis / GrünPannenhilfe'),
+        'shady',
+      )
+    }
   }
 
   expenses *= expenseMult
@@ -1421,7 +1472,9 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   let trustGain = 0
   if (hasShady(s, 'malta_passport')) trustGain += RATES.maltaTrustBonusMonat * 0.5
   if (hasShady(s, 'malta_loyalty')) trustGain += RATES.maltaTrustBonusMonat
+  if (hasShady(s, 'mv_light')) trustGain += 0.6
   if (hasShady(s, 'warteliste')) trustGain += 0.4
+  if (hasShady(s, 'cannabis_adac')) trustGain += 0.4
   if (hasShady(s, 'gemeinschaftskueche')) trustGain += 0.6
   if (hasShady(s, 'mariana_cluster_ops')) trustGain += 0.4
   const loyalCount = s.cscs.filter((c) => c.manager === 'loyal').length
@@ -1843,6 +1896,7 @@ export const useGameStore = create<Store>((set, get) => ({
     const membersForGate = syncMitgliederFromClubs(s.cscs)
     let cost = def.unlockCost
     if (hasShady(s, 'hall_rebate')) cost = Math.floor(cost * 0.75)
+    if (hasShady(s, 'parkplatz')) cost = Math.floor(cost * 0.9)
     if (hasShady(s, 'baurecht_grau')) cost = Math.floor(cost * 0.7)
     if (membersForGate < def.unlockMitglieder || s.vereinKasse < cost) return
     set({
@@ -1939,6 +1993,7 @@ export const useGameStore = create<Store>((set, get) => ({
       Math.max(1, ernteNpcs.length)
     let amount = RATES.manualTrimBaseG + s.staff.ernter * 12 + ernteNpcs.length * 18 * (0.5 + fit / 200)
     if (hasShady(s, 'cure_rack')) amount *= 1.4
+    if (hasShady(s, 'schere_waage')) amount *= 1.25
     amount = Math.min(s.cannabisVorrat, amount)
     set({
       cannabisVorrat: s.cannabisVorrat - amount,
@@ -1965,6 +2020,8 @@ export const useGameStore = create<Store>((set, get) => ({
       s.staff.ausgabe * 10 +
       ausgabeNpcs.length * 16 * (0.4 + fit / 150)
     if (hasShady(s, 'ausgabe_desk')) amount *= 1.35
+    if (hasShady(s, 'ausgabe_247')) amount *= 1.2
+    if (hasShady(s, 'schere_waage')) amount *= 1.25
     if (hasShady(s, 'retail_flow')) amount *= 1.2
     amount = Math.min(s.trimmedBuffer, amount)
     let euroPerG = RATES.distributeEuroPerGram
@@ -2552,12 +2609,15 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     const now = Date.now()
     if ((s.cooldowns.audit ?? 0) > now) return
-    if (s.vereinKasse < FAKE_AUDIT.costKasse) {
+    const auditCost = Math.floor(
+      FAKE_AUDIT.costKasse * (hasShady(s, 'pruef_vermeid') ? 0.6 : 1),
+    )
+    if (s.vereinKasse < auditCost) {
       set({ uiToast: makeToast('Kasse reicht nicht für Schein-Audit.', 'warn') })
       return
     }
     set({
-      vereinKasse: s.vereinKasse - FAKE_AUDIT.costKasse,
+      vereinKasse: s.vereinKasse - auditCost,
       verdacht: clamp(s.verdacht - FAKE_AUDIT.verdachtReduce, 0, 100),
       strukturPunkte: s.strukturPunkte + FAKE_AUDIT.strukturGain,
       cooldowns: { ...s.cooldowns, audit: now + FAKE_AUDIT.cooldownMs },
@@ -2567,7 +2627,7 @@ export const useGameStore = create<Store>((set, get) => ({
       ),
       log: pushLog(
         s,
-        `Gekauftes Schein-Audit (−${FAKE_AUDIT.costKasse} €): Verdacht runter, +${FAKE_AUDIT.strukturGain} Struktur.`,
+        `Gekauftes Schein-Audit (−${auditCost} €): Verdacht runter, +${FAKE_AUDIT.strukturGain} Struktur.`,
         'info',
       ),
     })

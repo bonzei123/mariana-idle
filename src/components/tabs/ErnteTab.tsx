@@ -48,12 +48,14 @@ export function ErnteTab() {
   const hasDistCrew = ausgabeNpcs.length > 0 || staff.ausgabe > 0
   let trimBase = hasTrimCrew ? RATES.trimCapacityBase : RATES.trimCapacityBase * 0.08
   if (shadyOwned.includes('cure_rack')) trimBase *= 1.35
+  if (shadyOwned.includes('schere_waage')) trimBase *= 1.12
   const trimCap =
     trimBase +
     staff.ernter * RATES.trimCapacityBase * 0.28 +
     ernteNpcs.length * RATES.trimCapacityBase * 0.32 * (0.45 + ernteStat / 160)
   let distBase = hasDistCrew ? RATES.distributionCapacityBase : RATES.distributionCapacityBase * 0.08
   if (shadyOwned.includes('ausgabe_desk')) distBase *= 1.4
+  if (shadyOwned.includes('ausgabe_247')) distBase *= 1.2
   if (shadyOwned.includes('retail_flow')) distBase *= 1.25
   const distCap =
     distBase +

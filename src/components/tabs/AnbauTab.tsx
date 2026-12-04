@@ -28,6 +28,7 @@ export function AnbauTab() {
   const anbauNpcs = npcs.filter((n) => n.role === 'anbau')
   const autoHarvest = anbauNpcs.length > 0 || staff.grower > 0
   const hallRebate = shadyOwned.includes('hall_rebate')
+  const parkplatz = shadyOwned.includes('parkplatz')
   const bauGrau = shadyOwned.includes('baurecht_grau')
   const cells = Math.max(1, clusterCellCount(shadyOwned))
   const kellerWeak = mitglieder > KELLER_SOFTCAP_MEMBERS
@@ -114,6 +115,7 @@ export function AnbauTab() {
           if (!room) return null
           let cost = def.unlockCost
           if (hallRebate) cost = Math.floor(cost * 0.75)
+          if (parkplatz) cost = Math.floor(cost * 0.9)
           if (bauGrau) cost = Math.floor(cost * 0.7)
           const canUnlock =
             !room.unlocked && mitglieder >= def.unlockMitglieder && vereinKasse >= cost

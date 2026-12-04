@@ -170,7 +170,7 @@ export const TUTORIAL_TIPS = [
   },
   {
     id: 'tip_siphon',
-    text: 'Privatvermögen ist der Highscore: Services-GmbH, Darlehen, Beteiligungs-UG – „Community first.“',
+    text: 'Privatvermögen ist der Highscore: Services-GmbH, KnospenDoc, Europa-Standard™, ADAC für Cannabis – Verein zahlt, Privat kassiert.',
   },
 ] as const
 
