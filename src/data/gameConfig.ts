@@ -1,11 +1,11 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 11
+export const SAVE_VERSION = 12
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
 /** Offline max. nachrechnen (danach harter Cut) */
-export const MAX_OFFLINE_MS = 8 * 60 * 60 * 1000 // 8h
+export const MAX_OFFLINE_MS = 6 * 60 * 60 * 1000 // 6h
 export const AUTOSAVE_MS = 10_000
 export const MAX_LOG_ENTRIES = 80
 /** Ein Pool: alle lokalen CSCs/Vereine, max. 180. Kein Franchise-Sonderstatus. */
@@ -22,9 +22,11 @@ export const MAX_MITGLIEDER = MAX_VEREINE * MAX_MEMBERS_PER_CSC
 export const GOAL_PRIVAT = 1_000_000_000
 /** Ultra-Endgame-Marke mit vollem 180er-Imperium. */
 export const GOAL_PRIVAT_ULTRA = 100_000_000_000
+/** Save-Sanierung: absurde Privat-Explosion (Compound-Bug) kappen */
+export const PRIVAT_SANITY_CAP = 5_000_000
 
 export const START = {
-  vereinKasse: 800,
+  vereinKasse: 1_200,
   privatVermoegen: 0,
   /** Start-Mitglieder des ersten CSC */
   mitglieder: 18,
@@ -38,8 +40,8 @@ export const START = {
 } as const
 
 export const RATES = {
-  /** Gesenkt: Overnight-Beiträge liefen sonst auf ~Mio. */
-  mitgliedsbeitragMonat: 18,
+  /** Beiträge: genug zum Schuldenabbau, aber kein Overnight-Mio. */
+  mitgliedsbeitragMonat: 22,
   tokenVorauszahlungProMitglied: 5,
   clickMitgliederMin: 1,
   clickMitgliederMax: 2,
@@ -65,35 +67,47 @@ export const RATES = {
   moldSavedVentMultiplier: 3.2,
   moldLossFractionMin: 0.35,
   moldLossFractionMax: 0.85,
-  /** Mehr legale Ausgabe, damit weniger Berg entsteht */
-  distributionCapacityBase: 72, // g/Monat
-  trimCapacityBase: 70,
+  /**
+   * Auto-Trimm/Ausgabe ohne Personal ist bewusst winzig –
+   * Frühspiel: manuell klicken, später NPCs/Staff skalieren hart.
+   */
+  distributionCapacityBase: 10,
+  trimCapacityBase: 12,
   unpaidMemberFraction: 0.08,
-  /** Ernte-Multiplikator (weniger Überproduktion) */
-  yieldMult: 0.58,
-  growSpeedMult: 0.82,
+  /** Basis-Ernte niedrig → Hallen & bessere Sorten zählen */
+  yieldMult: 0.4,
+  growSpeedMult: 0.72,
   /** Lagerkosten €/g/Monat ab Softcap */
-  lagerSoftcapG: 4_000,
-  lagerCostPerGramMonat: 0.12,
+  lagerSoftcapG: 2_500,
+  lagerCostPerGramMonat: 0.18,
   /** Verderb %/Monat oberhalb Softcap */
-  lagerSpoilFracMonat: 0.06,
-  /** Offline: volle Beiträge nur für N Monate, danach Dämpfung */
-  offlineFullFeeMonths: 40,
-  offlineMidFeeMonths: 80,
-  offlineMidFeeMult: 0.4,
-  offlineLateFeeMult: 0.15,
+  lagerSpoilFracMonat: 0.08,
+  /** Offline: volle Beiträge nur kurz, dann hart dämpfen */
+  offlineFullFeeMonths: 10,
+  offlineMidFeeMonths: 28,
+  offlineMidFeeMult: 0.22,
+  offlineLateFeeMult: 0.06,
   crisisCheckEveryMs: 90_000,
   crisisChance: 0.28,
   prestigeMinPrivat: 50_000,
   prestigeMultiplierPerLevel: 0.08,
-  consultantSiphonRate: 0.1,
-  immobilienMultiplier: 2.2,
-  softwareFeePerZweig: 180,
-  /** Einnahme pro ausgegebenem Gramm (Mitglieder „kaufen“ Token-Ausgabe) */
-  distributeEuroPerGram: 3.6,
+  consultantSiphonRate: 0.06,
+  immobilienMultiplier: 1.6,
+  softwareFeePerZweig: 120,
+  /** Einnahme pro ausgegebenem Gramm */
+  distributeEuroPerGram: 4.5,
   /** Schulden-Deckel; darunter greift Notbetrieb */
   kasseHardFloor: -20_000,
   kasseSoftDebt: -1,
+  /** Siphon lässt Reserve in der Kasse (Verein kann Upgrades sammeln) */
+  kasseSiphonReserve: 12_000,
+  /** Max. Anteil der positiven Kasse (über Reserve), der abgeschöpft wird */
+  siphonHardCap: 0.36,
+  /** Privat-%-Zinsen: weich, Softcap gegen Overnight-Explosion */
+  offshoreGrowthRate: 0.008,
+  maltaVaultGrowthRate: 0.005,
+  privatCompoundSoftcap: 2_000_000,
+  privatCompoundTail: 0.04,
   inkassoFeePerMember: 12,
   lawyerVerdachtReduction: 10,
   lawyerCostPerMonth: 1_800,
@@ -101,7 +115,7 @@ export const RATES = {
   branchFoundCost: 12_000,
   branchStrukturCost: 8,
   strohmannCost: 3_500,
-  strohmannSiphonRate: 0.04,
+  strohmannSiphonRate: 0.02,
   /** Chance beim Scout auf Trait „Vorstandskandidat“ */
   vorstandKandidatChance: 0.055,
   /** Legacy / ungenutzt – Gründung läuft über branchFoundCost */
@@ -115,22 +129,22 @@ export const RATES = {
   cscLoyalCost: 12_000,
   cscKiCost: 55_000,
   cscLoyalWageMonat: 1_800,
-  cscKiWageMonat: 4_500,
-  cscLoyalSiphon: 0.04,
-  cscKiSiphon: 0.09,
+  cscKiWageMonat: 3_200,
+  cscLoyalSiphon: 0.03,
+  cscKiSiphon: 0.04,
   /** Neuer CSC startet klein */
   branchStartMembers: 6,
   cscLoyalTrustBonus: 0.8,
   cscKiVerdachtMonat: 0.35,
   cscPassiveMembersLoyal: 2,
-  cscPassiveMembersKi: 3,
+  cscPassiveMembersKi: 2,
   cscPassiveMembersNone: 0,
   /** Passives HQ-ähnliches Wachstum am Starter-CSC (player) */
   cscPassiveMembersPlayer: 1,
   /** Malta Members Holding */
-  maltaFeePerMemberMonat: 4.5,
+  maltaFeePerMemberMonat: 2.2,
   maltaTrustBonusMonat: 1.2,
-  maltaSiphonBonus: 0.05,
+  maltaSiphonBonus: 0.03,
   /** Mitglieder-Scout / NPCs – nach Freischaltung nur noch passiv */
   scoutUnlockCost: 8_500,
   scoutUnlockMinMitglieder: 28,
@@ -146,7 +160,7 @@ export const RATES = {
   scoutBatchMax: 1,
   /** Soft-Cap Fallback; echte Cap = Summe der CSC-Slots */
   npcMaxRoster: 80,
-  npcWageBase: 280,
+  npcWageBase: 220,
   /** Mitarbeiter-Slots pro CSC: Basis + je X Mitglieder ein Slot */
   staffSlotsBase: 1,
   staffSlotsPerMembers: 28,
@@ -155,6 +169,13 @@ export const RATES = {
   scoutDismissTrustHit: 5,
   vorstandMinLinientreue: 40,
   vorstandMaxGeistigIdeal: 55,
+  /** Manuelle Frühspiel-Pipeline */
+  manualHarvestMinProgress: 0.92,
+  manualTrimBaseG: 35,
+  manualTrimCooldownMs: 2_800,
+  manualDispenseBaseG: 28,
+  manualDispenseCooldownMs: 3_200,
+  memberDemandGramsPerMonth: 0.85,
 } as const
 
 export const UI_COPY = {
@@ -198,8 +219,8 @@ export const TABS: {
 }[] = [
   { id: 'vorstand', label: 'Gesamtverein', short: 'Zentrale', unlockAtMitglieder: 0 },
   { id: 'anbau', label: 'Anbaustelle', short: 'Anbau', unlockAtMitglieder: 22 },
-  { id: 'ernte', label: 'Ernte & Ausgabe', short: 'Ernte', unlockAtMitglieder: 40 },
-  { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 30 },
+  { id: 'ernte', label: 'Ernte & Ausgabe', short: 'Ernte', unlockAtMitglieder: 22 },
+  { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 28 },
   /** Früher als Expansion: Scouting sitzt nur im Skilltree (Pfad Büro). */
   { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 42 },
   { id: 'expansion', label: 'CSCs', short: 'CSCs', unlockAtMitglieder: 55 },
@@ -271,7 +292,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm40',
     atMitglieder: 40,
-    label: 'Ernte & Ausgabe freigeschaltet',
+    label: 'Ernte-Routine etabliert',
     reward: 'harvest',
     buffLabel: '+2 % Beiträge',
     incomeBonus: 0.02,
@@ -303,20 +324,20 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm500',
     atMitglieder: 500,
-    label: 'Skalierung: 5+ Grow-Räume möglich',
+    label: 'Skalierung: größere Hallen lohnen sich',
     reward: 'scale',
-    buffLabel: '+5 % Grow · +2 % Siphon',
-    growBonus: 0.05,
-    siphonBonus: 0.02,
+    buffLabel: '+4 % Grow · +1 % Siphon',
+    growBonus: 0.04,
+    siphonBonus: 0.01,
   },
   {
     id: 'm2000',
     atMitglieder: 2_000,
     label: 'Bundesweite Präsenz',
     reward: 'federal',
-    buffLabel: 'Verdacht-Idle ×1.25 · +4 % Siphon',
-    verdachtMult: 1.25,
-    siphonBonus: 0.04,
+    buffLabel: 'Verdacht-Idle ×1.2 · +2 % Siphon',
+    verdachtMult: 1.2,
+    siphonBonus: 0.02,
   },
 ]
 
@@ -336,37 +357,37 @@ export const STRAINS: StrainDef[] = [
   {
     id: 'hecke',
     name: 'Standard Hecke',
-    description: 'Zuverlässig, unspektakulär, Behörden-kompatibel.',
+    description: 'Zuverlässig, aber schwach – reicht nur für den Startkeller.',
     unlockCost: 0,
-    yieldPerCycle: 95,
-    cycleMs: 34_000,
+    yieldPerCycle: 48,
+    cycleMs: 42_000,
     rarity: 'common',
   },
   {
     id: 'goettinger',
     name: 'Göttinger Gold',
-    description: 'Lokale Legende. Mitglieder fragen danach, Vertrauen steigt leicht.',
-    unlockCost: 4_500,
-    yieldPerCycle: 155,
-    cycleMs: 38_000,
+    description: 'Lokale Legende. Deutlich mehr Ertrag, leichter Vertrauensbonus.',
+    unlockCost: 3_800,
+    yieldPerCycle: 110,
+    cycleMs: 40_000,
     rarity: 'common',
   },
   {
     id: 'terptrain',
     name: 'TerpTrain Haze',
-    description: 'Purple-Haze-Genetik. Selten, teuer, Stammtisch-Hype.',
-    unlockCost: 18_000,
-    yieldPerCycle: 250,
-    cycleMs: 48_000,
+    description: 'Braucht Platz: in Hallen richtig stark, im Keller verschwendet.',
+    unlockCost: 22_000,
+    yieldPerCycle: 200,
+    cycleMs: 50_000,
     rarity: 'rare',
   },
   {
     id: 'omega',
     name: 'Omega Kush',
-    description: 'Mythische Trichome. Einmal freigeschaltet, nie wieder sparsam.',
-    unlockCost: 75_000,
-    yieldPerCycle: 380,
-    cycleMs: 58_000,
+    description: 'Endgame-Genetik. Lohnt sich erst mit großen Hallen + Personal.',
+    unlockCost: 95_000,
+    yieldPerCycle: 360,
+    cycleMs: 62_000,
     rarity: 'legendary',
   },
 ]
@@ -378,14 +399,56 @@ export interface GrowRoomDef {
   unlockCost: number
   tents: number
   baseRentMonat: number
+  /** Ertrag pro Zelt (Keller niedrig → Hallen lohnen sich) */
+  tentYield: number
 }
 
 export const GROW_ROOMS: GrowRoomDef[] = [
-  { id: 'keller', name: 'Kellerzelt Göttingen', unlockMitglieder: 20, unlockCost: 1_200, tents: 2, baseRentMonat: 400 },
-  { id: 'halle1', name: 'Halle Nord', unlockMitglieder: 80, unlockCost: 8_000, tents: 4, baseRentMonat: 1_800 },
-  { id: 'halle2', name: 'Halle Süd', unlockMitglieder: 200, unlockCost: 22_000, tents: 6, baseRentMonat: 3_200 },
-  { id: 'campus', name: 'Campus-Warehouse', unlockMitglieder: 600, unlockCost: 65_000, tents: 10, baseRentMonat: 7_500 },
-  { id: 'bunker', name: 'Industrie-Bunker', unlockMitglieder: 2_000, unlockCost: 180_000, tents: 16, baseRentMonat: 14_000 },
+  {
+    id: 'keller',
+    name: 'Kellerzelt Göttingen',
+    unlockMitglieder: 20,
+    unlockCost: 900,
+    tents: 1,
+    baseRentMonat: 320,
+    tentYield: 0.28,
+  },
+  {
+    id: 'halle1',
+    name: 'Halle Nord',
+    unlockMitglieder: 55,
+    unlockCost: 6_500,
+    tents: 3,
+    baseRentMonat: 1_100,
+    tentYield: 0.4,
+  },
+  {
+    id: 'halle2',
+    name: 'Halle Süd',
+    unlockMitglieder: 140,
+    unlockCost: 18_000,
+    tents: 5,
+    baseRentMonat: 2_400,
+    tentYield: 0.45,
+  },
+  {
+    id: 'campus',
+    name: 'Campus-Warehouse',
+    unlockMitglieder: 350,
+    unlockCost: 52_000,
+    tents: 8,
+    baseRentMonat: 5_500,
+    tentYield: 0.52,
+  },
+  {
+    id: 'bunker',
+    name: 'Industrie-Bunker',
+    unlockMitglieder: 900,
+    unlockCost: 140_000,
+    tents: 14,
+    baseRentMonat: 11_000,
+    tentYield: 0.58,
+  },
 ]
 
 export type StaffId = 'grower' | 'ernter' | 'ausgabe' | 'inkasso' | 'anwalt' | 'verteidiger'
@@ -459,7 +522,7 @@ export const STAFF: StaffDef[] = [
 
 export const LAWYER_QUIT_SHADY_LEVEL = 6
 
-export type ShadyPath = 'a' | 'b' | 'c' | 'd' | 'e'
+export type ShadyPath = 'a' | 'b' | 'c' | 'd' | 'e' | 'f'
 
 export interface ShadyUpgradeDef {
   id: string
@@ -767,7 +830,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'offshore',
     path: 'c',
     name: 'Offshore-Holding',
-    description: 'Privatvermögen +5 %/Monat.',
+    description: 'Privat +0,8 %/Monat (Softcap, kein Overnight-Wucher).',
     cost: 200_000,
     requires: ['schimmel', 'strohmann_skill'],
     shadyPoints: 4,
@@ -889,7 +952,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'malta_vault',
     path: 'd',
     name: 'Valletta Vault',
-    description: 'Privat +3 %/Monat zusätzlich.',
+    description: 'Privat +0,5 %/Monat zusätzlich (Softcap).',
     cost: 1_800_000,
     requires: ['malta_siphon'],
     shadyPoints: 4,
@@ -989,12 +1052,121 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'lead_hybrid',
     path: 'e',
     name: 'Hybrid-Governance',
-    description: '+4 % Siphon wenn Loyal- und KI-CSCs existieren.',
+    description: '+2 % Siphon wenn Loyal- und KI-CSCs existieren.',
     cost: 3_500_000,
     requires: ['lead_loyal_network', 'lead_ki_ops'],
     shadyPoints: 5,
     tier: 4,
     branch: 1,
+  },
+
+  // ─── Pfad F · Produktion (Kasse stärken, Hallen lohnen) ───
+  {
+    id: 'grow_led',
+    path: 'f',
+    name: 'LED-Umrüstung',
+    description: '+12 % Grow-Tempo. Günstigster Produktions-Skill.',
+    cost: 8_500,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 0,
+  },
+  {
+    id: 'grow_nutes',
+    path: 'f',
+    name: 'Nährstoff-Protokoll',
+    description: '+18 % Ertrag pro Zyklus.',
+    cost: 16_000,
+    requires: ['grow_led'],
+    shadyPoints: 1,
+    tier: 1,
+    branch: 0,
+  },
+  {
+    id: 'cure_rack',
+    path: 'f',
+    name: 'Cure-Regale',
+    description: '+35 % Auto-Trimm und stärkere manuelle Trimm-Aktionen.',
+    cost: 14_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 1,
+  },
+  {
+    id: 'ausgabe_desk',
+    path: 'f',
+    name: 'Ausgabe-Schalter',
+    description: '+40 % legale Ausgabekapazität.',
+    cost: 14_000,
+    shadyPoints: 1,
+    tier: 0,
+    branch: 2,
+  },
+  {
+    id: 'hall_rebate',
+    path: 'f',
+    name: 'Hallen-Förderung',
+    description: 'Grow-Raum-Freischaltung −25 % (Verein sammelt leichter).',
+    cost: 28_000,
+    requires: ['grow_led'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 0,
+  },
+  {
+    id: 'quality_lab',
+    path: 'f',
+    name: 'Qualitätslabor',
+    description: 'Ernte-Qualität steigt schneller; bessere Token-Preise (+0,8 €/g).',
+    cost: 45_000,
+    requires: ['grow_nutes', 'cure_rack'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 1,
+  },
+  {
+    id: 'kasse_lock',
+    path: 'f',
+    name: 'Kassen-Sperrkonto',
+    description: 'Siphon-Reserve +8 000 € – Verein behält mehr für Hallen/Skills.',
+    cost: 55_000,
+    requires: ['ausgabe_desk'],
+    shadyPoints: 2,
+    tier: 2,
+    branch: 2,
+  },
+  {
+    id: 'grow_co2',
+    path: 'f',
+    name: 'CO₂-Anreicherung',
+    description: '+10 % Ertrag je freigeschalteter Halle (ab Halle Nord).',
+    cost: 90_000,
+    requires: ['grow_nutes', 'hall_rebate'],
+    shadyPoints: 3,
+    tier: 3,
+    branch: 0,
+  },
+  {
+    id: 'retail_flow',
+    path: 'f',
+    name: 'Mitglieder-Ausgabe-Flow',
+    description: '+25 % Ausgabe, −Lagerverderb. Kasse füllt sich spürbar.',
+    cost: 120_000,
+    requires: ['ausgabe_desk', 'quality_lab'],
+    shadyPoints: 3,
+    tier: 3,
+    branch: 1,
+  },
+  {
+    id: 'prod_holding',
+    path: 'f',
+    name: 'Produktions-Holding',
+    description: 'Mieten −20 %, +8 % Grow. Macht Bunker/Campus rentabel.',
+    cost: 380_000,
+    requires: ['grow_co2', 'retail_flow', 'kasse_lock'],
+    shadyPoints: 4,
+    tier: 4,
+    branch: 0,
   },
 ]
 
@@ -1004,6 +1176,7 @@ export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string
   c: { title: 'Verschleierung', short: 'Cover', color: '#a855f7' },
   d: { title: 'Malta Holding', short: 'Malta', color: '#38bdf8' },
   e: { title: 'Leadership', short: 'Lead', color: '#f472b6' },
+  f: { title: 'Produktion', short: 'Grow', color: '#86efac' },
 }
 
 export type CscManager = 'none' | 'player' | 'loyal' | 'ki'

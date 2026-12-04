@@ -25,6 +25,9 @@ export function VorstandTab() {
   const cscs = useGameStore((s) => s.cscs)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
   const log = useGameStore((s) => s.log)
+  const doPrPress = useGameStore((s) => s.doPrPress)
+  const prBarometer = useGameStore((s) => s.prBarometer)
+  const verdacht = useGameStore((s) => s.verdacht)
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -161,6 +164,21 @@ export function VorstandTab() {
             {f.text}
           </div>
         ))}
+      </div>
+
+      <div className="card border-sky-900/40 p-4">
+        <h3 className="font-display font-bold text-sky-100">Öffentlichkeitsarbeit · PR</h3>
+        <p className="mt-1 text-xs text-emerald-200/60">
+          Pressemitteilung senkt StA-Verdacht (aktuell {verdacht.toFixed(0)} %). Barometer{' '}
+          {prBarometer.toFixed(0)} – ab 40 leichter Schild gegen Idle-Verdacht.
+        </p>
+        <button
+          type="button"
+          className="btn btn-primary mt-3 text-xs"
+          onClick={() => doPrPress()}
+        >
+          PR-Pressemitteilung ({prBarometer.toFixed(0)})
+        </button>
       </div>
 
       <div className="card p-4">

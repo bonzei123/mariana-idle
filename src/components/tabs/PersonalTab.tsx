@@ -72,9 +72,7 @@ export function PersonalTab() {
   const idleCount = clubNpcs.filter((n) => n.role === 'idle').length
   const idleBulk = clubNpcs.filter((n) => n.role === 'idle' && !isVorstandKandidat(n)).length
 
-  const contractStaff = STAFF.filter((d) =>
-    ['inkasso', 'anwalt', 'verteidiger'].includes(d.id),
-  )
+  const contractStaff = STAFF
 
   return (
     <div className="space-y-4">

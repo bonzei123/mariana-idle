@@ -34,15 +34,15 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Ziel: **1 Mrd. € Privatvermögen**
 - **Gesamtverein** = Zentrale (Skills global); Start mit **1 CSC**
 - Weitere CSCs nur mit seltenem Trait **Vorstandskandidat**
-- Einziger manueller Klick: Mitglieder-Akquise (Zufalls-CSC)
-- Offline-Nachrechnung mit Übersicht
-- Skilltree (Knoten/Zweige): GmbH, Büro, Verschleierung, Malta, Leadership
-- Mitglieder-Scouting **nur** über Skilltree-Pfad Büro (danach passiv ~5 Min)
-- Mitarbeiter-Slots pro CSC nach Mitgliederzahl (scouten → behalten/zuweisen oder wegschicken)
-- QoL: Live-Scout-Countdown, Soft-Gates, Bulk-Zuweisung, Save-Zeitstempel, Optionen (Tick/Motion), Offline-Scout-Report
-- Balancing: gedämpfte Offline-Beiträge, langsamere/geringere Ernte, Lagerkosten, stärkere legale Ausgabe
-- Schwarzmarkt & Tricks: illegal verkaufen, Spendenquittung, Schweigegeld, Vernichten, Schein-Audit
-- Krisen, Offline-Fortschritt, Auto-Save, Export/Import, Prestige
+- Manuelle Pipeline früh: Ernten, Curen, Ausgeben – Auto erst mit Personal
+- Mitglieder-Akquise-Klick + PR im Gesamtverein-Tab
+- Menü: Speichern / Export / Import / Optionen / Prestige / Komplett-Reset (2× Bestätigung)
+- Offline-Nachrechnung mit Übersicht (gedämpft, Softcap auf Privat-Zinsen)
+- Skilltree: GmbH, Büro, Cover, Malta, Leadership, **Produktion**
+- Scouting nur über Skilltree-Pfad Büro (danach passiv)
+- NPCs/Staff skalieren Grow, Trimm und Ausgabe spürbar; Hallen & Sorten lohnen sich
+- Siphon mit Kassen-Reserve (Verein kann große Upgrades ansparen)
+- Schwarzmarkt, Krisen, Auto-Save, Prestige
 
 ## Architektur
 

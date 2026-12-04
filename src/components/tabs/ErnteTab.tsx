@@ -26,6 +26,9 @@ export function ErnteTab() {
   const burnStock = useGameStore((s) => s.burnStock)
   const fakeAudit = useGameStore((s) => s.fakeAudit)
   const shredAkten = useGameStore((s) => s.shredAkten)
+  const manualTrim = useGameStore((s) => s.manualTrim)
+  const manualDispense = useGameStore((s) => s.manualDispense)
+  const staff = useGameStore((s) => s.staff)
 
   const [sellG, setSellG] = useState(500)
   const [burnG, setBurnG] = useState(500)
@@ -40,13 +43,22 @@ export function ErnteTab() {
   const ausgabeStat =
     ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
 
+  const hasTrimCrew = ernteNpcs.length > 0 || staff.ernter > 0
+  const hasDistCrew = ausgabeNpcs.length > 0 || staff.ausgabe > 0
+  let trimBase = hasTrimCrew ? RATES.trimCapacityBase : RATES.trimCapacityBase * 0.08
+  if (shadyOwned.includes('cure_rack')) trimBase *= 1.35
   const trimCap =
-    RATES.trimCapacityBase +
-    ernteNpcs.length * RATES.trimCapacityBase * 0.1 * (0.5 + ernteStat / 200)
+    trimBase +
+    staff.ernter * RATES.trimCapacityBase * 0.28 +
+    ernteNpcs.length * RATES.trimCapacityBase * 0.32 * (0.45 + ernteStat / 160)
+  let distBase = hasDistCrew ? RATES.distributionCapacityBase : RATES.distributionCapacityBase * 0.08
+  if (shadyOwned.includes('ausgabe_desk')) distBase *= 1.4
+  if (shadyOwned.includes('retail_flow')) distBase *= 1.25
   const distCap =
-    RATES.distributionCapacityBase +
-    ausgabeNpcs.length * RATES.distributionCapacityBase * 0.12 * (0.4 + ausgabeStat / 150)
-  const demand = totalEmpireMembers(cscs) * 0.5
+    distBase +
+    staff.ausgabe * RATES.distributionCapacityBase * 0.26 +
+    ausgabeNpcs.length * RATES.distributionCapacityBase * 0.34 * (0.4 + ausgabeStat / 140)
+  const demand = totalEmpireMembers(cscs) * RATES.memberDemandGramsPerMonth
   const coverage = demand > 0 ? Math.min(100, (distCap / demand) * 100) : 100
   const stock = cannabisVorrat + trimmedBuffer
   const now = Date.now()
@@ -67,8 +79,8 @@ export function ErnteTab() {
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Ernte & „Ausgabe“</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Legale Ausgabe an Mitglieder ist eng. Überbestand kostet Lagergebühren und verdirbt –
-          oder du riskierst den Schwarzmarkt.
+          Frühspiel: selbst curen und ausgeben. NPCs/Staff skalieren die Auto-Kapazität stark.
+          Überbestand kostet Lager – oder Schwarzmarkt.
         </p>
       </div>
 
@@ -76,6 +88,36 @@ export function ErnteTab() {
         <Metric label="Roh-Vorrat" value={formatGrams(cannabisVorrat)} />
         <Metric label="Getrimmt (Puffer)" value={formatGrams(trimmedBuffer)} />
         <Metric label="Vereinskasse" value={`${vereinKasse.toFixed(0)} €`} />
+      </div>
+
+      <div className="card border-emerald-700/40 p-4">
+        <h3 className="font-display font-bold text-emerald-100">Manuell · Cure & Ausgabe</h3>
+        <p className="mt-1 text-xs text-emerald-200/55">
+          Bis Personal da ist, hält dich das über Wasser. Mehr Ernter/Ausgabe-NPCs = größere
+          Klick-Mengen.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn btn-primary text-xs"
+            disabled={cannabisVorrat < 1 || cdLeft('manualTrim') > 0}
+            onClick={() => manualTrim()}
+          >
+            {cdLeft('manualTrim') > 0
+              ? `Curen ${(cdLeft('manualTrim') / 1000).toFixed(1)}s`
+              : `Curen / Trimmen (~${RATES.manualTrimBaseG} g+)`}
+          </button>
+          <button
+            type="button"
+            className="btn btn-gold text-xs"
+            disabled={trimmedBuffer < 1 || cdLeft('manualDispense') > 0}
+            onClick={() => manualDispense()}
+          >
+            {cdLeft('manualDispense') > 0
+              ? `Ausgabe ${(cdLeft('manualDispense') / 1000).toFixed(1)}s`
+              : `An Mitglieder ausgeben (~${RATES.manualDispenseBaseG} g+)`}
+          </button>
+        </div>
       </div>
 
       {stock > RATES.lagerSoftcapG && (
@@ -86,14 +128,16 @@ export function ErnteTab() {
       )}
 
       <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Trimm-Station</h3>
+        <h3 className="font-display font-bold text-emerald-100">Trimm-Station (Auto)</h3>
         <p className="mt-1 text-xs text-emerald-200/50">
-          Kapazität: {trimCap.toFixed(0)} g/Monat · {ernteNpcs.length} Ernter (NPC)
+          Kapazität: {trimCap.toFixed(0)} g/Monat · {ernteNpcs.length} Ernter-NPC
+          {staff.ernter > 0 ? ` · Staff ${staff.ernter}` : ''}
           {ernteNpcs.length > 0 ? ` · Ø-Fit ${ernteStat.toFixed(0)}` : ''}
+          {!hasTrimCrew ? ' · nur Rest-Auto ohne Personal' : ''}
         </p>
         {ernteNpcs.length === 0 ? (
           <p className="mt-2 text-xs text-amber-300/80">
-            Niemand zugewiesen. Im Personal-Tab NPCs auf „Ernte / Trimm“ setzen.
+            Niemand zugewiesen – manuell curen oder NPCs auf „Ernte / Trimm“ setzen.
           </p>
         ) : (
           <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
@@ -113,14 +157,16 @@ export function ErnteTab() {
       </div>
 
       <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Ausgabestelle</h3>
+        <h3 className="font-display font-bold text-emerald-100">Ausgabestelle (Auto)</h3>
         <p className="mt-1 text-xs text-emerald-200/50">
-          Ausgabekapazität: {distCap.toFixed(0)} g/Monat · {ausgabeNpcs.length} Ausgabehelfer (NPC) ·
-          Bedarf ~{demand.toFixed(0)} g/Monat
+          Ausgabekapazität: {distCap.toFixed(0)} g/Monat · {ausgabeNpcs.length} Ausgabe-NPC
+          {staff.ausgabe > 0 ? ` · Staff ${staff.ausgabe}` : ''} · Bedarf ~
+          {demand.toFixed(0)} g/Monat
+          {!hasDistCrew ? ' · nur Rest-Auto ohne Personal' : ''}
         </p>
         {ausgabeNpcs.length === 0 ? (
           <p className="mt-2 text-xs text-amber-300/80">
-            Niemand an der Ausgabe. Im Personal-Tab NPCs auf „Ausgabe“ setzen (Geistig wichtig).
+            Niemand an der Ausgabe – manuell ausgeben oder NPCs zuweisen (Geistig wichtig).
           </p>
         ) : (
           <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
@@ -133,7 +179,7 @@ export function ErnteTab() {
         )}
         <div className="mt-3">
           <div className="mb-1 flex justify-between text-[10px] text-emerald-500">
-            <span>Versorgungsgrad (bewusst eng)</span>
+            <span>Versorgungsgrad</span>
             <span>{coverage.toFixed(0)}%</span>
           </div>
           <div className="progress-track">

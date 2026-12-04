@@ -10,7 +10,7 @@ import { BLACKBOX_RATES } from '../../data/systemsConfig'
 import { getSiphonPreview, useGameStore } from '../../store/gameStore'
 import { GmbHBriefcase } from '../CannabisIcons'
 
-const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e']
+const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e', 'f']
 
 type TreeMetrics = { nodeW: number; nodeH: number; colGap: number; rowGap: number }
 

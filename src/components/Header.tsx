@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   GOAL_PRIVAT,
   MAX_VEREINE,
@@ -59,18 +59,36 @@ export function Header() {
   const save = useGameStore((s) => s.save)
   const exportSave = useGameStore((s) => s.exportSave)
   const importSave = useGameStore((s) => s.importSave)
-  const doPrPress = useGameStore((s) => s.doPrPress)
-  const prBarometer = useGameStore((s) => s.prBarometer)
+  const resetHard = useGameStore((s) => s.resetHard)
   const chargeQuality = useGameStore((s) => s.chargeQuality)
   const lastSave = useGameStore((s) => s.lastSave)
   const settings = useGameStore((s) => s.settings)
   const setSettings = useGameStore((s) => s.setSettings)
+  const [menuOpen, setMenuOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [resetStep, setResetStep] = useState(0)
+  const menuRef = useRef<HTMLDivElement>(null)
   const goalPct = Math.min(100, (privatVermoegen / GOAL_PRIVAT) * 100)
   const empire = totalEmpireMembers(cscs)
   const saveAgeSec = Math.max(0, Math.floor((Date.now() - lastSave) / 1000))
   const saveLabel =
-    saveAgeSec < 5 ? 'gerade eben' : saveAgeSec < 60 ? `vor ${saveAgeSec}s` : `vor ${Math.floor(saveAgeSec / 60)} Min`
+    saveAgeSec < 5
+      ? 'gerade eben'
+      : saveAgeSec < 60
+        ? `vor ${saveAgeSec}s`
+        : `vor ${Math.floor(saveAgeSec / 60)} Min`
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onDoc = (e: MouseEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) {
+        setMenuOpen(false)
+        setResetStep(0)
+      }
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [menuOpen])
 
   const onExport = () => {
     const data = exportSave()
@@ -81,6 +99,7 @@ export function Header() {
     a.download = `mariana-csc-save-${Date.now()}.json`
     a.click()
     URL.revokeObjectURL(url)
+    setMenuOpen(false)
   }
 
   const onImport = () => {
@@ -92,8 +111,23 @@ export function Header() {
       if (!file) return
       const text = await file.text()
       importSave(text)
+      setMenuOpen(false)
     }
     input.click()
+  }
+
+  const onResetClick = () => {
+    if (resetStep === 0) {
+      setResetStep(1)
+      return
+    }
+    if (resetStep === 1) {
+      setResetStep(2)
+      return
+    }
+    resetHard()
+    setResetStep(0)
+    setMenuOpen(false)
   }
 
   return (
@@ -107,38 +141,86 @@ export function Header() {
             </div>
             <div className="text-xs text-emerald-400/70">{UI_COPY.subtitle}</div>
             {victoryReached && (
-              <div className="text-[10px] font-display font-bold text-amber-400">1 Mrd. erreicht</div>
+              <div className="text-[10px] font-display font-bold text-amber-400">
+                1 Mrd. erreicht
+              </div>
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" className="btn btn-ghost text-xs" onClick={() => doPrPress()}>
-            PR ({prBarometer.toFixed(0)})
-          </button>
+
+        <div className="relative" ref={menuRef}>
           <button
             type="button"
             className="btn btn-primary text-xs"
-            onClick={() => save()}
-            title={`Zuletzt gespeichert ${saveLabel}`}
+            onClick={() => {
+              setMenuOpen((v) => !v)
+              setResetStep(0)
+            }}
+            aria-expanded={menuOpen}
           >
-            Speichern
+            Menü {menuOpen ? '▴' : '▾'}
           </button>
-          <button type="button" className="btn btn-ghost text-xs" onClick={onExport}>
-            Export
-          </button>
-          <button type="button" className="btn btn-ghost text-xs" onClick={onImport}>
-            Import
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost text-xs"
-            onClick={() => setSettingsOpen((v) => !v)}
-          >
-            Optionen
-          </button>
-          <button type="button" className="btn btn-gold text-xs" onClick={() => openPrestige()}>
-            Absetzen
-          </button>
+          {menuOpen && (
+            <div className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-lg border border-emerald-800/70 bg-[#0a1210] shadow-xl">
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-xs text-emerald-100 hover:bg-emerald-950/80"
+                onClick={() => {
+                  save()
+                  setMenuOpen(false)
+                }}
+                title={`Zuletzt gespeichert ${saveLabel}`}
+              >
+                Speichern
+              </button>
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-xs text-emerald-100 hover:bg-emerald-950/80"
+                onClick={onExport}
+              >
+                Export
+              </button>
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-xs text-emerald-100 hover:bg-emerald-950/80"
+                onClick={onImport}
+              >
+                Import
+              </button>
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-xs text-emerald-100 hover:bg-emerald-950/80"
+                onClick={() => {
+                  setSettingsOpen((v) => !v)
+                  setMenuOpen(false)
+                }}
+              >
+                Optionen…
+              </button>
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-xs text-amber-200 hover:bg-emerald-950/80"
+                onClick={() => {
+                  openPrestige()
+                  setMenuOpen(false)
+                }}
+              >
+                Absetzen (Prestige)
+              </button>
+              <div className="border-t border-emerald-900/60" />
+              <button
+                type="button"
+                className={`block w-full px-3 py-2 text-left text-xs hover:bg-rose-950/50 ${
+                  resetStep > 0 ? 'bg-rose-950/40 text-rose-100' : 'text-rose-300'
+                }`}
+                onClick={onResetClick}
+              >
+                {resetStep === 0 && 'Komplett-Reset…'}
+                {resetStep === 1 && 'Wirklich alles löschen? Nochmal tippen'}
+                {resetStep === 2 && 'LETZTE WARNUNG – Reset ausführen'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -150,7 +232,16 @@ export function Header() {
 
       {settingsOpen && (
         <div className="rounded-lg border border-emerald-900/50 bg-[#0a1210] p-3 text-xs">
-          <div className="font-display font-bold text-emerald-100">Optionen</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="font-display font-bold text-emerald-100">Optionen</div>
+            <button
+              type="button"
+              className="btn btn-ghost text-[10px]"
+              onClick={() => setSettingsOpen(false)}
+            >
+              Schließen
+            </button>
+          </div>
           <label className="mt-2 flex items-center justify-between gap-3">
             <span className="text-emerald-200/70">Weniger Animationen</span>
             <input
@@ -188,7 +279,10 @@ export function Header() {
           accent={vereinKasse < 0 ? 'gold' : 'emerald'}
         />
         <Stat label={UI_COPY.privatLabel} value={formatEuro(privatVermoegen)} accent="gold" />
-        <Stat label={`${UI_COPY.vorratLabel} · Q${chargeQuality.toFixed(0)}`} value={formatGrams(cannabisVorrat)} />
+        <Stat
+          label={`${UI_COPY.vorratLabel} · Q${chargeQuality.toFixed(0)}`}
+          value={formatGrams(cannabisVorrat)}
+        />
         <Stat
           label={finanzhaiLevel > 0 ? `Ziel · Hai ${finanzhaiLevel}` : UI_COPY.goalLabel}
           value={`${goalPct.toFixed(1)}%`}
@@ -202,9 +296,8 @@ export function Header() {
         <Meter label="Ziel 1 Mrd" value={goalPct} kind="goal" />
       </div>
       <p className="text-[10px] leading-snug text-emerald-600">
-        StA senken: PR-Button, Anwalt/Verteidiger, Akten schreddern (500 €, Ernte-Tab), Schweigegeld,
-        Schein-Audit, Krisen-Optionen. Ab 70+ mehr Krisen · ab 85 Strafen/Mitgliederverlust · bei 100
-        Razzia.
+        StA senken: PR (Gesamtverein-Tab), Anwalt/Verteidiger, Akten schreddern, Schweigegeld,
+        Schein-Audit. Ab 70+ mehr Krisen · ab 85 Strafen · bei 100 Razzia.
       </p>
     </header>
   )
@@ -220,10 +313,16 @@ function Stat({
   accent?: 'emerald' | 'gold'
 }) {
   const color =
-    accent === 'gold' ? 'text-amber-400' : accent === 'emerald' ? 'text-emerald-300' : 'text-emerald-100'
+    accent === 'gold'
+      ? 'text-amber-400'
+      : accent === 'emerald'
+        ? 'text-emerald-300'
+        : 'text-emerald-100'
   return (
     <div className="min-w-0 rounded-lg border border-emerald-900/40 bg-[#0a1210] px-2 py-1.5">
-      <div className="truncate text-[9px] uppercase tracking-wider text-emerald-200/50">{label}</div>
+      <div className="truncate text-[9px] uppercase tracking-wider text-emerald-200/50">
+        {label}
+      </div>
       <div className={`font-display truncate text-sm font-bold ${color}`}>{value}</div>
     </div>
   )

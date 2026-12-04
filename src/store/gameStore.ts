@@ -14,6 +14,7 @@ import {
   MAX_VEREINE,
   MILESTONES,
   MONTH_MS,
+  PRIVAT_SANITY_CAP,
   RATES,
   SAVE_KEY,
   SAVE_VERSION,
@@ -249,6 +250,12 @@ interface GameActions {
   unlockStrain: (strainId: StrainId) => void
   setRoomStrain: (roomId: string, strainId: StrainId) => void
   toggleVent: (roomId: string) => void
+  /** Manuell ernten (Frühspiel / ohne Anbau-NPCs) */
+  manualHarvest: (roomId: string) => void
+  /** Manuell trimmen / curen */
+  manualTrim: () => void
+  /** Manuell an Mitglieder ausgeben */
+  manualDispense: () => void
   hireStaff: (id: StaffId) => void
   buyShady: (id: string) => void
   foundBranch: () => void
@@ -282,6 +289,55 @@ interface GameActions {
   importSave: (json: string) => boolean
   clearFloating: (id: number) => void
   resetHard: () => void
+}
+
+/** Privat-%-Wachstum mit Softcap (verhindert Overnight-Billionen). */
+function privatCompoundGain(amount: number, rate: number): number {
+  if (amount <= 0 || rate <= 0) return 0
+  const soft = RATES.privatCompoundSoftcap
+  if (amount <= soft) return amount * rate
+  return soft * rate + (amount - soft) * rate * RATES.privatCompoundTail
+}
+
+function harvestRoomYield(
+  s: GameState,
+  room: { strainId: StrainId; saveOnVent: boolean; moldRiskVisual: number },
+  def: (typeof GROW_ROOMS)[number],
+  cycles: number,
+): { yieldG: number; molded: boolean; next: GameState } {
+  const strainMap = Object.fromEntries(STRAINS.map((x) => [x.id, x])) as Record<
+    StrainId,
+    (typeof STRAINS)[0]
+  >
+  const strain = strainMap[room.strainId] ?? strainMap.hecke
+  let yieldMult = RATES.yieldMult
+  if (hasShady(s, 'grow_nutes')) yieldMult *= 1.18
+  if (hasShady(s, 'grow_co2')) {
+    const halls = s.rooms.filter((r) => r.unlocked && r.id !== 'keller').length
+    yieldMult *= 1 + halls * 0.1
+  }
+  let yieldG =
+    strain.yieldPerCycle * cycles * def.tents * def.tentYield * finanzhaiMult(s) * yieldMult
+  let molded = false
+  let next = s
+  if (
+    room.saveOnVent &&
+    Math.random() < RATES.moldBaseChancePerMonth * RATES.moldSavedVentMultiplier * 0.35 * cycles
+  ) {
+    const lossFrac =
+      RATES.moldLossFractionMin +
+      Math.random() * (RATES.moldLossFractionMax - RATES.moldLossFractionMin)
+    const lost = yieldG * lossFrac
+    yieldG -= lost
+    molded = true
+    const trustHit = hasShady(s, 'schimmel') ? 2 : 6
+    next = {
+      ...next,
+      vertrauen: clamp(next.vertrauen - trustHit, 0, 100),
+      log: pushLog(next, LOG_TEMPLATES.mold(lost), 'warn'),
+    }
+  }
+  return { yieldG, molded, next }
 }
 
 export type Store = GameState & GameActions
@@ -529,9 +585,9 @@ function siphonRate(state: GameState): number {
   }
   const loyal = state.cscs.filter((c) => c.manager === 'loyal').length
   const ki = state.cscs.filter((c) => c.manager === 'ki').length
-  if (hasShady(state, 'lead_hybrid') && loyal > 0 && ki > 0) rate += 0.04
+  if (hasShady(state, 'lead_hybrid') && loyal > 0 && ki > 0) rate += 0.02
 
-  return Math.min(0.72, rate)
+  return Math.min(RATES.siphonHardCap, rate)
 }
 
 function migrateSave(raw: unknown): GameState | null {
@@ -687,6 +743,17 @@ function migrateSave(raw: unknown): GameState | null {
       'warn',
     )
   }
+  // v12: absurde Privat-Explosion (alter Compound-Bug) kappen
+  if (merged.privatVermoegen > PRIVAT_SANITY_CAP) {
+    const before = merged.privatVermoegen
+    merged.privatVermoegen = PRIVAT_SANITY_CAP
+    merged.victoryReached = PRIVAT_SANITY_CAP >= GOAL_PRIVAT
+    merged.log = pushLog(
+      merged,
+      `Save-Sanierung v12: Privatvermögen ${before.toExponential(2)} → ${formatEuro(PRIVAT_SANITY_CAP)} (Compound-Bug).`,
+      'warn',
+    )
+  }
   if (typeof data.lastTick === 'number' && data.lastTick > 0) {
     const elapsed = Math.min(MAX_OFFLINE_MS, Math.max(0, Date.now() - data.lastTick))
     if (elapsed > 15_000) {
@@ -816,69 +883,65 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   const anbauNpcs = s.npcs.filter((n) => n.role === 'anbau')
   const anbauBonus =
     anbauNpcs.reduce((a, n) => a + n.koerperlich, 0) / 100 / Math.max(1, anbauNpcs.length || 1)
-  const growSpeed =
+  let growSpeed =
     (1 +
-      s.staff.grower * 0.08 +
-      anbauNpcs.length * 0.06 +
-      (anbauNpcs.length ? anbauBonus * 0.35 : 0) +
+      s.staff.grower * 0.14 +
+      anbauNpcs.length * 0.14 +
+      (anbauNpcs.length ? anbauBonus * 0.55 : 0) +
       milestoneGrowBonus(s)) *
     RATES.growSpeedMult
-  const strainMap = Object.fromEntries(STRAINS.map((x) => [x.id, x])) as Record<StrainId, (typeof STRAINS)[0]>
+  if (hasShady(s, 'grow_led')) growSpeed *= 1.12
+  if (hasShady(s, 'prod_holding')) growSpeed *= 1.08
+  const strainMap = Object.fromEntries(STRAINS.map((x) => [x.id, x])) as Record<
+    StrainId,
+    (typeof STRAINS)[0]
+  >
+  // Auto-Ernte nur mit Anbau-Personal; sonst wartet Progress bei 100 % auf manuellen Klick
+  const autoHarvest = anbauNpcs.length > 0 || s.staff.grower > 0
 
   for (const room of s.rooms) {
     if (!canGrow) break
     if (!room.unlocked) continue
     const def = GROW_ROOMS.find((g) => g.id === room.id)!
     const strain = strainMap[room.strainId] ?? strainMap.hecke
-    const cycle = strain.cycleMs / growSpeed
-    room.progress += dtMs / cycle
+    const cycle = strain.cycleMs / Math.max(0.15, growSpeed)
+    if (autoHarvest || room.progress < 1) {
+      room.progress += dtMs / cycle
+    }
     room.moldRiskVisual = room.saveOnVent
       ? Math.min(1, room.moldRiskVisual + monthFrac * 0.25)
       : Math.max(0, room.moldRiskVisual - monthFrac * 0.4)
 
-    if (room.progress >= 1) {
+    if (autoHarvest && room.progress >= 1) {
       const cycles = Math.floor(room.progress)
       room.progress -= cycles
-      let yieldG =
-        strain.yieldPerCycle *
-        cycles *
-        def.tents *
-        0.35 *
-        finanzhaiMult(s) *
-        RATES.yieldMult
-      // mold check proportional
-      let molded = false
-      if (room.saveOnVent && Math.random() < RATES.moldBaseChancePerMonth * RATES.moldSavedVentMultiplier * monthFrac * cycles) {
-        const lossFrac =
-          RATES.moldLossFractionMin +
-          Math.random() * (RATES.moldLossFractionMax - RATES.moldLossFractionMin)
-        const lost = yieldG * lossFrac
-        yieldG -= lost
-        molded = true
-        const trustHit = hasShady(s, 'schimmel') ? 2 : 6
-        s.vertrauen = clamp(s.vertrauen - trustHit, 0, 100)
-        s.log = pushLog(s, LOG_TEMPLATES.mold(lost), 'warn')
-      }
+      const harvested = harvestRoomYield(s, room, def, cycles)
+      s = harvested.next
       s.chargeQuality = applyQualityAfterHarvest(s.chargeQuality, {
-        mold: molded,
+        mold: harvested.molded,
         saveOnVent: room.saveOnVent,
-        good: !molded && yieldG > 0,
+        good: !harvested.molded && harvested.yieldG > 0,
       })
-      s.cannabisVorrat += yieldG
-      if (cycles > 0 && yieldG > 0) {
+      if (hasShady(s, 'quality_lab') && harvested.yieldG > 0) {
+        s.chargeQuality = clamp(s.chargeQuality + 1.5 * cycles, 0, 100)
+      }
+      s.cannabisVorrat += harvested.yieldG
+      if (cycles > 0 && harvested.yieldG > 0) {
         s.log = pushLog(
           s,
-          `${LOG_TEMPLATES.harvest(yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
+          `${LOG_TEMPLATES.harvest(harvested.yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
           'info',
         )
       }
       if (strain.id === 'goettinger') {
         s.vertrauen = clamp(s.vertrauen + 0.3 * cycles, 0, 100)
       }
+    } else if (!autoHarvest && room.progress > 1) {
+      room.progress = 1
     }
   }
 
-  // Trim & distribute – NPCs (Körperlich/Geistig) verstärken Kapazität
+  // Trim & distribute – ohne Personal kaum Auto; NPCs skalieren stark
   const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
   const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
   const ernteStat =
@@ -887,27 +950,35 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
   const ausgabeStat =
     ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
 
+  const hasTrimCrew = ernteNpcs.length > 0 || s.staff.ernter > 0
+  const hasDistCrew = ausgabeNpcs.length > 0 || s.staff.ausgabe > 0
+  let trimBase = hasTrimCrew ? RATES.trimCapacityBase : RATES.trimCapacityBase * 0.08
+  if (hasShady(s, 'cure_rack')) trimBase *= 1.35
   const trimCap =
-    (RATES.trimCapacityBase +
-      s.staff.ernter * RATES.trimCapacityBase * 0.12 +
-      ernteNpcs.length * RATES.trimCapacityBase * 0.1 * (0.5 + ernteStat / 200)) *
+    (trimBase +
+      s.staff.ernter * RATES.trimCapacityBase * 0.28 +
+      ernteNpcs.length * RATES.trimCapacityBase * 0.32 * (0.45 + ernteStat / 160)) *
     monthFrac
   const canTrim = Math.min(s.cannabisVorrat, trimCap)
   s.cannabisVorrat -= canTrim
   s.trimmedBuffer += canTrim
 
   const season = getSeason(s)
+  let distBase = hasDistCrew ? RATES.distributionCapacityBase : RATES.distributionCapacityBase * 0.08
+  if (hasShady(s, 'ausgabe_desk')) distBase *= 1.4
+  if (hasShady(s, 'retail_flow')) distBase *= 1.25
   const distCap =
-    (RATES.distributionCapacityBase +
-      s.staff.ausgabe * RATES.distributionCapacityBase * 0.1 +
-      ausgabeNpcs.length * RATES.distributionCapacityBase * 0.12 * (0.4 + ausgabeStat / 150)) *
+    (distBase +
+      s.staff.ausgabe * RATES.distributionCapacityBase * 0.26 +
+      ausgabeNpcs.length * RATES.distributionCapacityBase * 0.34 * (0.4 + ausgabeStat / 140)) *
     monthFrac *
     season.demandMult
   const distributed = Math.min(s.trimmedBuffer, distCap)
   s.trimmedBuffer -= distributed
   if (distributed > 0) {
-    const sale = distributed * RATES.distributeEuroPerGram
-    s.vereinKasse += sale
+    let euroPerG = RATES.distributeEuroPerGram
+    if (hasShady(s, 'quality_lab')) euroPerG += 0.8
+    s.vereinKasse += distributed * euroPerG
   }
 
   // Monthly settlement when monthAcc crosses threshold
@@ -922,11 +993,15 @@ function applyDelta(state: GameState, dtMs: number, feeMult = 1): GameState {
     : RATES.vertrauenDecayPerMonth
   trustDecay *= season.trustDecayMult
   // low distribution relative to empire members hurts trust
-  const demand = totalEmpireMembers(s.cscs) * 0.5 * monthFrac * season.demandMult
+  const demand =
+    totalEmpireMembers(s.cscs) *
+    RATES.memberDemandGramsPerMonth *
+    monthFrac *
+    season.demandMult
   if (distributed < demand * 0.3) {
-    s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.5, 0, 100)
+    s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.55, 0, 100)
   } else {
-    s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.15, 0, 100)
+    s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.12, 0, 100)
   }
 
   // Suspicion idle
@@ -1001,11 +1076,13 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   const empireMembers = totalEmpireMembers(s.cscs)
   const payingMembers = Math.floor(empireMembers * (1 - RATES.unpaidMemberFraction))
-  const fee =
+  let fee =
     payingMembers *
     RATES.mitgliedsbeitragMonat *
     contributionMultiplier(s) *
     Math.max(0.05, feeMult)
+  // Schulden: Notzuschlag auf Beiträge, damit die Kasse wieder grün wird
+  if (s.vereinKasse < 0) fee *= 1.22
 
   s.vereinKasse += fee
   s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
@@ -1016,7 +1093,9 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     const over = stock - RATES.lagerSoftcapG
     const lager = over * RATES.lagerCostPerGramMonat
     s.vereinKasse -= lager
-    const spoil = over * RATES.lagerSpoilFracMonat
+    let spoilFrac = RATES.lagerSpoilFracMonat
+    if (hasShady(s, 'retail_flow')) spoilFrac *= 0.55
+    const spoil = over * spoilFrac
     const fromRaw = Math.min(s.cannabisVorrat, spoil)
     s.cannabisVorrat -= fromRaw
     s.trimmedBuffer = Math.max(0, s.trimmedBuffer - (spoil - fromRaw))
@@ -1028,8 +1107,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   }
 
   const inDebt = s.vereinKasse < 0
-  let expenseMult = inDebt ? 0.45 : 1
-  if (inDebt && hasShady(s, 'steuerpool')) expenseMult *= 0.95
+  let expenseMult = inDebt ? 0.18 : 1
+  if (inDebt && hasShady(s, 'steuerpool')) expenseMult *= 0.9
 
   // Büro-Automation (ersetzt manuelles Stammtisch/Satzung-Klicken)
   if (hasShady(s, 'auto_stammtisch')) {
@@ -1080,7 +1159,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   for (const room of s.rooms) {
     if (!room.unlocked) continue
     const def = GROW_ROOMS.find((g) => g.id === room.id)!
-    const rent = def.baseRentMonat
+    let rent = def.baseRentMonat
+    if (hasShady(s, 'prod_holding')) rent *= 0.8
     if (hasShady(s, 'immobilien') && !inDebt) {
       const inflated = rent * RATES.immobilienMultiplier
       const skim = inflated - rent
@@ -1114,19 +1194,29 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   }
 
   expenses *= expenseMult
+  // Schuldenabbau: Ausgaben dürfen Beiträge nicht komplett auffressen
+  if (s.vereinKasse < 5_000) {
+    expenses = Math.min(expenses, fee * 0.85)
+  }
   if (inDebt) {
-    s.log = pushLog(s, 'Notbetrieb: Ausgaben gedrosselt, kein Siphon, bis die Kasse wieder grün ist.', 'warn')
+    s.log = pushLog(
+      s,
+      'Notbetrieb: Ausgaben stark gedrosselt, kein Siphon, Beitragszuschlag – Kasse soll wieder grün werden.',
+      'warn',
+    )
   }
 
   s.vereinKasse -= expenses
   if (s.vereinKasse < 0) {
-    s.vertrauen = clamp(s.vertrauen - 2, 0, 100)
+    s.vertrauen = clamp(s.vertrauen - 1.2, 0, 100)
     s.vereinKasse = Math.max(RATES.kasseHardFloor, s.vereinKasse)
   }
 
   const rate = siphonRate(s)
-  if (rate > 0 && s.vereinKasse > 0) {
-    const skim = s.vereinKasse * rate
+  let reserve = RATES.kasseSiphonReserve
+  if (hasShady(s, 'kasse_lock')) reserve += 8_000
+  if (rate > 0 && s.vereinKasse > reserve) {
+    const skim = (s.vereinKasse - reserve) * rate
     s.vereinKasse -= skim
     s.privatVermoegen += skim
     s.totalPrivatEver += skim
@@ -1174,14 +1264,14 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     s.verdacht = clamp(s.verdacht - 0.4, 0, 100)
   }
 
-  // Offshore + Malta vault growth
+  // Offshore + Malta vault: weiches Compound mit Softcap (kein Overnight-e40)
   if (hasShady(s, 'offshore') && s.privatVermoegen > 0) {
-    const growth = s.privatVermoegen * 0.05
+    const growth = privatCompoundGain(s.privatVermoegen, RATES.offshoreGrowthRate)
     s.privatVermoegen += growth
     s.totalPrivatEver += growth
   }
   if (hasShady(s, 'malta_vault') && s.privatVermoegen > 0) {
-    const growth = s.privatVermoegen * 0.03
+    const growth = privatCompoundGain(s.privatVermoegen, RATES.maltaVaultGrowthRate)
     s.privatVermoegen += growth
     s.totalPrivatEver += growth
   }
@@ -1536,9 +1626,11 @@ export const useGameStore = create<Store>((set, get) => ({
     const room = s.rooms.find((r) => r.id === roomId)
     if (!room || room.unlocked) return
     const membersForGate = syncMitgliederFromClubs(s.cscs)
-    if (membersForGate < def.unlockMitglieder || s.vereinKasse < def.unlockCost) return
+    let cost = def.unlockCost
+    if (hasShady(s, 'hall_rebate')) cost = Math.floor(cost * 0.75)
+    if (membersForGate < def.unlockMitglieder || s.vereinKasse < cost) return
     set({
-      vereinKasse: s.vereinKasse - def.unlockCost,
+      vereinKasse: s.vereinKasse - cost,
       rooms: s.rooms.map((r) => (r.id === roomId ? { ...r, unlocked: true } : r)),
       log: pushLog(s, LOG_TEMPLATES.unlockRoom(def.name), 'info'),
     })
@@ -1570,6 +1662,109 @@ export const useGameStore = create<Store>((set, get) => ({
         r.id === roomId ? { ...r, saveOnVent: !r.saveOnVent } : r,
       ),
     }))
+  },
+
+  manualHarvest: (roomId) => {
+    const s = get()
+    if (!s.cscs.some((c) => clubCanOperate(c))) return
+    const room = s.rooms.find((r) => r.id === roomId)
+    const def = GROW_ROOMS.find((g) => g.id === roomId)
+    if (!room || !def || !room.unlocked) return
+    if (room.progress < RATES.manualHarvestMinProgress) {
+      set({
+        uiToast: makeToast(
+          `Noch nicht erntereif (${(room.progress * 100).toFixed(0)} %).`,
+          'warn',
+        ),
+      })
+      return
+    }
+    const cycles = Math.max(1, Math.floor(room.progress))
+    const harvested = harvestRoomYield(s, room, def, cycles)
+    let next = harvested.next
+    next = {
+      ...next,
+      rooms: next.rooms.map((r) =>
+        r.id === roomId ? { ...r, progress: 0, moldRiskVisual: r.moldRiskVisual } : r,
+      ),
+      chargeQuality: applyQualityAfterHarvest(next.chargeQuality, {
+        mold: harvested.molded,
+        saveOnVent: room.saveOnVent,
+        good: !harvested.molded && harvested.yieldG > 0,
+      }),
+      cannabisVorrat: next.cannabisVorrat + harvested.yieldG,
+    }
+    if (hasShady(next, 'quality_lab') && harvested.yieldG > 0) {
+      next.chargeQuality = clamp(next.chargeQuality + 2, 0, 100)
+    }
+    if (room.strainId === 'goettinger') {
+      next.vertrauen = clamp(next.vertrauen + 0.3 * cycles, 0, 100)
+    }
+    next.log = pushLog(
+      next,
+      `Manuelle Ernte: ${LOG_TEMPLATES.harvest(harvested.yieldG, def.name)}`,
+      'info',
+    )
+    next.uiToast = makeToast(`+${harvested.yieldG.toFixed(0)} g geerntet`, 'info')
+    set(next)
+  },
+
+  manualTrim: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.manualTrim ?? 0) > now) return
+    if (s.cannabisVorrat < 1) {
+      set({ uiToast: makeToast('Kein Roh-Vorrat zum Curen.', 'warn') })
+      return
+    }
+    const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
+    const fit =
+      ernteNpcs.reduce((a, n) => a + n.koerperlich * 0.6 + n.geistig * 0.4, 0) /
+      Math.max(1, ernteNpcs.length)
+    let amount = RATES.manualTrimBaseG + s.staff.ernter * 12 + ernteNpcs.length * 18 * (0.5 + fit / 200)
+    if (hasShady(s, 'cure_rack')) amount *= 1.4
+    amount = Math.min(s.cannabisVorrat, amount)
+    set({
+      cannabisVorrat: s.cannabisVorrat - amount,
+      trimmedBuffer: s.trimmedBuffer + amount,
+      cooldowns: { ...s.cooldowns, manualTrim: now + RATES.manualTrimCooldownMs },
+      log: pushLog(s, `Manuell getrimmt/gecuret: ${amount.toFixed(0)} g.`, 'info'),
+      uiToast: makeToast(`${amount.toFixed(0)} g cured`, 'info'),
+    })
+  },
+
+  manualDispense: () => {
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.manualDispense ?? 0) > now) return
+    if (s.trimmedBuffer < 1) {
+      set({ uiToast: makeToast('Kein getrimmter Vorrat – erst curen.', 'warn') })
+      return
+    }
+    const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
+    const fit =
+      ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
+    let amount =
+      RATES.manualDispenseBaseG +
+      s.staff.ausgabe * 10 +
+      ausgabeNpcs.length * 16 * (0.4 + fit / 150)
+    if (hasShady(s, 'ausgabe_desk')) amount *= 1.35
+    if (hasShady(s, 'retail_flow')) amount *= 1.2
+    amount = Math.min(s.trimmedBuffer, amount)
+    let euroPerG = RATES.distributeEuroPerGram
+    if (hasShady(s, 'quality_lab')) euroPerG += 0.8
+    const sale = amount * euroPerG
+    set({
+      trimmedBuffer: s.trimmedBuffer - amount,
+      vereinKasse: s.vereinKasse + sale,
+      cooldowns: { ...s.cooldowns, manualDispense: now + RATES.manualDispenseCooldownMs },
+      log: pushLog(
+        s,
+        `Manuelle Ausgabe: ${amount.toFixed(0)} g → +${sale.toFixed(0)} € Kasse.`,
+        'money',
+      ),
+      uiToast: makeToast(`+${sale.toFixed(0)} € aus Ausgabe`, 'info'),
+    })
   },
 
   hireStaff: (id) => {

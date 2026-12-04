@@ -1,4 +1,4 @@
-import { GROW_ROOMS, STRAINS, formatEuro, type StrainId } from '../../data/gameConfig'
+import { GROW_ROOMS, RATES, STRAINS, formatEuro, type StrainId } from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
 import { GrowLamp, PlantSprite } from '../CannabisIcons'
 
@@ -7,19 +7,38 @@ export function AnbauTab() {
   const unlockedStrains = useGameStore((s) => s.unlockedStrains)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const mitglieder = useGameStore((s) => s.mitglieder)
+  const npcs = useGameStore((s) => s.npcs)
+  const staff = useGameStore((s) => s.staff)
+  const shadyOwned = useGameStore((s) => s.shadyOwned)
   const unlockRoom = useGameStore((s) => s.unlockRoom)
   const unlockStrain = useGameStore((s) => s.unlockStrain)
   const setRoomStrain = useGameStore((s) => s.setRoomStrain)
   const toggleVent = useGameStore((s) => s.toggleVent)
+  const manualHarvest = useGameStore((s) => s.manualHarvest)
+
+  const anbauNpcs = npcs.filter((n) => n.role === 'anbau')
+  const autoHarvest = anbauNpcs.length > 0 || staff.grower > 0
+  const hallRebate = shadyOwned.includes('hall_rebate')
 
   return (
     <div className="space-y-4">
       <div className="card p-4">
         <h2 className="font-display text-lg font-bold text-emerald-100">Anbaustelle · Gesamtverein</h2>
         <p className="mt-1 text-sm text-emerald-200/60">
-          Grow ist zentral für alle CSCs. Freischaltung nach Imperiums-Mitgliedern (
-          {mitglieder.toLocaleString('de-DE')}).
+          Ohne Anbau-Personal ernte manuell, sobald der Zyklus voll ist. NPCs und Grower ernten
+          automatisch und beschleunigen stark. Hallen + bessere Sorten sind nötig, sobald die
+          Mitgliedernachfrage steigt.
         </p>
+        <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-emerald-400/80">
+          <span>
+            Anbau-NPCs: {anbauNpcs.length}
+            {staff.grower > 0 ? ` · Grower ${staff.grower}` : ''}
+          </span>
+          <span className={autoHarvest ? 'text-emerald-300' : 'text-amber-300'}>
+            {autoHarvest ? 'Auto-Ernte aktiv' : 'Manuelle Ernte nötig'}
+          </span>
+          <span>Imperium {mitglieder.toLocaleString('de-DE')} Mitgl.</span>
+        </div>
       </div>
 
       <div className="card p-4">
@@ -62,6 +81,9 @@ export function AnbauTab() {
                   {owned && <span className="text-[10px] text-emerald-500">frei</span>}
                 </div>
                 <p className="mt-1 text-[10px] text-emerald-200/50">{strain.description}</p>
+                <p className="mt-1 text-[10px] text-emerald-600">
+                  ~{strain.yieldPerCycle} g/Zyklus · {(strain.cycleMs / 1000).toFixed(0)}s Basis
+                </p>
               </div>
             )
           })}
@@ -72,17 +94,18 @@ export function AnbauTab() {
         {GROW_ROOMS.map((def) => {
           const room = rooms.find((r) => r.id === def.id)
           if (!room) return null
+          const cost = hallRebate ? Math.floor(def.unlockCost * 0.75) : def.unlockCost
           const canUnlock =
-            !room.unlocked &&
-            mitglieder >= def.unlockMitglieder &&
-            vereinKasse >= def.unlockCost
+            !room.unlocked && mitglieder >= def.unlockMitglieder && vereinKasse >= cost
+          const ready = room.unlocked && room.progress >= RATES.manualHarvestMinProgress
           return (
-            <div key={def.id} className="card p-3">
+            <div key={def.id} className="card overflow-hidden p-3">
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <div className="font-display font-bold text-emerald-100">{def.name}</div>
                   <div className="text-[10px] text-emerald-600">
-                    Miete {formatEuro(def.baseRentMonat)}/Mon · ab {def.unlockMitglieder} Mitgl.
+                    Miete {formatEuro(def.baseRentMonat)}/Mon · {def.tents} Zelte · ab{' '}
+                    {def.unlockMitglieder} Mitgl.
                   </div>
                 </div>
                 <GrowLamp size={28} />
@@ -94,22 +117,26 @@ export function AnbauTab() {
                   disabled={!canUnlock}
                   onClick={() => unlockRoom(def.id)}
                 >
-                  Freischalten ({formatEuro(def.unlockCost)})
+                  Freischalten ({formatEuro(cost)})
                 </button>
               ) : (
                 <>
-                  <div className="mt-3 flex items-center gap-3">
-                    <PlantSprite stage={Math.min(4, Math.floor(room.progress * 5))} size={48} />
-                    <div className="min-w-0 flex-1">
-                      <div className="mb-1 flex justify-between text-[10px] text-emerald-500">
-                        <span>Zyklus</span>
-                        <span>{(room.progress * 100).toFixed(0)}%</span>
+                  <div className="relative mt-3 overflow-hidden rounded-lg border border-emerald-950 bg-[#07110c] p-3">
+                    <div className="flex items-end gap-3">
+                      <div className="flex h-16 w-14 shrink-0 items-end justify-center overflow-hidden">
+                        <PlantSprite stage={room.progress} moldy={room.moldRiskVisual > 0.45} size={48} />
                       </div>
-                      <div className="progress-track">
-                        <div
-                          className="progress-fill"
-                          style={{ width: `${room.progress * 100}%` }}
-                        />
+                      <div className="min-w-0 flex-1 pb-1">
+                        <div className="mb-1 flex justify-between text-[10px] text-emerald-500">
+                          <span>Zyklus</span>
+                          <span>{(room.progress * 100).toFixed(0)}%</span>
+                        </div>
+                        <div className="progress-track">
+                          <div
+                            className="progress-fill"
+                            style={{ width: `${Math.min(100, room.progress * 100)}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -131,6 +158,19 @@ export function AnbauTab() {
                       onClick={() => toggleVent(def.id)}
                     >
                       {room.saveOnVent ? 'Lüftung gespart' : 'Lüftung ok'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary text-[10px]"
+                      disabled={!ready}
+                      onClick={() => manualHarvest(def.id)}
+                      title={
+                        autoHarvest
+                          ? 'Auch mit Auto-Ernte jederzeit manuell möglich'
+                          : 'Ernten, wenn der Balken voll ist'
+                      }
+                    >
+                      Ernten
                     </button>
                   </div>
                 </>
