@@ -680,12 +680,22 @@ function finanzhaiMult(state: GameState): number {
 
 function contributionMultiplier(state: GameState): number {
   let m = 1
-  if (hasShady(state, 'autoverlaengerung')) m *= 1.15
-  if (hasShady(state, 'warteliste')) m *= 1.1
-  if (hasShady(state, 'communityapp')) m *= 1.08
-  m *= 1 + milestoneIncomeBonus(state)
+  if (hasShady(state, 'autoverlaengerung')) m *= 1.08
+  if (hasShady(state, 'warteliste')) m *= 1.05
+  if (hasShady(state, 'communityapp')) m *= 1.04
+  m *= 1 + milestoneIncomeBonus(state) * 0.65
   m *= getSeason(state).memberIncomeMult
   return m * finanzhaiMult(state)
+}
+
+/** Beiträge: Softcap, damit reine Mitgliederzahl nicht die Idle-Kasse sprengt. */
+function membershipFeeIncome(payingMembers: number, state: GameState, feeMult: number): number {
+  const rate = RATES.mitgliedsbeitragMonat
+  const soft = RATES.feeSoftcapMembers
+  const full = Math.min(payingMembers, soft)
+  const over = Math.max(0, payingMembers - soft)
+  const raw = full * rate + over * rate * RATES.feeOvercapMult
+  return raw * contributionMultiplier(state) * Math.max(0.05, feeMult)
 }
 
 function siphonRate(state: GameState): number {
@@ -1230,13 +1240,9 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   const empireMembers = totalEmpireMembers(s.cscs)
   const payingMembers = Math.floor(empireMembers * (1 - RATES.unpaidMemberFraction))
-  let fee =
-    payingMembers *
-    RATES.mitgliedsbeitragMonat *
-    contributionMultiplier(s) *
-    Math.max(0.05, feeMult)
+  let fee = membershipFeeIncome(payingMembers, s, feeMult)
   // Schulden: Notzuschlag auf Beiträge, damit die Kasse wieder grün wird
-  if (s.vereinKasse < 0) fee *= 1.22
+  if (s.vereinKasse < 0) fee *= 1.28
 
   s.vereinKasse += fee
   s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')

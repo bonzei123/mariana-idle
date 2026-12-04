@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 15
+export const SAVE_VERSION = 16
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -40,9 +40,15 @@ export const START = {
 } as const
 
 export const RATES = {
-  /** Beiträge: genug zum Schuldenabbau, aber kein Overnight-Mio. */
-  mitgliedsbeitragMonat: 22,
-  tokenVorauszahlungProMitglied: 5,
+  /**
+   * Beiträge bewusst niedrig: Idle mit Mitgliedern allein soll nicht die Kasse füllen.
+   * Echte Kohle kommt aus Ausgabe/Produktion.
+   */
+  mitgliedsbeitragMonat: 8,
+  /** Volle Beitragssätze nur bis Softcap-Mitglieder, danach abnehmend */
+  feeSoftcapMembers: 48,
+  feeOvercapMult: 0.28,
+  tokenVorauszahlungProMitglied: 4,
   clickMitgliederMin: 1,
   clickMitgliederMax: 2,
   clickTokenBonus: 22,
@@ -78,9 +84,10 @@ export const RATES = {
    * Auto-Trimm/Ausgabe ohne Personal ist bewusst winzig –
    * Frühspiel: manuell klicken, später NPCs/Staff skalieren hart.
    */
-  distributionCapacityBase: 10,
-  trimCapacityBase: 12,
-  unpaidMemberFraction: 0.08,
+  /** Ausgabe: ohne Personal klein, mit NPCs/Skills die Haupt-Einnahme */
+  distributionCapacityBase: 22,
+  trimCapacityBase: 18,
+  unpaidMemberFraction: 0.18,
   /** Basis-Ernte niedrig → Hallen & bessere Sorten zählen */
   yieldMult: 0.4,
   growSpeedMult: 0.72,
@@ -90,10 +97,10 @@ export const RATES = {
   /** Verderb %/Monat oberhalb Softcap */
   lagerSpoilFracMonat: 0.08,
   /** Offline: volle Beiträge nur kurz, dann hart dämpfen */
-  offlineFullFeeMonths: 10,
-  offlineMidFeeMonths: 28,
-  offlineMidFeeMult: 0.22,
-  offlineLateFeeMult: 0.06,
+  offlineFullFeeMonths: 6,
+  offlineMidFeeMonths: 18,
+  offlineMidFeeMult: 0.18,
+  offlineLateFeeMult: 0.05,
   crisisCheckEveryMs: 90_000,
   crisisChance: 0.28,
   prestigeMinPrivat: 50_000,
@@ -101,8 +108,8 @@ export const RATES = {
   consultantSiphonRate: 0.06,
   immobilienMultiplier: 1.6,
   softwareFeePerZweig: 120,
-  /** Einnahme pro ausgegebenem Gramm */
-  distributeEuroPerGram: 4.5,
+  /** Einnahme pro ausgegebenem Gramm (Hauptgeldquelle neben knappen Beiträgen) */
+  distributeEuroPerGram: 8.2,
   /** Schulden-Deckel; darunter greift Notbetrieb */
   kasseHardFloor: -20_000,
   kasseSoftDebt: -1,
@@ -186,7 +193,8 @@ export const RATES = {
   manualTrimCooldownMs: 2_800,
   manualDispenseBaseG: 28,
   manualDispenseCooldownMs: 3_200,
-  memberDemandGramsPerMonth: 0.85,
+  /** Bedarf/Mitglied: erreichbar mit Personal, ohne bleibt Vertrauen unter Druck */
+  memberDemandGramsPerMonth: 0.7,
 } as const
 
 export const UI_COPY = {
@@ -695,7 +703,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'autoverlaengerung',
     path: 'b',
     name: 'Kündigungs-Labyrinth',
-    description: '+15 % effektive Beiträge durch „vergessene“ Kündigungen.',
+    description: '+8 % effektive Beiträge durch „vergessene“ Kündigungen (Softcap gilt weiter).',
     cost: 12_000,
     shadyPoints: 1,
     tier: 0,
@@ -805,7 +813,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'warteliste',
     path: 'b',
     name: 'Wartelisten-Premium',
-    description: '+10 % Beiträge.',
+    description: '+5 % Beiträge (Softcap). Echte Kohle bleibt die Ausgabe.',
     cost: 150_000,
     requires: ['tokenupsell'],
     shadyPoints: 2,
@@ -816,7 +824,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     id: 'communityapp',
     path: 'b',
     name: 'Community-App',
-    description: '+8 % Beiträge. In-App-Käufe, analoge Enttäuschung.',
+    description: '+4 % Beiträge. In-App-Käufe, analoge Enttäuschung.',
     cost: 280_000,
     requires: ['warteliste'],
     shadyPoints: 3,
