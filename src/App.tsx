@@ -6,6 +6,7 @@ import { LiveTicker } from './components/LiveTicker'
 import { OfflineModal } from './components/OfflineModal'
 import { CrisisModal } from './components/CrisisModal'
 import { PrestigeModal } from './components/PrestigeModal'
+import { ShareModal } from './components/ShareModal'
 import { Toast } from './components/Toast'
 import { VorstandTab } from './components/tabs/VorstandTab'
 import { AnbauTab } from './components/tabs/AnbauTab'
@@ -97,6 +98,7 @@ export default function App() {
       <OfflineModal />
       <CrisisModal />
       <PrestigeModal />
+      <ShareModal />
       <Toast />
     </div>
   )

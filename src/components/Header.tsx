@@ -64,6 +64,7 @@ export function Header() {
   const lastSave = useGameStore((s) => s.lastSave)
   const settings = useGameStore((s) => s.settings)
   const setSettings = useGameStore((s) => s.setSettings)
+  const openShare = useGameStore((s) => s.openShare)
   const [menuOpen, setMenuOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [resetStep, setResetStep] = useState(0)
@@ -196,6 +197,16 @@ export function Header() {
                 }}
               >
                 Optionen…
+              </button>
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-xs text-emerald-100 hover:bg-emerald-950/80"
+                onClick={() => {
+                  openShare()
+                  setMenuOpen(false)
+                }}
+              >
+                Share-Seite…
               </button>
               <button
                 type="button"

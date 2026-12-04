@@ -87,3 +87,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
 ]
 
+export function getUnlockedAchievements(snapshot: AchievementSnapshot): AchievementDef[] {
+  return ACHIEVEMENTS.filter((a) => a.check(snapshot))
+}
+

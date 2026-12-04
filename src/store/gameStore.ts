@@ -227,6 +227,8 @@ export interface GameState {
   activeTab: TabId
   log: LogEntry[]
   lastTick: number
+  startedAtReal: number
+  totalSimulatedMs: number
   lastSave: number
   lastCrisisCheck: number
   activeCrisis: ActiveCrisis | null
@@ -263,6 +265,7 @@ export interface GameState {
   skillPaySource: SkillPaySource
   uiToast: UiToast | null
   settings: UiSettings
+  shareOpen: boolean
 }
 
 interface GameActions {
@@ -297,6 +300,8 @@ interface GameActions {
   unassignNpc: (npcId: string) => void
   clearToast: () => void
   setSettings: (patch: Partial<UiSettings>) => void
+  openShare: () => void
+  closeShare: () => void
   doPrPress: () => void
   streetSell: (grams: number) => void
   donationScam: (amount: number) => void
@@ -472,6 +477,8 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
       },
     ],
     lastTick: now,
+    startedAtReal: now,
+    totalSimulatedMs: 0,
     lastSave: now,
     lastCrisisCheck: now,
     activeCrisis: null,
@@ -502,6 +509,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     skillPaySource: 'kasse',
     uiToast: null,
     settings: { reducedMotion: false, tickSpeed: 1 },
+    shareOpen: false,
     ...overrides,
   }
 }
@@ -835,6 +843,10 @@ function migrateSave(raw: unknown): GameState | null {
     prestigeOpen: false,
     victoryReached: data.victoryReached ?? false,
     activeCrisis: data.activeCrisis ?? null,
+    startedAtReal: data.startedAtReal ?? data.tutorialStartAt ?? Date.now(),
+    totalSimulatedMs:
+      data.totalSimulatedMs ??
+      Math.max(0, (data.lastTick ?? Date.now()) - (data.tutorialStartAt ?? Date.now())),
     seasonId: data.seasonId ?? 'normal',
     seasonMonthsLeft: data.seasonMonthsLeft ?? 4,
     prBarometer: data.prBarometer ?? 0,
@@ -854,6 +866,7 @@ function migrateSave(raw: unknown): GameState | null {
       (data as Partial<GameState>).skillPaySource === 'privat' ? 'privat' : 'kasse',
     pipelineJob: (data as Partial<GameState>).pipelineJob ?? null,
     uiToast: null,
+    shareOpen: false,
     settings: {
       reducedMotion: !!(data as Partial<GameState>).settings?.reducedMotion,
       tickSpeed: Math.min(2, Math.max(0.75, (data as Partial<GameState>).settings?.tickSpeed ?? 1)),
@@ -1145,6 +1158,7 @@ function applyDelta(
   s = completePipelineJob(s, now)
 
   const monthFrac = dtMs / MONTH_MS
+  s.totalSimulatedMs += dtMs
   s.monthAcc += dtMs
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
 
@@ -1786,12 +1800,13 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
 
 function persist(state: GameState) {
   try {
-    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, ...rest } = state
+    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, shareOpen, ...rest } = state
     void floating
     void offlineReport
     void prestigeOpen
     void clickPulse
     void uiToast
+    void shareOpen
     // Wichtig: lastTick = letzte SIMULIERTE Zeit, nicht Date.now()
     // (sonst frisst Hintergrund-Autosave die Offline-Zeit auf Android/Chrome)
     localStorage.setItem(SAVE_KEY, JSON.stringify(rest))
@@ -3022,6 +3037,9 @@ export const useGameStore = create<Store>((set, get) => ({
     persist({ ...s, settings: next })
   },
 
+  openShare: () => set({ shareOpen: true }),
+  closeShare: () => set({ shareOpen: false }),
+
   resolveCrisis: (choiceId) => {
     const s = get()
     if (!s.activeCrisis) return
@@ -3157,12 +3175,13 @@ export const useGameStore = create<Store>((set, get) => ({
 
   exportSave: () => {
     const s = get()
-    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, ...rest } = s
+    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, shareOpen, ...rest } = s
     void floating
     void offlineReport
     void prestigeOpen
     void clickPulse
     void uiToast
+    void shareOpen
     // lastTick unverändert lassen (simulierte Zeit)
     return JSON.stringify(rest, null, 2)
   },
