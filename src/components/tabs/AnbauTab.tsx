@@ -1,10 +1,13 @@
+import { useEffect, useState } from 'react'
 import {
   GROW_ROOMS,
   KELLER_SOFTCAP_MEMBERS,
   RATES,
+  ROOM_RELINQUISH_COOLDOWN_MS,
   STRAINS,
   clusterCellCount,
   formatEuro,
+  roomLeaseCooldownKey,
   type StrainId,
 } from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
@@ -19,11 +22,20 @@ export function AnbauTab() {
   const npcs = useGameStore((s) => s.npcs)
   const staff = useGameStore((s) => s.staff)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const cooldowns = useGameStore((s) => s.cooldowns)
   const unlockRoom = useGameStore((s) => s.unlockRoom)
+  const relinquishRoom = useGameStore((s) => s.relinquishRoom)
   const unlockStrain = useGameStore((s) => s.unlockStrain)
   const setRoomStrain = useGameStore((s) => s.setRoomStrain)
   const toggleVent = useGameStore((s) => s.toggleVent)
   const manualHarvest = useGameStore((s) => s.manualHarvest)
+  const [confirmRelinquishId, setConfirmRelinquishId] = useState<string | null>(null)
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 500)
+    return () => clearInterval(id)
+  }, [])
 
   const anbauNpcs = npcs.filter((n) => n.role === 'anbau')
   const autoHarvest = anbauNpcs.length > 0 || staff.grower > 0
@@ -41,7 +53,9 @@ export function AnbauTab() {
         </h2>
         <p className="mt-1 text-sm text-emerald-200/60">
           Grower/Anbau-NPCs lassen Pflanzen reifen und ernten automatisch → Roh-Vorrat. Curen macht
-          der Cure/Trimm-Posten. Hallen/Cluster skalieren den Ertrag.
+          der Cure/Trimm-Posten. Hallen/Cluster skalieren den Ertrag. Zu teuer? Halle abmieten —
+          Miete stoppt, Neu-Anmieten nach{' '}
+          {(ROOM_RELINQUISH_COOLDOWN_MS / 60_000).toFixed(0)} Min. und erneutem Freischalt-Preis.
         </p>
         <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-emerald-400/80">
           <span>
@@ -119,8 +133,14 @@ export function AnbauTab() {
           if (hallRebate) cost = Math.floor(cost * 0.75)
           if (parkplatz) cost = Math.floor(cost * 0.9)
           if (bauGrau) cost = Math.floor(cost * 0.7)
+          const now = Date.now()
+          const leaseCdLeft = Math.max(0, (cooldowns[roomLeaseCooldownKey(def.id)] ?? 0) - now)
+          const leaseBlocked = leaseCdLeft > 0
           const canUnlock =
-            !room.unlocked && mitglieder >= def.unlockMitglieder && vereinKasse >= cost
+            !room.unlocked &&
+            !leaseBlocked &&
+            mitglieder >= def.unlockMitglieder &&
+            vereinKasse >= cost
           const ready = room.unlocked && room.progress >= RATES.manualHarvestMinProgress
           const hallCells = def.id === 'keller' ? 1 : cells
           return (
@@ -137,14 +157,23 @@ export function AnbauTab() {
                 <GrowLamp size={28} />
               </div>
               {!room.unlocked ? (
-                <button
-                  type="button"
-                  className="btn btn-primary mt-3 w-full text-xs"
-                  disabled={!canUnlock}
-                  onClick={() => unlockRoom(def.id)}
-                >
-                  Freischalten ({formatEuro(cost)})
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-primary mt-3 w-full text-xs"
+                    disabled={!canUnlock}
+                    onClick={() => unlockRoom(def.id)}
+                  >
+                    {leaseBlocked
+                      ? `Sperre noch ${(leaseCdLeft / 60_000).toFixed(1)} Min.`
+                      : `Anmietung (${formatEuro(cost)})`}
+                  </button>
+                  {leaseBlocked && (
+                    <p className="mt-1 text-[10px] text-amber-200/75">
+                      Nach Abmietung gesperrt — danach wieder voller Freischalt-Preis.
+                    </p>
+                  )}
+                </>
               ) : (
                 <>
                   <div className="relative mt-3 overflow-hidden rounded-lg border border-emerald-950 bg-[#07110c] p-3">
@@ -203,6 +232,42 @@ export function AnbauTab() {
                       onClick={() => manualHarvest(def.id)}
                     />
                   </div>
+                  {confirmRelinquishId === def.id ? (
+                    <div className="mt-3 rounded border border-rose-900/50 bg-rose-950/35 px-2 py-2">
+                      <p className="text-[10px] text-rose-100/85">
+                        {def.name} wirklich abmieten? Miete stoppt sofort. Keine Kaution zurück.
+                        Neu-Anmieten erst nach {(ROOM_RELINQUISH_COOLDOWN_MS / 60_000).toFixed(0)}{' '}
+                        Min. zum vollen Preis ({formatEuro(cost)}).
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          className="btn btn-danger text-[10px] px-2 py-1"
+                          onClick={() => {
+                            relinquishRoom(def.id)
+                            setConfirmRelinquishId(null)
+                          }}
+                        >
+                          Ja, abmieten
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-ghost text-[10px] px-2 py-1"
+                          onClick={() => setConfirmRelinquishId(null)}
+                        >
+                          Abbrechen
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-ghost mt-3 w-full text-[10px] text-rose-200/80"
+                      onClick={() => setConfirmRelinquishId(def.id)}
+                    >
+                      Abmieten (−{formatEuro(def.baseRentMonat)}/Mon)
+                    </button>
+                  )}
                 </>
               )}
             </div>

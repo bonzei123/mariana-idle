@@ -552,48 +552,55 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     id: 'keller',
     name: 'Kellerzelt Göttingen',
     unlockMitglieder: 25,
-    unlockCost: 900,
+    unlockCost: 700,
     tents: 1,
-    baseRentMonat: 320,
+    baseRentMonat: 220,
     tentYield: 0.65,
   },
   {
     id: 'halle1',
     name: 'Halle Nord',
     unlockMitglieder: 220,
-    unlockCost: 9_500,
+    unlockCost: 7_500,
     tents: 3,
-    baseRentMonat: 1_400,
+    baseRentMonat: 900,
     tentYield: 0.72,
   },
   {
     id: 'halle2',
     name: 'Halle Süd',
     unlockMitglieder: 700,
-    unlockCost: 28_000,
+    unlockCost: 22_000,
     tents: 5,
-    baseRentMonat: 2_800,
+    baseRentMonat: 1_850,
     tentYield: 0.88,
   },
   {
     id: 'campus',
     name: 'Campus-Warehouse',
     unlockMitglieder: 1_800,
-    unlockCost: 75_000,
+    unlockCost: 62_000,
     tents: 9,
-    baseRentMonat: 6_200,
+    baseRentMonat: 4_600,
     tentYield: 0.95,
   },
   {
     id: 'bunker',
     name: 'Industrie-Bunker',
     unlockMitglieder: 3_200,
-    unlockCost: 180_000,
+    unlockCost: 150_000,
     tents: 16,
-    baseRentMonat: 12_500,
+    baseRentMonat: 9_500,
     tentYield: 1.05,
   },
 ]
+
+/** Nach Abmieten: so lange gesperrt, bis man neu anmieten darf (Realzeit). */
+export const ROOM_RELINQUISH_COOLDOWN_MS = 4 * 60 * 1000
+
+export function roomLeaseCooldownKey(roomId: string): string {
+  return `lease_${roomId}`
+}
 
 /** Keller-Ertrag bricht ein, sobald das Imperium größer wird – Hallen werden Pflicht. */
 export const KELLER_SOFTCAP_MEMBERS = 120
@@ -2494,6 +2501,8 @@ export const LOG_TEMPLATES = {
   harvest: (g: number, room: string) => `Ernte in ${room}: +${g.toFixed(0)} g Vorrat.`,
   distribute: (g: number) => `Ausgabe: ${g.toFixed(0)} g an Mitglieder (Kapazität bewusst eng).`,
   unlockRoom: (name: string) => `Grow-Raum freigeschaltet: ${name}.`,
+  relinquishRoom: (name: string, cooldownMin: number) =>
+    `${name} abgemietet. Keine Miete mehr – Neu-Anmieten erst in ~${cooldownMin.toFixed(0)} Min. Kaution? Fehlanzeige.`,
   unlockStrain: (name: string) => `Sorte freigeschaltet: ${name}.`,
   hire: (name: string) => `Eingestellt: ${name}. Lohn läuft über die Vereinskasse.`,
   shady: (name: string) => `GmbH-Upgrade aktiv: ${name}. Das Geflecht verdichtet sich.`,

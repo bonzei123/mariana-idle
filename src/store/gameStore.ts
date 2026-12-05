@@ -7,6 +7,8 @@ import {
   FASCISM_FLAVOR_IDS,
   GROW_ROOMS,
   GOAL_PRIVAT,
+  ROOM_RELINQUISH_COOLDOWN_MS,
+  roomLeaseCooldownKey,
   HALL_EMPIRE_SCALE_AT,
   KELLER_SOFTCAP_MEMBERS,
   LAWYER_QUIT_SHADY_LEVEL,
@@ -278,6 +280,8 @@ interface GameActions {
   clickStammtisch: () => void
   clickSatzung: () => void
   unlockRoom: (roomId: string) => void
+  /** Halle/Keller abmieten – stoppt Miete, Cooldown bis Neu-Anmieten */
+  relinquishRoom: (roomId: string) => void
   unlockStrain: (strainId: StrainId) => void
   setRoomStrain: (roomId: string, strainId: StrainId) => void
   toggleVent: (roomId: string) => void
@@ -2107,6 +2111,18 @@ export const useGameStore = create<Store>((set, get) => ({
     if (!def) return
     const room = s.rooms.find((r) => r.id === roomId)
     if (!room || room.unlocked) return
+    const now = Date.now()
+    const leaseCdUntil = s.cooldowns[roomLeaseCooldownKey(roomId)] ?? 0
+    if (leaseCdUntil > now) {
+      const leftMin = Math.ceil((leaseCdUntil - now) / 60_000)
+      set({
+        uiToast: makeToast(
+          `${def.name} noch ${leftMin} Min. Sperre nach Abmietung.`,
+          'warn',
+        ),
+      })
+      return
+    }
     const membersForGate = syncMitgliederFromClubs(s.cscs)
     let cost = def.unlockCost
     if (hasShady(s, 'hall_rebate')) cost = Math.floor(cost * 0.75)
@@ -2115,8 +2131,45 @@ export const useGameStore = create<Store>((set, get) => ({
     if (membersForGate < def.unlockMitglieder || s.vereinKasse < cost) return
     set({
       vereinKasse: s.vereinKasse - cost,
-      rooms: s.rooms.map((r) => (r.id === roomId ? { ...r, unlocked: true } : r)),
+      rooms: s.rooms.map((r) =>
+        r.id === roomId
+          ? { ...r, unlocked: true, progress: 0, saveOnVent: false, moldRiskVisual: 0 }
+          : r,
+      ),
       log: pushLog(s, LOG_TEMPLATES.unlockRoom(def.name), 'info'),
+      uiToast: makeToast(`${def.name} angemietet`, 'info'),
+    })
+  },
+
+  relinquishRoom: (roomId) => {
+    const s = get()
+    const def = GROW_ROOMS.find((r) => r.id === roomId)
+    if (!def) return
+    const room = s.rooms.find((r) => r.id === roomId)
+    if (!room || !room.unlocked) return
+    const now = Date.now()
+    const cdMin = ROOM_RELINQUISH_COOLDOWN_MS / 60_000
+    set({
+      rooms: s.rooms.map((r) =>
+        r.id === roomId
+          ? {
+              ...r,
+              unlocked: false,
+              progress: 0,
+              saveOnVent: false,
+              moldRiskVisual: 0,
+            }
+          : r,
+      ),
+      cooldowns: {
+        ...s.cooldowns,
+        [roomLeaseCooldownKey(roomId)]: now + ROOM_RELINQUISH_COOLDOWN_MS,
+      },
+      log: pushLog(s, LOG_TEMPLATES.relinquishRoom(def.name, cdMin), 'warn'),
+      uiToast: makeToast(
+        `${def.name} abgemietet · ${cdMin.toFixed(0)} Min. Sperre`,
+        'warn',
+      ),
     })
   },
 
