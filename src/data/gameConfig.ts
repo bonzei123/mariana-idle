@@ -85,17 +85,17 @@ export const RATES = {
    * Frühspiel: manuell klicken, später NPCs/Staff skalieren hart.
    */
   /** Ausgabe: ohne Personal klein, mit NPCs/Skills die Haupt-Einnahme */
-  distributionCapacityBase: 22,
-  trimCapacityBase: 18,
+  distributionCapacityBase: 32,
+  trimCapacityBase: 28,
   unpaidMemberFraction: 0.18,
-  /** Basis-Ernte niedrig → Hallen & bessere Sorten zählen */
-  yieldMult: 0.22,
+  /** Basis-Ernte: Keller zweistellig, Hallen skalieren weiter nach oben */
+  yieldMult: 0.85,
   growSpeedMult: 0.55,
   /**
    * Ab diesem Roh-Vorrat stockt Auto-Ernte ohne Trimm-Crew
    * (sonst stapelt Offline/AFK Rohkilo).
    */
-  rawStockAutoHarvestSoftcapG: 420,
+  rawStockAutoHarvestSoftcapG: 800,
   /** Auto-Loop: immer langsamer als manuell, NPC-Stats verkürzen */
   autoHarvestCooldownMs: 24_000,
   autoCureCooldownMs: 28_000,
@@ -107,7 +107,7 @@ export const RATES = {
   offlineGrowMidMult: 0.22,
   offlineGrowLateMult: 0.1,
   /** Lagerkosten €/g/Monat ab Softcap */
-  lagerSoftcapG: 1_800,
+  lagerSoftcapG: 2_800,
   lagerCostPerGramMonat: 0.22,
   /** Verderb %/Monat oberhalb Softcap */
   lagerSpoilFracMonat: 0.12,
@@ -487,7 +487,7 @@ export const STRAINS: StrainDef[] = [
     name: 'Standard Hecke',
     description: 'Zuverlässig, aber schwach – reicht nur für den Startkeller.',
     unlockCost: 0,
-    yieldPerCycle: 36,
+    yieldPerCycle: 48,
     cycleMs: 48_000,
     rarity: 'common',
   },
@@ -496,7 +496,7 @@ export const STRAINS: StrainDef[] = [
     name: 'Göttinger Gold',
     description: 'Lokale Legende. Deutlich mehr Ertrag, leichter Vertrauensbonus.',
     unlockCost: 3_800,
-    yieldPerCycle: 78,
+    yieldPerCycle: 95,
     cycleMs: 46_000,
     rarity: 'common',
   },
@@ -505,7 +505,7 @@ export const STRAINS: StrainDef[] = [
     name: 'TerpTrain Haze',
     description: 'Braucht Platz: in Hallen richtig stark, im Keller verschwendet.',
     unlockCost: 22_000,
-    yieldPerCycle: 200,
+    yieldPerCycle: 240,
     cycleMs: 50_000,
     rarity: 'rare',
   },
@@ -514,7 +514,7 @@ export const STRAINS: StrainDef[] = [
     name: 'Omega Kush',
     description: 'Endgame-Genetik. Lohnt sich erst mit großen Hallen + Personal.',
     unlockCost: 95_000,
-    yieldPerCycle: 360,
+    yieldPerCycle: 400,
     cycleMs: 62_000,
     rarity: 'legendary',
   },
@@ -539,7 +539,7 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     unlockCost: 900,
     tents: 1,
     baseRentMonat: 320,
-    tentYield: 0.22,
+    tentYield: 0.65,
   },
   {
     id: 'halle1',
@@ -548,7 +548,7 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     unlockCost: 9_500,
     tents: 3,
     baseRentMonat: 1_400,
-    tentYield: 0.42,
+    tentYield: 0.72,
   },
   {
     id: 'halle2',
@@ -557,7 +557,7 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     unlockCost: 28_000,
     tents: 5,
     baseRentMonat: 2_800,
-    tentYield: 0.55,
+    tentYield: 0.88,
   },
   {
     id: 'campus',
@@ -566,7 +566,7 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     unlockCost: 75_000,
     tents: 9,
     baseRentMonat: 6_200,
-    tentYield: 0.62,
+    tentYield: 0.95,
   },
   {
     id: 'bunker',
@@ -575,7 +575,7 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     unlockCost: 180_000,
     tents: 16,
     baseRentMonat: 12_500,
-    tentYield: 0.72,
+    tentYield: 1.05,
   },
 ]
 
