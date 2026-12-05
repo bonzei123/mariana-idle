@@ -40,6 +40,7 @@ export function PersonalTab() {
   const lastPassiveScoutAt = useGameStore((s) => s.lastPassiveScoutAt)
   const cooldowns = useGameStore((s) => s.cooldowns)
   const hireStaff = useGameStore((s) => s.hireStaff)
+  const fireStaff = useGameStore((s) => s.fireStaff)
   const dismissNpc = useGameStore((s) => s.dismissNpc)
   const assignNpc = useGameStore((s) => s.assignNpc)
   const bulkAssignIdle = useGameStore((s) => s.bulkAssignIdle)
@@ -47,6 +48,7 @@ export function PersonalTab() {
   const setTab = useGameStore((s) => s.setTab)
   const manualScout = useGameStore((s) => s.manualScout)
   const [confirmDismissId, setConfirmDismissId] = useState<string | null>(null)
+  const [confirmFireId, setConfirmFireId] = useState<StaffId | null>(null)
 
   const manualUnlocked = shadyOwned.includes('manual_scout') || shadyOwned.includes('auto_scout')
   const passiveUnlocked = shadyOwned.includes('auto_scout')
@@ -398,12 +400,13 @@ export function PersonalTab() {
         <h3 className="font-display font-bold text-emerald-100">Schein-Verträge</h3>
         <p className="mt-1 text-xs text-emerald-200/55">
           Einstellen kostet einmalig · danach{' '}
-          <span className="text-amber-200/85">Monatslöhne aus der Vereinskasse</span>. Bilanz: Hover
-          auf die Vereinskasse oben.
+          <span className="text-amber-200/85">Monatslöhne aus der Vereinskasse</span>. Kündigen
+          stoppt den Lohn (Einstellgebühr weg). Bilanz: Hover auf die Vereinskasse.
         </p>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           {contractStaff.map((def) => {
-            const owned = staff[def.id as StaffId]
+            const id = def.id as StaffId
+            const owned = staff[id]
             const cost = staffCost(def, owned)
             const maxed = owned >= def.max
             const blocked = def.id === 'anwalt' && lawyerQuit
@@ -423,14 +426,52 @@ export function PersonalTab() {
                   Lohn {formatEuro(def.wageMonat)}/Mon
                   {owned > 0 ? ` · läuft ${formatEuro(monthly)}/Mon` : ''}
                 </p>
-                <button
-                  type="button"
-                  className={`btn mt-2 w-full text-xs ${def.id === 'inkasso' ? 'btn-gold' : 'btn-primary'}`}
-                  disabled={maxed || blocked || !canPay}
-                  onClick={() => hireStaff(def.id as StaffId)}
-                >
-                  {blocked ? 'Mandat beendet' : maxed ? 'Maximum' : 'Einstellen'}
-                </button>
+                <div className="mt-2 flex flex-col gap-1.5">
+                  <button
+                    type="button"
+                    className={`btn w-full text-xs ${def.id === 'inkasso' ? 'btn-gold' : 'btn-primary'}`}
+                    disabled={maxed || blocked || !canPay}
+                    onClick={() => hireStaff(id)}
+                  >
+                    {blocked ? 'Mandat beendet' : maxed ? 'Maximum' : 'Einstellen'}
+                  </button>
+                  {owned > 0 &&
+                    (confirmFireId === id ? (
+                      <div className="rounded border border-rose-900/50 bg-rose-950/40 px-2 py-1.5">
+                        <p className="text-[10px] text-rose-100/85">
+                          1× {def.name} kündigen? −{formatEuro(def.wageMonat)}/Mon. Keine
+                          Rückerstattung.
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          <button
+                            type="button"
+                            className="btn btn-danger text-[10px] px-2 py-1"
+                            onClick={() => {
+                              fireStaff(id)
+                              setConfirmFireId(null)
+                            }}
+                          >
+                            Ja, kündigen
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost text-[10px] px-2 py-1"
+                            onClick={() => setConfirmFireId(null)}
+                          >
+                            Abbrechen
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-ghost w-full text-[10px] text-rose-200/80"
+                        onClick={() => setConfirmFireId(id)}
+                      >
+                        Kündigen (−{formatEuro(def.wageMonat)}/Mon)
+                      </button>
+                    ))}
+                </div>
               </div>
             )
           })}

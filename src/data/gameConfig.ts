@@ -86,8 +86,8 @@ export const RATES = {
    * Frühspiel: manuell klicken, später NPCs/Staff skalieren hart.
    */
   /** Ausgabe: ohne Personal klein, mit NPCs/Skills die Haupt-Einnahme */
-  distributionCapacityBase: 32,
-  trimCapacityBase: 28,
+  distributionCapacityBase: 42,
+  trimCapacityBase: 34,
   unpaidMemberFraction: 0.18,
   /** Basis-Ernte: Keller zweistellig, Hallen skalieren weiter nach oben */
   yieldMult: 0.85,
@@ -138,7 +138,7 @@ export const RATES = {
   /** ADAC-für-Cannabis / GrünPannenhilfe: Mitgliederschutz-Abo */
   cannabisAdacFeePerMember: 0.95,
   /** Einnahme pro ausgegebenem Gramm (Hauptgeldquelle neben knappen Beiträgen) */
-  distributeEuroPerGram: 8.2,
+  distributeEuroPerGram: 12,
   /** Schulden-Deckel; darunter greift Notbetrieb */
   kasseHardFloor: -20_000,
   kasseSoftDebt: -1,
@@ -627,7 +627,7 @@ export const STAFF: StaffDef[] = [
     baseCost: 800,
     costScale: 1.35,
     max: 12,
-    wageMonat: 600,
+    wageMonat: 450,
   },
   {
     id: 'ernter',
@@ -636,7 +636,7 @@ export const STAFF: StaffDef[] = [
     baseCost: 1_000,
     costScale: 1.32,
     max: 10,
-    wageMonat: 700,
+    wageMonat: 520,
   },
   {
     id: 'ausgabe',
@@ -645,7 +645,7 @@ export const STAFF: StaffDef[] = [
     baseCost: 900,
     costScale: 1.3,
     max: 10,
-    wageMonat: 550,
+    wageMonat: 400,
   },
   {
     id: 'inkasso',
@@ -654,7 +654,7 @@ export const STAFF: StaffDef[] = [
     baseCost: 5_000,
     costScale: 1.5,
     max: 5,
-    wageMonat: 1_200,
+    wageMonat: 950,
   },
   {
     id: 'anwalt',
@@ -663,7 +663,7 @@ export const STAFF: StaffDef[] = [
     baseCost: 12_000,
     costScale: 1.0,
     max: 1,
-    wageMonat: 2_500,
+    wageMonat: 1_900,
   },
   {
     id: 'verteidiger',
@@ -672,7 +672,7 @@ export const STAFF: StaffDef[] = [
     baseCost: 40_000,
     costScale: 1.0,
     max: 1,
-    wageMonat: 8_000,
+    wageMonat: 6_200,
   },
 ]
 
@@ -2505,6 +2505,8 @@ export const LOG_TEMPLATES = {
     `${name} abgemietet. Keine Miete mehr – Neu-Anmieten erst in ~${cooldownMin.toFixed(0)} Min. Kaution? Fehlanzeige.`,
   unlockStrain: (name: string) => `Sorte freigeschaltet: ${name}.`,
   hire: (name: string) => `Eingestellt: ${name}. Lohn läuft über die Vereinskasse.`,
+  fireStaff: (name: string) =>
+    `Scheinvertrag beendet: ${name}. Kein Lohn mehr – Einstellungsgebühr bleibt weg.`,
   shady: (name: string) => `GmbH-Upgrade aktiv: ${name}. Das Geflecht verdichtet sich.`,
   branch: (city: string) => `Verein gegründet: ${city}. Strohmann und Vorstand optional.`,
   strohmann: (city: string) => `Strohmann in ${city} eingesetzt. Haftung lokal, Cashflow zentral.`,

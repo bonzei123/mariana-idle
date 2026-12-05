@@ -294,6 +294,8 @@ interface GameActions {
   /** Manuelles Scouting (Tier-0-Skill, langer Cooldown) */
   manualScout: () => void
   hireStaff: (id: StaffId) => void
+  /** Scheinvertrag kündigen (−1 Slot, Lohn stoppt) */
+  fireStaff: (id: StaffId) => void
   buyShady: (id: string) => void
   setSkillPaySource: (source: SkillPaySource) => void
   foundBranch: () => void
@@ -2442,6 +2444,22 @@ export const useGameStore = create<Store>((set, get) => ({
       privatVermoegen: privat,
       staff: { ...s.staff, [id]: owned + 1 },
       log: pushLog(s, LOG_TEMPLATES.hire(def.name), 'info'),
+    })
+  },
+
+  fireStaff: (id) => {
+    const s = get()
+    const def = STAFF.find((x) => x.id === id)
+    if (!def) return
+    const owned = s.staff[id] ?? 0
+    if (owned <= 0) return
+    set({
+      staff: { ...s.staff, [id]: owned - 1 },
+      log: pushLog(s, LOG_TEMPLATES.fireStaff(def.name), 'warn'),
+      uiToast: makeToast(
+        `${def.name} gekündigt · −${formatEuro(def.wageMonat)}/Mon`,
+        'warn',
+      ),
     })
   },
 
