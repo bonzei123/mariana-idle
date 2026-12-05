@@ -1,7 +1,6 @@
 /** Welche Tabs haben gerade eine klickbare Aktion bereit? */
 
-import { GROW_ROOMS, RATES, TABS, type TabId } from '../data/gameConfig'
-import { PR_RATES } from '../data/systemsConfig'
+import { RATES, TABS, type TabId } from '../data/gameConfig'
 import {
   staffSlotsForMembers,
   usedStaffSlotsOnCsc,
@@ -37,34 +36,17 @@ export function computeTabAlerts(s: AlertState): Partial<Record<TabId, true>> {
   const now = s.now ?? Date.now()
   const out: Partial<Record<TabId, true>> = {}
 
-  if (tabUnlocked('vorstand', s.mitglieder)) {
-    const werbungReady = (s.cooldowns.werbung ?? 0) <= now
-    const stammtischReady = (s.cooldowns.stammtisch ?? 0) <= now
-    const prCost = Math.floor(
-      PR_RATES.cost * (s.shadyOwned.includes('pr_hotline') ? 0.7 : 1),
-    )
-    const prReady =
-      (s.cooldowns.pr ?? 0) <= now &&
-      (s.vereinKasse >= prCost || s.privatVermoegen >= prCost)
-    if (werbungReady || stammtischReady || prReady) out.vorstand = true
-  }
+  // Zentrale: kein Punkt – dort ist praktisch immer etwas klickbar.
 
+  // Anbau: nur wenn mindestens ein Raum erntereif ist (kein Unlock-Hinweis)
   if (tabUnlocked('anbau', s.mitglieder)) {
     const harvestReady = s.rooms.some(
       (r) => r.unlocked && r.progress >= RATES.manualHarvestMinProgress,
     )
-    const canUnlockHall = GROW_ROOMS.some((def) => {
-      const room = s.rooms.find((r) => r.id === def.id)
-      return (
-        !!room &&
-        !room.unlocked &&
-        s.mitglieder >= def.unlockMitglieder &&
-        s.vereinKasse >= def.unlockCost
-      )
-    })
-    if (harvestReady || canUnlockHall) out.anbau = true
+    if (harvestReady) out.anbau = true
   }
 
+  // Veredeln: Cure oder Ausgabe bereit
   if (tabUnlocked('ernte', s.mitglieder)) {
     const busy = !!s.pipelineJob
     if ((s.cannabisVorrat >= 1 && !busy) || (s.trimmedBuffer >= 1 && !busy)) {
