@@ -1024,6 +1024,15 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   }
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   s.lastTick = Date.now()
+  const notes: string[] = []
+  // Notbremse: Offline darf eine grüne/0-Kasse nicht neu verschulden
+  if (RATES.offlineKasseNoNewDebt && before.kasse >= 0 && s.vereinKasse < 0) {
+    s.vereinKasse = 0
+    notes.push('Offline-Notbremse: Kasse nicht ins Minus geschoben')
+  } else if (RATES.offlineKasseNoNewDebt && before.kasse < 0 && s.vereinKasse < before.kasse) {
+    s.vereinKasse = before.kasse
+    notes.push('Offline-Notbremse: bestehende Schulden nicht vertieft')
+  }
   const monthsSimulated = Math.floor(elapsedMs / MONTH_MS)
   const kasseDelta = s.vereinKasse - before.kasse
   const privatDelta = s.privatVermoegen - before.privat
@@ -1034,9 +1043,8 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     name: c.name,
     membersDelta: c.members - (before.clubs[c.id] ?? 0),
   }))
-  const notes: string[] = []
-  notes.push(`${monthsSimulated} Spielmonat(e) nachgerechnet`)
-  if (kasseDelta < 0) notes.push('Kasse ist offline geschrumpft (Löhne/Miete)')
+  notes.unshift(`${monthsSimulated} Spielmonat(e) nachgerechnet`)
+  if (kasseDelta < 0) notes.push('Kasse ist offline geschrumpft (gedämpfte Löhne/Miete)')
   if (privatDelta > 0) notes.push('Privatvermögen durch Siphon/Holding gestiegen')
   if (cannabisDelta > 200) {
     notes.push(
@@ -1389,6 +1397,9 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     cscs: state.cscs.map((c) => ({ ...c })),
     npcs: state.npcs.map((n) => ({ ...n })),
   }
+  /** Offline-Dämpfung: Ausgaben/Lager/Siphon mit Beiträgen koppeln */
+  const offlineDamp = feeMult < 0.999
+  const skimMult = offlineDamp ? Math.max(0.05, feeMult) : 1
 
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   const empireMembers = totalEmpireMembers(s.cscs)
@@ -1400,13 +1411,13 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   s.vereinKasse += fee
   s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
 
-  // Lagerkosten + Verderb bei Überbestand
+  // Lagerkosten + Verderb bei Überbestand (offline mit feeMult dämpfen)
   const stock = s.cannabisVorrat + s.trimmedBuffer
   if (stock > RATES.lagerSoftcapG) {
     const over = stock - RATES.lagerSoftcapG
-    const lager = over * RATES.lagerCostPerGramMonat
+    const lager = over * RATES.lagerCostPerGramMonat * skimMult
     s.vereinKasse -= lager
-    let spoilFrac = RATES.lagerSpoilFracMonat
+    let spoilFrac = RATES.lagerSpoilFracMonat * (offlineDamp ? Math.max(0.35, feeMult) : 1)
     if (hasShady(s, 'retail_flow')) spoilFrac *= 0.55
     const spoil = over * spoilFrac
     const fromRaw = Math.min(s.cannabisVorrat, spoil)
@@ -1422,6 +1433,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   const inDebt = s.vereinKasse < 0
   let expenseMult = inDebt ? 0.18 : 1
   if (inDebt && hasShady(s, 'steuerpool')) expenseMult *= 0.9
+  // Offline: Löhne/Miete nicht voll weiterlaufen lassen, während Fees gedrosselt sind
+  if (offlineDamp) expenseMult *= Math.max(RATES.offlineLateFeeMult, feeMult)
 
   // Büro-Automation (ersetzt manuelles Stammtisch/Satzung-Klicken)
   if (hasShady(s, 'auto_stammtisch')) {
@@ -1484,11 +1497,13 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     if (def.id !== 'keller' && cells > 1) rent *= clusterRentMult(cells)
     if (hasShady(s, 'immobilien') && !inDebt) {
       const inflated = rent * RATES.immobilienMultiplier
-      const skim = inflated - rent
-      s.privatVermoegen += skim
-      s.totalPrivatEver += skim
+      const skim = (inflated - rent) * skimMult
+      if (skim > 0) {
+        s.privatVermoegen += skim
+        s.totalPrivatEver += skim
+        s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Immobilien-GmbH'), 'shady')
+      }
       expenses += inflated
-      s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Immobilien-GmbH'), 'shady')
     } else {
       expenses += room.saveOnVent ? rent * 0.7 : rent
     }
@@ -1497,9 +1512,12 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     const soft = Math.max(0, s.cscs.length - 1) * RATES.softwareFeePerZweig
     expenses += soft
     if (!inDebt && soft > 0) {
-      s.privatVermoegen += soft * 0.85
-      s.totalPrivatEver += soft * 0.85
-      s.log = pushLog(s, LOG_TEMPLATES.siphon(soft * 0.85, 'Software-Lizenz-GmbH'), 'shady')
+      const softPrivat = soft * 0.85 * skimMult
+      if (softPrivat > 0) {
+        s.privatVermoegen += softPrivat
+        s.totalPrivatEver += softPrivat
+        s.log = pushLog(s, LOG_TEMPLATES.siphon(softPrivat, 'Software-Lizenz-GmbH'), 'shady')
+      }
     }
   }
 
@@ -1509,52 +1527,65 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     if (hasShady(s, 'malta_empire')) maltaPer *= 1 + s.cscs.length * 0.015
     const malta = payingMembers * maltaPer
     expenses += malta
-    s.privatVermoegen += malta * 0.92
-    s.totalPrivatEver += malta * 0.92
-    s.log = pushLog(s, LOG_TEMPLATES.maltaFee(malta * 0.92), 'shady')
+    const maltaPrivat = malta * 0.92 * skimMult
+    if (maltaPrivat > 0) {
+      s.privatVermoegen += maltaPrivat
+      s.totalPrivatEver += maltaPrivat
+      s.log = pushLog(s, LOG_TEMPLATES.maltaFee(maltaPrivat), 'shady')
+    }
   }
 
   // Medizinal-/Siegel-/Pannenhilfe-Plattformen (Verein zahlt, Privat kassiert)
   if (!inDebt) {
     if (hasShady(s, 'knospendoc')) {
-      const fee = payingMembers * RATES.knospendocFeePerMember
-      expenses += fee
-      s.privatVermoegen += fee * 0.9
-      s.totalPrivatEver += fee * 0.9
-      s.log = pushLog(
-        s,
-        LOG_TEMPLATES.siphon(fee * 0.9, 'KnospenDoc Telemedizin'),
-        'shady',
-      )
+      const platFee = payingMembers * RATES.knospendocFeePerMember
+      expenses += platFee
+      const privatCut = platFee * 0.9 * skimMult
+      if (privatCut > 0) {
+        s.privatVermoegen += privatCut
+        s.totalPrivatEver += privatCut
+        s.log = pushLog(
+          s,
+          LOG_TEMPLATES.siphon(privatCut, 'KnospenDoc Telemedizin'),
+          'shady',
+        )
+      }
     }
     if (hasShady(s, 'europa_standard')) {
-      const fee = payingMembers * RATES.europaStandardFeePerMember
-      expenses += fee
-      s.privatVermoegen += fee * 0.88
-      s.totalPrivatEver += fee * 0.88
-      s.log = pushLog(
-        s,
-        LOG_TEMPLATES.siphon(fee * 0.88, 'Europa-Standard™-Siegel'),
-        'shady',
-      )
+      const platFee = payingMembers * RATES.europaStandardFeePerMember
+      expenses += platFee
+      const privatCut = platFee * 0.88 * skimMult
+      if (privatCut > 0) {
+        s.privatVermoegen += privatCut
+        s.totalPrivatEver += privatCut
+        s.log = pushLog(
+          s,
+          LOG_TEMPLATES.siphon(privatCut, 'Europa-Standard™-Siegel'),
+          'shady',
+        )
+      }
     }
     if (hasShady(s, 'cannabis_adac')) {
-      const fee = payingMembers * RATES.cannabisAdacFeePerMember
-      expenses += fee
-      s.privatVermoegen += fee * 0.9
-      s.totalPrivatEver += fee * 0.9
-      s.log = pushLog(
-        s,
-        LOG_TEMPLATES.siphon(fee * 0.9, 'ADAC für Cannabis / GrünPannenhilfe'),
-        'shady',
-      )
+      const platFee = payingMembers * RATES.cannabisAdacFeePerMember
+      expenses += platFee
+      const privatCut = platFee * 0.9 * skimMult
+      if (privatCut > 0) {
+        s.privatVermoegen += privatCut
+        s.totalPrivatEver += privatCut
+        s.log = pushLog(
+          s,
+          LOG_TEMPLATES.siphon(privatCut, 'ADAC für Cannabis / GrünPannenhilfe'),
+          'shady',
+        )
+      }
     }
   }
 
   expenses *= expenseMult
-  // Schuldenabbau: Ausgaben dürfen Beiträge nicht komplett auffressen
-  if (s.vereinKasse < 5_000) {
-    expenses = Math.min(expenses, fee * 0.85)
+  // Offline oder knappe Kasse: Ausgaben an Beiträge koppeln (kein AFK-Ruin)
+  if (offlineDamp || s.vereinKasse < 5_000) {
+    const cap = Math.max(0, fee) * (offlineDamp ? 0.92 : 0.85)
+    expenses = Math.min(expenses, cap)
   }
   if (inDebt) {
     s.log = pushLog(
@@ -1566,14 +1597,15 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
 
   s.vereinKasse -= expenses
   if (s.vereinKasse < 0) {
-    s.vertrauen = clamp(s.vertrauen - 1.2, 0, 100)
+    s.vertrauen = clamp(s.vertrauen - (offlineDamp ? 0.25 : 1.2), 0, 100)
     s.vereinKasse = Math.max(RATES.kasseHardFloor, s.vereinKasse)
   }
 
   const rate = siphonRate(s)
   let reserve = RATES.kasseSiphonReserve
   if (hasShady(s, 'kasse_lock')) reserve += 8_000
-  if (rate > 0 && s.vereinKasse > reserve) {
+  // Offline: kein Extra-Siphon – sonst wandert die Kasse nach Privat und Fees fehlen
+  if (!offlineDamp && rate > 0 && s.vereinKasse > reserve) {
     const skim = (s.vereinKasse - reserve) * rate
     s.vereinKasse -= skim
     s.privatVermoegen += skim

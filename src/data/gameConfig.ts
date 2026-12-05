@@ -111,11 +111,16 @@ export const RATES = {
   lagerCostPerGramMonat: 0.22,
   /** Verderb %/Monat oberhalb Softcap */
   lagerSpoilFracMonat: 0.12,
-  /** Offline: volle Beiträge nur kurz, dann hart dämpfen */
-  offlineFullFeeMonths: 6,
-  offlineMidFeeMonths: 18,
-  offlineMidFeeMult: 0.18,
-  offlineLateFeeMult: 0.05,
+  /**
+   * Offline: Beiträge dämpfen (kein Overnight-Mio.), Ausgaben folgen derselben Kurve.
+   * Sonst: Löhne/Miete voll × gedämpfte Fees = AFK-Insolvenz.
+   */
+  offlineFullFeeMonths: 10,
+  offlineMidFeeMonths: 30,
+  offlineMidFeeMult: 0.4,
+  offlineLateFeeMult: 0.15,
+  /** Offline darf eine grüne Kasse nicht ins Minus drücken */
+  offlineKasseNoNewDebt: true,
   crisisCheckEveryMs: 90_000,
   crisisChance: 0.28,
   prestigeMinPrivat: 50_000,
