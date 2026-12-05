@@ -209,8 +209,15 @@ export const RATES = {
   staffSlotsBase: 1,
   staffSlotsPerMembers: 28,
   staffSlotsMaxPerCsc: 10,
-  /** Vertrauenstreffer, wenn man einen Scout-NPC ablehnt/wegschickt */
-  scoutDismissTrustHit: 5,
+  /**
+   * Wegschicken: keine −5 %-Keule mehr.
+   * Abfindung (Kasse→Privat), kleiner Gerede-Verdacht, leichter Trust-Tick.
+   */
+  scoutDismissTrustHit: 1.5,
+  scoutDismissVerdachtHit: 1.5,
+  scoutDismissSeveranceBase: 220,
+  scoutDismissSeveranceKandidat: 380,
+  scoutDismissSeveranceVorstand: 520,
   vorstandMinLinientreue: 40,
   vorstandMaxGeistigIdeal: 55,
   /** Manuelle Frühspiel-Pipeline */
@@ -2499,8 +2506,13 @@ export const LOG_TEMPLATES = {
   scoutMiss: () => `Passiv-Scout: diesmal niemand Brauchbares in der Mitgliedschaft.`,
   manualScout: (names: string) => `Manuell-Scout: entdeckt ${names}.`,
   manualScoutMiss: () => `Manuell-Scout: diesmal niemand – Klemmbrett bleibt leer.`,
-  scoutDismiss: (name: string, trust: number) =>
-    `${name} abgelehnt und weggeschickt. Vertrauen −${trust} %.`,
+  scoutDismiss: (
+    name: string,
+    severance: number,
+    trust: number,
+    verdacht: number,
+  ) =>
+    `${name} weggeschickt: Abfindung −${severance.toFixed(0)} €, Vertrauen −${trust} %, StA +${verdacht}.`,
   assignNpc: (name: string, role: string) => `${name} positioniert als ${role}.`,
   maltaFee: (amount: number) => `Malta Members Holding: +${amount.toFixed(0)} € Servicegebühren → Privat.`,
   victory: () => `Ziel erreicht: 1 Mrd. Privatvermögen. Das Geflecht spannt über das Land.`,

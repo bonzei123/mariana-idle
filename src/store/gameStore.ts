@@ -2964,6 +2964,22 @@ export const useGameStore = create<Store>((set, get) => ({
     const npc = s.npcs.find((n) => n.id === npcId)
     if (!npc) return
 
+    const severance =
+      npc.role === 'vorstand'
+        ? RATES.scoutDismissSeveranceVorstand
+        : npc.vorstandKandidat
+          ? RATES.scoutDismissSeveranceKandidat
+          : RATES.scoutDismissSeveranceBase
+    if (s.vereinKasse < severance && s.privatVermoegen < severance) {
+      set({
+        uiToast: makeToast(
+          `Abfindung ${formatEuro(severance)} fehlt (Kasse oder Privat).`,
+          'warn',
+        ),
+      })
+      return
+    }
+
     let cscs = s.cscs
     if (npc.role === 'vorstand' && npc.assignedCscId) {
       cscs = s.cscs.map((c) =>
@@ -2973,12 +2989,28 @@ export const useGameStore = create<Store>((set, get) => ({
       )
     }
 
-    const hit = RATES.scoutDismissTrustHit
+    let kasse = s.vereinKasse
+    let privat = s.privatVermoegen
+    if (kasse >= severance) kasse -= severance
+    else privat -= severance
+    const trustHit = RATES.scoutDismissTrustHit
+    const verdachtHit = RATES.scoutDismissVerdachtHit
     set({
       cscs,
+      vereinKasse: kasse,
+      privatVermoegen: privat,
       npcs: s.npcs.filter((n) => n.id !== npcId),
-      vertrauen: clamp(s.vertrauen - hit, 0, 100),
-      log: pushLog(s, LOG_TEMPLATES.scoutDismiss(npc.name, hit), 'warn'),
+      vertrauen: clamp(s.vertrauen - trustHit, 0, 100),
+      verdacht: clamp(s.verdacht + verdachtHit, 0, 100),
+      log: pushLog(
+        s,
+        LOG_TEMPLATES.scoutDismiss(npc.name, severance, trustHit, verdachtHit),
+        'warn',
+      ),
+      uiToast: makeToast(
+        `${npc.name} raus · −${formatEuro(severance)}, StA +${verdachtHit}`,
+        'warn',
+      ),
     })
   },
 

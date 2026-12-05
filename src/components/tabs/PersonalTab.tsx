@@ -21,6 +21,12 @@ import {
   useGameStore,
 } from '../../store/gameStore'
 
+function dismissSeveranceFor(npc: { role: NpcRole; vorstandKandidat?: boolean }): number {
+  if (npc.role === 'vorstand') return RATES.scoutDismissSeveranceVorstand
+  if (npc.vorstandKandidat) return RATES.scoutDismissSeveranceKandidat
+  return RATES.scoutDismissSeveranceBase
+}
+
 export function PersonalTab() {
   const staff = useGameStore((s) => s.staff)
   const npcs = useGameStore((s) => s.npcs)
@@ -40,6 +46,7 @@ export function PersonalTab() {
   const setCscManager = useGameStore((s) => s.setCscManager)
   const setTab = useGameStore((s) => s.setTab)
   const manualScout = useGameStore((s) => s.manualScout)
+  const [confirmDismissId, setConfirmDismissId] = useState<string | null>(null)
 
   const manualUnlocked = shadyOwned.includes('manual_scout') || shadyOwned.includes('auto_scout')
   const passiveUnlocked = shadyOwned.includes('auto_scout')
@@ -90,7 +97,9 @@ export function PersonalTab() {
         <p className="mt-1 text-sm text-emerald-200/60">
           NPCs gehören zu einem CSC (aktuell: {activeClub?.name ?? '—'}). Max.{' '}
           {MAX_MEMBERS_PER_CSC} Mitglieder/CSC. Hat der CSC einen Vorstand, weist der Idle selbst zu.
-          Wegschicken: −{RATES.scoutDismissTrustHit} % Vertrauen.
+          Wegschicken kostet Abfindung ({formatEuro(RATES.scoutDismissSeveranceBase)}+), StA +
+          {RATES.scoutDismissVerdachtHit}, Vertrauen −{RATES.scoutDismissTrustHit} — mit
+          Extra-Abfrage.
         </p>
       </div>
 
@@ -342,14 +351,43 @@ export function PersonalTab() {
                     CSC gründen…
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-danger text-[10px] px-2 py-1"
-                  title={`Wegschicken: −${RATES.scoutDismissTrustHit} % Vertrauen`}
-                  onClick={() => dismissNpc(n.id)}
-                >
-                  Wegschicken (−{RATES.scoutDismissTrustHit}% Vertr.)
-                </button>
+                {confirmDismissId === n.id ? (
+                  <div className="flex w-full flex-col gap-1 rounded border border-rose-900/50 bg-rose-950/40 px-2 py-1.5 sm:w-auto">
+                    <p className="text-[10px] text-rose-100/85">
+                      {n.name} wirklich raus? Abfindung{' '}
+                      {formatEuro(dismissSeveranceFor(n))} (Kasse→sonst Privat), StA +
+                      {RATES.scoutDismissVerdachtHit}, Vertrauen −{RATES.scoutDismissTrustHit}.
+                    </p>
+                    <div className="flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        className="btn btn-danger text-[10px] px-2 py-1"
+                        onClick={() => {
+                          dismissNpc(n.id)
+                          setConfirmDismissId(null)
+                        }}
+                      >
+                        Ja, wegschicken
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost text-[10px] px-2 py-1"
+                        onClick={() => setConfirmDismissId(null)}
+                      >
+                        Abbrechen
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-danger text-[10px] px-2 py-1"
+                    title={`Abfindung ${formatEuro(dismissSeveranceFor(n))} · StA +${RATES.scoutDismissVerdachtHit} · Vertr. −${RATES.scoutDismissTrustHit}`}
+                    onClick={() => setConfirmDismissId(n.id)}
+                  >
+                    Wegschicken…
+                  </button>
+                )}
               </div>
             </div>
           )
