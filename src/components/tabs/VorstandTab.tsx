@@ -15,7 +15,9 @@ import {
 import { PR_RATES } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
 import { totalEmpireMembers } from '../../store/vereinLogic'
+import { ActionPad, PrIcon, StammtischIcon } from '../ActionPad'
 import { ParticleLeaf, ResinousBud, VereinStamp } from '../CannabisIcons'
+import { SectionTitle } from '../SectionTitle'
 
 interface Particle {
   id: number
@@ -120,18 +122,12 @@ export function VorstandTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">
-          {UI_COPY.vereinName} · Zentrale
-        </h2>
-        <p className="mt-1 text-sm text-emerald-200/60">
-          Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Skillpfad{' '}
-          <span className="text-orange-300">Akquise</span> bufft CD/Token/5er-Krit; später feuert
-          illegale Werbung denselben Akquise-Trigger automatisch (mit Beitrittsgeld).
-        </p>
-        <p className="mt-2 text-xs text-sky-200/70">
-          Vertrauen: Video-Stammtisch + PR unten · Ausgabe an Mitglieder decken · Auto-Stammtisch /
-          linientreue Vorstände im Skilltree. Achievements: ganz unten auf diesem Tab.
-        </p>
+        <SectionTitle
+          as="h2"
+          className="text-lg text-emerald-100"
+          title={`${UI_COPY.vereinName} · Zentrale`}
+          help="Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Skillpfad Akquise bufft CD/Token/5er-Krit; später feuert illegale Werbung denselben Trigger automatisch. Vertrauen: Stammtisch + PR. Achievements ganz unten."
+        />
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
           <span>{cscs.length} CSC(s)</span>
@@ -214,44 +210,37 @@ export function VorstandTab() {
       </div>
 
       <div className="card border-violet-900/40 p-4">
-        <h3 className="font-display font-bold text-violet-100">Video-Stammtisch</h3>
-        <p className="mt-1 text-xs text-emerald-200/60">
-          Schneller Vertrauen-Tick (+{RATES.clickVertrauenGain}
-          {shadyOwned.includes('auto_stammtisch') || shadyOwned.includes('rhetorik')
-            ? '+ Skills'
-            : ''}
-          ). Deckt den laufenden Zerfall, wenn die Abgabe knapp ist. Aktuell{' '}
-          {vertrauen.toFixed(0)} %.
-        </p>
-        <button
-          type="button"
-          className="btn btn-primary mt-3 w-full text-xs disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-          disabled={stammtischCd > 0}
-          onClick={() => clickStammtisch()}
-        >
-          {stammtischCd > 0
-            ? `Nächster Call in ${(stammtischCd / 1000).toFixed(1)}s`
-            : `Stammtisch starten (+${RATES.clickVertrauenGain} Vertr.)`}
-        </button>
-        {stammtischCd > 0 && (
-          <div className="mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-violet-950">
-            <div
-              className="h-full bg-violet-400/70 transition-all"
-              style={{ width: `${(1 - stammtischFrac) * 100}%` }}
-            />
-          </div>
-        )}
+        <SectionTitle
+          title={<span className="text-violet-100">Büro-Aktionen</span>}
+          help={`Stammtisch: +${RATES.clickVertrauenGain} Vertrauen (Skills können mehr). PR: kostet Geld, senkt StA-Verdacht, füllt das PR-Barometer (Schild ab ${PR_RATES.shieldAt}).`}
+        />
+        <div className="mt-3 flex flex-wrap gap-3 sm:flex-nowrap">
+          <ActionPad
+            tone="stammtisch"
+            title={
+              stammtischCd > 0
+                ? `${(stammtischCd / 1000).toFixed(1)}s`
+                : `Stammtisch +${RATES.clickVertrauenGain}`
+            }
+            subtitle={`Vertrauen ${vertrauen.toFixed(0)} % · Call ${(CLICK_ACTIONS.stammtisch.cooldownMs / 1000).toFixed(0)}s CD`}
+            icon={<StammtischIcon size={26} />}
+            ready={stammtischCd <= 0}
+            disabled={stammtischCd > 0}
+            cooldownFrac={stammtischFrac}
+            onClick={() => clickStammtisch()}
+          />
+          <PrActionPad
+            prBarometer={prBarometer}
+            verdacht={verdacht}
+            vereinKasse={vereinKasse}
+            privatVermoegen={privatVermoegen}
+            shadyOwned={shadyOwned}
+            prCooldownUntil={cooldowns.pr ?? 0}
+            onPress={() => doPrPress()}
+          />
+        </div>
+        <PrBarometerStrip prBarometer={prBarometer} />
       </div>
-
-      <PrPressCard
-        prBarometer={prBarometer}
-        verdacht={verdacht}
-        vereinKasse={vereinKasse}
-        privatVermoegen={privatVermoegen}
-        shadyOwned={shadyOwned}
-        prCooldownUntil={cooldowns.pr ?? 0}
-        onPress={() => doPrPress()}
-      />
 
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">CSCs im Imperium</h3>
@@ -275,7 +264,10 @@ export function VorstandTab() {
       </div>
 
       <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Meilensteine</h3>
+        <SectionTitle
+          title="Meilensteine"
+          help="Permanente Buffs ab bestimmten Mitgliedszahlen. Freischaltungen für Tabs stehen darunter."
+        />
         <div className="mt-2 space-y-1 text-xs">
           {MILESTONES.map((m) => (
             <div key={m.id} className="flex justify-between gap-2 text-emerald-200/60">
@@ -295,16 +287,15 @@ export function VorstandTab() {
       </div>
 
       <div className="card border-amber-800/40 p-4" id="achievements">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display font-bold text-amber-100">Achievements</h3>
-          <span className="rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1 text-[10px] text-amber-300">
-            {unlockedCount}/{ACHIEVEMENTS.length} freigeschaltet
-          </span>
-        </div>
-        <p className="mt-1 text-xs text-emerald-200/55">
-          Hier im Tab <span className="text-emerald-200/80">Gesamtverein / Zentrale</span> — sichtbare
-          + versteckte Insider-Ziele. Auch auf dem Share-PNG.
-        </p>
+        <SectionTitle
+          title={<span className="text-amber-100">Achievements</span>}
+          help="Sichtbare und versteckte Insider-Ziele. Freigeschaltete erscheinen auch auf dem Share-PNG."
+          badge={
+            <span className="rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1 text-[10px] text-amber-300">
+              {unlockedCount}/{ACHIEVEMENTS.length} freigeschaltet
+            </span>
+          }
+        />
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {ACHIEVEMENTS.map((a) => {
             const unlocked = unlockedAchievementIds.includes(a.id)
@@ -357,7 +348,7 @@ export function VorstandTab() {
   )
 }
 
-function PrPressCard({
+function PrActionPad({
   prBarometer,
   verdacht,
   vereinKasse,
@@ -379,88 +370,63 @@ function PrPressCard({
   const cost = Math.floor(PR_RATES.cost * (hotline ? 0.7 : 1))
   const cut = Math.round(PR_RATES.verdachtReduction * (hotline ? 1.25 : 1))
   const trust = PR_RATES.trustGain + (hotline ? 1 : 0)
-  const baroGain = Math.round(PR_RATES.barometerPerPress * (hotline ? 1.15 : 1))
   const cdLeft = Math.max(0, prCooldownUntil - now)
   const cdFrac = cdLeft / PR_RATES.cooldownMs
   const canPay = vereinKasse >= cost || privatVermoegen >= cost
+  const busy = cdLeft > 0
+
+  return (
+    <ActionPad
+      tone="pr"
+      title={
+        busy
+          ? `${(cdLeft / 1000).toFixed(1)}s`
+          : !canPay
+            ? `PR ${formatEuro(cost)}`
+            : `PR −${cut} StA`
+      }
+      subtitle={
+        busy
+          ? 'Presse-Team tippt…'
+          : !canPay
+            ? 'Kasse/Privat zu knapp'
+            : `${formatEuro(cost)} · Vertr. +${trust} · StA ${verdacht.toFixed(0)}% · Baro ${prBarometer.toFixed(0)}`
+      }
+      icon={<PrIcon size={26} />}
+      ready={!busy && canPay}
+      disabled={busy || !canPay}
+      cooldownFrac={cdFrac}
+      onClick={onPress}
+    />
+  )
+}
+
+function PrBarometerStrip({ prBarometer }: { prBarometer: number }) {
   const shieldOn = prBarometer >= PR_RATES.shieldAt
   const baroPct = Math.min(100, (prBarometer / PR_RATES.barometerMax) * 100)
   const shieldPct = (PR_RATES.shieldAt / PR_RATES.barometerMax) * 100
-  const payHint = vereinKasse >= cost ? 'Vereinskasse' : 'Privat'
-  const busy = cdLeft > 0
-  const disabled = busy || !canPay
-
   return (
-    <div className="card border-sky-900/40 p-4">
-      <h3 className="font-display font-bold text-sky-100">Öffentlichkeitsarbeit · PR</h3>
-      <p className="mt-1 text-xs text-emerald-200/60">
-        Eine Pressemitteilung kostet Geld und senkt sofort den StA-Verdacht. Nebenbei füllt sie das{' '}
-        <span className="text-sky-200/90">PR-Barometer</span> — ein Image-Polster. Ab{' '}
-        {PR_RATES.shieldAt} läuft Idle-Verdacht langsamer (×{PR_RATES.shieldVerdachtMult}). Das
-        Barometer zerfällt jeden Spielmonat um ~{PR_RATES.barometerDecayPerMonth}.
-      </p>
-
-      <div className="mt-3 rounded-lg border border-sky-900/50 bg-[#071018]/p-3">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-          <span className="font-display font-semibold text-sky-100">
-            PR-Barometer {prBarometer.toFixed(0)}/{PR_RATES.barometerMax}
-          </span>
-          <span className={shieldOn ? 'text-sky-300' : 'text-emerald-500/70'}>
-            {shieldOn
-              ? `Schild aktiv · Idle-Verdacht ×${PR_RATES.shieldVerdachtMult}`
-              : `Schild ab ${PR_RATES.shieldAt} · noch ${(PR_RATES.shieldAt - prBarometer).toFixed(0)}`}
-          </span>
-        </div>
-        <div className="relative mt-2 h-2.5 overflow-hidden rounded-full bg-sky-950">
-          <div
-            className={`h-full transition-all ${shieldOn ? 'bg-sky-400/80' : 'bg-sky-600/70'}`}
-            style={{ width: `${baroPct}%` }}
-          />
-          <div
-            className="absolute top-0 h-full w-px bg-amber-300/80"
-            style={{ left: `${shieldPct}%` }}
-            title={`Schild ab ${PR_RATES.shieldAt}`}
-          />
-        </div>
-        <div className="mt-1 flex justify-between text-[10px] text-emerald-600">
-          <span>0</span>
-          <span className="text-amber-200/70">Schild {PR_RATES.shieldAt}</span>
-          <span>{PR_RATES.barometerMax}</span>
-        </div>
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-emerald-300/75">
-        <span>Aktuell Verdacht {verdacht.toFixed(0)} %</span>
-        <span>
-          Pro Klick: Verdacht −{cut} · Vertrauen +{trust} · Barometer +{baroGain}
+    <div className="mt-3 rounded-lg border border-sky-900/40 bg-[#071018]/px-3 py-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 text-[10px]">
+        <span className="text-sky-100/90">
+          PR-Barometer {prBarometer.toFixed(0)}/{PR_RATES.barometerMax}
         </span>
-        {hotline && <span className="text-sky-300/80">Rundmail-Hotline aktiv</span>}
+        <span className={shieldOn ? 'text-sky-300' : 'text-emerald-600'}>
+          {shieldOn
+            ? `Schild · Idle-StA ×${PR_RATES.shieldVerdachtMult}`
+            : `Schild ab ${PR_RATES.shieldAt}`}
+        </span>
       </div>
-
-      <button
-        type="button"
-        className="btn btn-primary mt-3 w-full text-xs disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-        disabled={disabled}
-        onClick={onPress}
-      >
-        {busy
-          ? `Presse-Team … ${(cdLeft / 1000).toFixed(1)}s`
-          : !canPay
-            ? `Zu teuer · ${formatEuro(cost)}`
-            : `Pressemitteilung · ${formatEuro(cost)} (${payHint})`}
-      </button>
-      {busy && (
-        <div className="mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-sky-950">
-          <div
-            className="h-full bg-sky-400/70 transition-all"
-            style={{ width: `${(1 - cdFrac) * 100}%` }}
-          />
-        </div>
-      )}
-      <p className="mt-2 text-[10px] text-emerald-600">
-        Cooldown {(PR_RATES.cooldownMs / 1000).toFixed(0)}s · zahlt zuerst aus der Vereinskasse,
-        sonst Privat.
-      </p>
+      <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-sky-950">
+        <div
+          className={`h-full ${shieldOn ? 'bg-sky-400/80' : 'bg-sky-600/70'}`}
+          style={{ width: `${baroPct}%` }}
+        />
+        <div
+          className="absolute top-0 h-full w-px bg-amber-300/80"
+          style={{ left: `${shieldPct}%` }}
+        />
+      </div>
     </div>
   )
 }

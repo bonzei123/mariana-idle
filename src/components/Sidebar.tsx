@@ -1,5 +1,7 @@
+import { useEffect, useMemo, useState } from 'react'
 import { TABS, type TabId } from '../data/gameConfig'
 import { useGameStore } from '../store/gameStore'
+import { computeTabAlerts } from '../store/tabAlerts'
 import {
   Briefcase,
   Building2,
@@ -18,10 +20,75 @@ const ICONS: Record<TabId, typeof Leaf> = {
   expansion: Building2,
 }
 
+function useTabAlerts() {
+  const mitglieder = useGameStore((s) => s.mitglieder)
+  const vereinKasse = useGameStore((s) => s.vereinKasse)
+  const privatVermoegen = useGameStore((s) => s.privatVermoegen)
+  const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
+  const trimmedBuffer = useGameStore((s) => s.trimmedBuffer)
+  const cooldowns = useGameStore((s) => s.cooldowns)
+  const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const rooms = useGameStore((s) => s.rooms)
+  const cscs = useGameStore((s) => s.cscs)
+  const npcs = useGameStore((s) => s.npcs)
+  const activeCscId = useGameStore((s) => s.activeCscId)
+  const pipelineJob = useGameStore((s) => s.pipelineJob)
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    const id = window.setInterval(() => setTick((t) => t + 1), 400)
+    return () => clearInterval(id)
+  }, [])
+
+  return useMemo(
+    () =>
+      computeTabAlerts({
+        mitglieder,
+        vereinKasse,
+        privatVermoegen,
+        cannabisVorrat,
+        trimmedBuffer,
+        cooldowns,
+        shadyOwned,
+        rooms,
+        cscs,
+        npcs,
+        activeCscId,
+        pipelineJob,
+        now: Date.now(),
+      }),
+    [
+      mitglieder,
+      vereinKasse,
+      privatVermoegen,
+      cannabisVorrat,
+      trimmedBuffer,
+      cooldowns,
+      shadyOwned,
+      rooms,
+      cscs,
+      npcs,
+      activeCscId,
+      pipelineJob,
+    ],
+  )
+}
+
+function AlertDot({ show }: { show: boolean }) {
+  if (!show) return null
+  return (
+    <span
+      className="tab-alert-dot absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-lime-300"
+      aria-hidden
+    />
+  )
+}
+
 export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
   const activeTab = useGameStore((s) => s.activeTab)
   const setTab = useGameStore((s) => s.setTab)
   const mitglieder = useGameStore((s) => s.mitglieder)
+  const alerts = useTabAlerts()
 
   if (variant === 'bottom') {
     return (
@@ -30,13 +97,14 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
           const locked = mitglieder < tab.unlockAtMitglieder
           const Icon = ICONS[tab.id]
           const active = activeTab === tab.id
+          const alert = !locked && !active && !!alerts[tab.id]
           return (
             <button
               key={tab.id}
               type="button"
               disabled={locked}
               onClick={() => setTab(tab.id)}
-              className={`flex flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-[9px] ${
+              className={`relative flex flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-[9px] ${
                 active
                   ? 'bg-emerald-900/60 text-emerald-100'
                   : locked
@@ -46,10 +114,15 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
               title={
                 locked
                   ? `Gesperrt · ab ${tab.unlockAtMitglieder} Mitglieder (aktuell ${mitglieder})`
-                  : tab.label
+                  : alert
+                    ? `${tab.label} · Aktion bereit`
+                    : tab.label
               }
             >
-              <Icon size={16} />
+              <span className="relative">
+                <Icon size={16} />
+                <AlertDot show={alert} />
+              </span>
               <span className="font-display font-semibold max-w-full truncate leading-tight">
                 {tab.short}
               </span>
@@ -70,13 +143,14 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
         const Icon = ICONS[tab.id]
         const active = activeTab === tab.id
         const missing = tab.unlockAtMitglieder - mitglieder
+        const alert = !locked && !active && !!alerts[tab.id]
         return (
           <button
             key={tab.id}
             type="button"
             disabled={locked}
             onClick={() => setTab(tab.id)}
-            className={`flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left text-sm transition ${
+            className={`relative flex w-full flex-col gap-0.5 rounded-lg px-3 py-2 text-left text-sm transition ${
               active
                 ? 'border border-emerald-700/60 bg-emerald-900/50 text-emerald-100'
                 : locked
@@ -86,11 +160,16 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
             title={
               locked
                 ? `Gesperrt · ab ${tab.unlockAtMitglieder} Mitglieder (aktuell ${mitglieder})`
-                : tab.label
+                : alert
+                  ? `${tab.label} · Aktion bereit`
+                  : tab.label
             }
           >
             <span className="flex w-full items-center gap-2">
-              <Icon size={16} className={`shrink-0 ${active ? 'text-emerald-400' : ''}`} />
+              <span className="relative shrink-0">
+                <Icon size={16} className={active ? 'text-emerald-400' : ''} />
+                <AlertDot show={alert} />
+              </span>
               <span className="font-display font-semibold leading-tight">{tab.short}</span>
             </span>
             {locked && (

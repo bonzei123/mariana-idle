@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-type Tone = 'harvest' | 'cure' | 'dispense'
+type Tone = 'harvest' | 'cure' | 'dispense' | 'stammtisch' | 'pr'
 
 const TONE: Record<
   Tone,
@@ -26,6 +26,20 @@ const TONE: Record<
     fill: 'from-amber-700/75 to-[#1a1208]',
     label: 'text-amber-200',
     bar: 'bg-amber-400',
+  },
+  stammtisch: {
+    ring: 'border-violet-500/50',
+    glow: 'rgba(167,139,250,0.35)',
+    fill: 'from-violet-800/75 to-[#12081a]',
+    label: 'text-violet-200',
+    bar: 'bg-violet-400',
+  },
+  pr: {
+    ring: 'border-sky-500/50',
+    glow: 'rgba(56,189,248,0.35)',
+    fill: 'from-sky-800/75 to-[#081018]',
+    label: 'text-sky-200',
+    bar: 'bg-sky-400',
   },
 }
 
@@ -148,6 +162,29 @@ export function DispenseIcon({ size = 28 }: { size?: number }) {
       <path d="M15 14v-2a5 5 0 0 1 10 0v2" stroke="#fde68a" strokeWidth="2" />
       <path d="M16 22h8M16 26h5" stroke="#78350f" strokeWidth="1.6" strokeLinecap="round" />
       <circle cx="28" cy="12" r="3" fill="#fef3c7" />
+    </svg>
+  )
+}
+
+export function StammtischIcon({ size = 28 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden>
+      <rect x="8" y="12" width="24" height="16" rx="3" fill="#7c3aed" opacity="0.85" />
+      <circle cx="16" cy="20" r="3" fill="#ede9fe" />
+      <circle cx="24" cy="20" r="3" fill="#c4b5fd" />
+      <path d="M12 28c2-3 5-4 8-4s6 1 8 4" stroke="#ddd6fe" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M20 8v3M17 9.5l3 1.5 3-1.5" stroke="#a78bfa" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function PrIcon({ size = 28 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden>
+      <path d="M10 28V12h12l6 6v10H10Z" fill="#0ea5e9" opacity="0.9" />
+      <path d="M22 12v6h6" stroke="#e0f2fe" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="M14 20h10M14 24h7" stroke="#082f49" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="30" cy="14" r="3.5" fill="#7dd3fc" />
     </svg>
   )
 }

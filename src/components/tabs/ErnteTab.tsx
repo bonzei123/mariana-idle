@@ -10,6 +10,7 @@ import {
 import { useGameStore } from '../../store/gameStore'
 import { totalEmpireMembers } from '../../store/vereinLogic'
 import { ActionPad, CureIcon, DispenseIcon } from '../ActionPad'
+import { SectionTitle } from '../SectionTitle'
 
 export function ErnteTab() {
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
@@ -94,11 +95,11 @@ export function ErnteTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">Veredelung & Abgabe</h2>
-        <p className="mt-1 text-sm text-emerald-200/60">
-          Pipeline: Anbau erntet Pflanzen → Roh. Cure/Trimm-NPCs curen. Ausgabe gibt ab.
-          Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau. NPC-Stats verkürzen Auto-Cooldowns.
-        </p>
+        <SectionTitle
+          as="h2"
+          title="Veredelung & Abgabe"
+          help="Pipeline: Anbau erntet → Roh. Cure/Trimm curen. Ausgabe gibt ab und füllt die Kasse. Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau. NPC-Stats verkürzen Auto-Cooldowns."
+        />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -108,11 +109,10 @@ export function ErnteTab() {
       </div>
 
       <div className="card border-emerald-700/40 p-4">
-        <h3 className="font-display font-bold text-emerald-100">Manuell · Stationen</h3>
-        <p className="mt-1 text-xs text-emerald-200/55">
-          Nur eine Station gleichzeitig. Tippen startet eine Charge/Schicht mit Laufzeit – kein
-          Doppel-Spam. Personal verkürzt und vergrößert Batches.
-        </p>
+        <SectionTitle
+          title="Manuell · Stationen"
+          help="Nur eine Station gleichzeitig. Tippen startet Charge/Schicht mit Laufzeit. Personal verkürzt und vergrößert Batches."
+        />
         {stationBusy && (
           <p className="mt-2 text-[11px] text-lime-200/80">
             Aktiv:{' '}

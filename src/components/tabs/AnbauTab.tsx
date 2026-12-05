@@ -13,6 +13,7 @@ import {
 import { useGameStore } from '../../store/gameStore'
 import { ActionPad, HarvestIcon } from '../ActionPad'
 import { GrowLamp, PlantSprite } from '../CannabisIcons'
+import { SectionTitle } from '../SectionTitle'
 
 export function AnbauTab() {
   const rooms = useGameStore((s) => s.rooms)
@@ -48,15 +49,11 @@ export function AnbauTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">
-          Anbau & Ernten · Gesamtverein
-        </h2>
-        <p className="mt-1 text-sm text-emerald-200/60">
-          Grower/Anbau-NPCs lassen Pflanzen reifen und ernten automatisch → Roh-Vorrat. Curen macht
-          der Cure/Trimm-Posten. Hallen/Cluster skalieren den Ertrag. Zu teuer? Halle abmieten —
-          Miete stoppt, Neu-Anmieten nach{' '}
-          {(ROOM_RELINQUISH_COOLDOWN_MS / 60_000).toFixed(0)} Min. und erneutem Freischalt-Preis.
-        </p>
+        <SectionTitle
+          as="h2"
+          title="Anbau & Ernten · Gesamtverein"
+          help={`Grower/Anbau-NPCs lassen Pflanzen reifen und ernten automatisch → Roh-Vorrat. Curen macht der Cure/Trimm-Posten. Hallen skalieren den Ertrag. Zu teuer? Halle abmieten — Miete stoppt, Neu-Anmieten nach ${(ROOM_RELINQUISH_COOLDOWN_MS / 60_000).toFixed(0)} Min. zum Freischalt-Preis.`}
+        />
         <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-emerald-400/80">
           <span>
             Anbau-NPCs: {anbauNpcs.length}

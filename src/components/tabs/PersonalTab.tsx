@@ -20,6 +20,7 @@ import {
   usedStaffSlotsOnCsc,
   useGameStore,
 } from '../../store/gameStore'
+import { SectionTitle } from '../SectionTitle'
 
 function dismissSeveranceFor(npc: { role: NpcRole; vorstandKandidat?: boolean }): number {
   if (npc.role === 'vorstand') return RATES.scoutDismissSeveranceVorstand
@@ -95,14 +96,11 @@ export function PersonalTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">Personal</h2>
-        <p className="mt-1 text-sm text-emerald-200/60">
-          NPCs gehören zu einem CSC (aktuell: {activeClub?.name ?? '—'}). Max.{' '}
-          {MAX_MEMBERS_PER_CSC} Mitglieder/CSC. Hat der CSC einen Vorstand, weist der Idle selbst zu.
-          Wegschicken kostet Abfindung ({formatEuro(RATES.scoutDismissSeveranceBase)}+), StA +
-          {RATES.scoutDismissVerdachtHit}, Vertrauen −{RATES.scoutDismissTrustHit} — mit
-          Extra-Abfrage.
-        </p>
+        <SectionTitle
+          as="h2"
+          title="Personal"
+          help={`NPCs gehören zu einem CSC (aktuell: ${activeClub?.name ?? '—'}). Max. ${MAX_MEMBERS_PER_CSC} Mitgl./CSC. Vorstand weist Idle zu. Wegschicken: Abfindung ${formatEuro(RATES.scoutDismissSeveranceBase)}+, StA +${RATES.scoutDismissVerdachtHit}, Vertr. −${RATES.scoutDismissTrustHit}.`}
+        />
       </div>
 
       <div className="card border-amber-900/40 p-4">
@@ -148,10 +146,13 @@ export function PersonalTab() {
       </div>
 
       <div className="card border-sky-900/40 p-4">
-        <h3 className="font-display font-bold text-sky-200">Mitglieder-Scouting</h3>
+        <SectionTitle
+          title={<span className="text-sky-200">Mitglieder-Scouting</span>}
+          help="Manuell scouten oder Passiv-Scout (Skill). Findet NPCs für Stellen und seltene Vorstandskandidaten."
+        />
         {!manualUnlocked ? (
           <>
-            <p className="mt-1 text-xs text-emerald-200/65">
+            <p className="mt-2 text-xs text-emerald-200/65">
               Gesperrt. Zuerst Tier-0-Skill{' '}
               <span className="text-amber-300">Büro → Mitglieder-Scouting (manuell)</span> – sonst
               Hardlock vor dem 2. CSC.
@@ -166,7 +167,7 @@ export function PersonalTab() {
           </>
         ) : (
           <>
-            <p className="mt-1 text-xs text-emerald-200/65">
+            <p className="mt-2 text-xs text-emerald-200/65">
               Manuell · CD {(RATES.manualScoutCooldownMs / 60_000).toFixed(0)} Min · Chance ~
               {Math.round(manualChance * 100)} % · Slots {usedSlots}/{totalSlots}
               {shadyOwned.includes('scout_radar') ? ' · Radar' : ''}
@@ -397,12 +398,10 @@ export function PersonalTab() {
       </div>
 
       <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Schein-Verträge</h3>
-        <p className="mt-1 text-xs text-emerald-200/55">
-          Einstellen kostet einmalig · danach{' '}
-          <span className="text-amber-200/85">Monatslöhne aus der Vereinskasse</span>. Kündigen
-          stoppt den Lohn (Einstellgebühr weg). Bilanz: Hover auf die Vereinskasse.
-        </p>
+        <SectionTitle
+          title="Schein-Verträge"
+          help="Einstellen kostet einmalig · danach Monatslöhne aus der Vereinskasse. Kündigen stoppt den Lohn (Einstellgebühr weg). Bilanz: Hover auf die Vereinskasse."
+        />
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           {contractStaff.map((def) => {
             const id = def.id as StaffId

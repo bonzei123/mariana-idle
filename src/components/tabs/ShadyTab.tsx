@@ -13,6 +13,7 @@ import {
 import { BLACKBOX_RATES } from '../../data/systemsConfig'
 import { getSiphonPreview, useGameStore } from '../../store/gameStore'
 import { GmbHBriefcase } from '../CannabisIcons'
+import { SectionTitle } from '../SectionTitle'
 
 const PATHS: ShadyPath[] = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
 
@@ -102,11 +103,12 @@ export function ShadyTab() {
         <div className="flex flex-wrap items-center gap-3">
           <GmbHBriefcase size={44} />
           <div>
-            <h2 className="font-display text-lg font-bold text-amber-300">Skilltree</h2>
-            <p className="mt-1 text-sm text-emerald-200/60">
-              Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Skills zahlen standardmäßig die
-              Vereinskasse – Privat geht nur mit teurem Tunneln.
-            </p>
+            <SectionTitle
+              as="h2"
+              className="text-amber-300"
+              title="Skilltree"
+              help="Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Skills zahlen standardmäßig die Vereinskasse – Privat nur mit teurem Tunneln."
+            />
           </div>
         </div>
 

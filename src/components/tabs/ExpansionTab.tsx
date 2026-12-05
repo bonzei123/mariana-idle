@@ -9,6 +9,7 @@ import { isVorstandKandidat, isVorstandSuitable, npcFitness } from '../../data/n
 import { RIVAL_RATES } from '../../data/systemsConfig'
 import { staffSlotsForMembers, useGameStore } from '../../store/gameStore'
 import { clubCanOperate } from '../../store/vereinLogic'
+import { SectionTitle } from '../SectionTitle'
 
 export function ExpansionTab() {
   const cscs = useGameStore((s) => s.cscs)
@@ -43,15 +44,11 @@ export function ExpansionTab() {
   return (
     <div className="space-y-4">
       <div className="card p-4">
-        <h2 className="font-display text-lg font-bold text-emerald-100">
-          CSCs · bis {MAX_VEREINE}
-        </h2>
-        <p className="mt-1 text-sm text-emerald-200/60">
-          Expansion erst ab 500 Imperiums-Mitgliedern. Weitere CSCs brauchen einen freien{' '}
-          <span className="text-pink-300">Vorstandskandidaten</span> – den findest du per{' '}
-          <span className="text-amber-300">manuellem Scouting</span> (Büro, Tier 0). Passiv erst ab
-          1000. Cluster-Skills lassen mehrere CSCs eine Halle teilen.
-        </p>
+        <SectionTitle
+          as="h2"
+          title={`CSCs · bis ${MAX_VEREINE}`}
+          help="Expansion ab 500 Imperiums-Mitgliedern. Neue CSCs brauchen einen freien Vorstandskandidaten (manuelles Scouting, Büro Tier 0). Passiv-Scout ab 1000. Cluster-Skills lassen mehrere CSCs eine Halle teilen."
+        />
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-200">
             {cscs.length}/{MAX_VEREINE}
