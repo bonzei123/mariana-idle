@@ -1048,6 +1048,37 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
       `Offline-Notbremse: Vertrauen max. −${RATES.offlineTrustMaxLoss} (statt Totalschaden)`,
     )
   }
+  // Notbremse Mitglieder: Offline max. X % Verlust
+  const memberFloor = Math.max(
+    5,
+    Math.floor(before.members * (1 - RATES.offlineMembersMaxLossFrac)),
+  )
+  if (s.mitglieder < memberFloor && before.members > memberFloor) {
+    const need = memberFloor - s.mitglieder
+    let left = need
+    s.cscs = s.cscs.map((c) => {
+      if (left <= 0) return c
+      const prev = before.clubs[c.id] ?? c.members
+      const room = Math.max(0, prev - c.members)
+      const add = Math.min(room, left)
+      left -= add
+      return { ...c, members: clampCscMembers(c.members + add) }
+    })
+    // Rest auf größten Club
+    if (left > 0 && s.cscs.length > 0) {
+      const i = s.cscs.reduce(
+        (best, c, idx, arr) => (c.members > arr[best].members ? idx : best),
+        0,
+      )
+      s.cscs = s.cscs.map((c, idx) =>
+        idx === i ? { ...c, members: clampCscMembers(c.members + left) } : c,
+      )
+    }
+    s.mitglieder = syncMitgliederFromClubs(s.cscs)
+    notes.push(
+      `Offline-Notbremse: Mitglieder max. −${Math.round(RATES.offlineMembersMaxLossFrac * 100)} %`,
+    )
+  }
   const monthsSimulated = Math.floor(elapsedMs / MONTH_MS)
   const kasseDelta = s.vereinKasse - before.kasse
   const privatDelta = s.privatVermoegen - before.privat
@@ -1344,7 +1375,7 @@ function applyDelta(
     s.vertrauen = clamp(s.vertrauen - trustDecay * monthFrac * 0.12, 0, 100)
   }
 
-  // Suspicion idle
+  // Suspicion idle (offline stark dämpfen – sonst 100 Monate StA-Druck)
   let verdachtIdle = RATES.verdachtIdlePerMonth
   if (hasShady(s, 'kontovollmacht')) verdachtIdle *= 0.7
   if (hasShady(s, 'satzung_schild')) verdachtIdle *= 0.85
@@ -1354,6 +1385,7 @@ function applyDelta(
   verdachtIdle += s.shadyLevel * 0.05
   verdachtIdle *= season.verdachtMult * milestoneVerdachtMult(s)
   if (s.prBarometer >= PR_RATES.shieldAt) verdachtIdle *= PR_RATES.shieldVerdachtMult
+  verdachtIdle *= trustDecayMult
   s.verdacht = clamp(s.verdacht + verdachtIdle * monthFrac, 0, 100)
 
   // Lawyer effects
@@ -1730,15 +1762,21 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   // Vorstand/KI managt Personal des eigenen CSC
   s = autoManageCscStaff(s)
 
-  // Hoher StA-Verdacht: Strafen & Druck
+  // Hoher StA-Verdacht: Strafen & Druck (an Beiträge koppeln – sonst Death-Spiral)
   if (s.verdacht >= RATES.verdachtDangerAt) {
     const over = s.verdacht - RATES.verdachtDangerAt
-    const fine = RATES.verdachtDangerFineBase + over * RATES.verdachtDangerFinePerPoint
+    let fine = RATES.verdachtDangerFineBase + over * RATES.verdachtDangerFinePerPoint
+    if (offlineDamp) fine *= Math.max(0.06, skimMult * 0.35)
+    // Strafe darf Monatsbeiträge nicht sprengen (war der Savegame-Stuck)
+    const fineCap = Math.max(40, fee * RATES.verdachtFineFeeCap)
+    fine = Math.min(fine, fineCap)
     s.vereinKasse -= fine
-    const drain = Math.max(
-      1,
+    let drain = Math.max(
+      0,
       Math.floor(totalEmpireMembers(s.cscs) * RATES.verdachtDangerMemberFrac),
     )
+    if (offlineDamp) drain = Math.max(0, Math.floor(drain * Math.max(0.05, skimMult * 0.25)))
+    if (drain < 1 && !offlineDamp) drain = 1
     let left = drain
     s.cscs = s.cscs.map((c) => {
       if (left <= 0 || c.members <= 5) return c
@@ -1747,32 +1785,54 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
       return { ...c, members: clampCscMembers(c.members - lose) }
     })
     s.mitglieder = syncMitgliederFromClubs(s.cscs)
-    s.vertrauen = clamp(s.vertrauen - 3, 0, 100)
+    s.vertrauen = clamp(s.vertrauen - (offlineDamp ? 0.4 : 2), 0, 100)
     s.log = pushLog(
       s,
-      `StA-Druck (Verdacht ${s.verdacht.toFixed(0)}): −${fine.toFixed(0)} € Strafe, −${drain - left} Mitglieder.`,
+      `StA-Druck (Verdacht ${s.verdacht.toFixed(0)}): −${fine.toFixed(0)} € Strafe` +
+        (drain - left > 0 ? `, −${drain - left} Mitglieder` : '') +
+        '.',
       'crisis',
     )
   }
+  // Notkühlung: knappe Kasse + hoher Verdacht → leichter Abbau (sonst nie erholbar)
+  if (
+    s.vereinKasse < RATES.verdachtEmergencyCoolAtKasse &&
+    s.verdacht > RATES.verdachtWarnAt
+  ) {
+    const cool =
+      RATES.verdachtEmergencyCoolPerMonth * (offlineDamp ? Math.max(0.4, skimMult) : 1)
+    s.verdacht = clamp(s.verdacht - cool, 0, 100)
+  }
   if (s.verdacht >= RATES.verdachtRaidAt) {
-    const stock = s.cannabisVorrat + s.trimmedBuffer
-    const seized = stock * RATES.verdachtRaidStockFrac
-    let raw = s.cannabisVorrat
-    let trim = s.trimmedBuffer
-    let left = seized
-    const fromTrim = Math.min(trim, left)
-    trim -= fromTrim
-    left -= fromTrim
-    raw = Math.max(0, raw - left)
-    s.cannabisVorrat = raw
-    s.trimmedBuffer = Math.max(0, trim)
-    s.vereinKasse -= RATES.verdachtRaidFine
-    s.vertrauen = clamp(s.vertrauen - 8, 0, 100)
-    s.log = pushLog(
-      s,
-      `Razzia bei Verdacht 100: −${RATES.verdachtRaidFine} €, ${seized.toFixed(0)} g beschlagnahmt.`,
-      'crisis',
-    )
+    if (offlineDamp) {
+      // Offline: keine Voll-Razzia (sonst Save tot)
+      s.verdacht = clamp(s.verdacht - 2, RATES.verdachtDangerAt, 100)
+      s.log = pushLog(
+        s,
+        'Razzia-Risiko offline nur als Aktennotiz – Verdacht leicht gesenkt.',
+        'warn',
+      )
+    } else {
+      const stock = s.cannabisVorrat + s.trimmedBuffer
+      const seized = stock * RATES.verdachtRaidStockFrac
+      let raw = s.cannabisVorrat
+      let trim = s.trimmedBuffer
+      let left = seized
+      const fromTrim = Math.min(trim, left)
+      trim -= fromTrim
+      left -= fromTrim
+      raw = Math.max(0, raw - left)
+      s.cannabisVorrat = raw
+      s.trimmedBuffer = Math.max(0, trim)
+      const raidFine = Math.min(RATES.verdachtRaidFine, Math.max(100, fee * 1.2))
+      s.vereinKasse -= raidFine
+      s.vertrauen = clamp(s.vertrauen - 8, 0, 100)
+      s.log = pushLog(
+        s,
+        `Razzia bei Verdacht 100: −${raidFine.toFixed(0)} €, ${seized.toFixed(0)} g beschlagnahmt.`,
+        'crisis',
+      )
+    }
   }
 
   // Charge quality → trust (offline stark dämpfen, sonst −4 × 100 Monate)
@@ -1804,8 +1864,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     s.log = pushLog(s, `Saisonwechsel: ${def.name} – ${def.description}`, 'info')
   }
 
-  // Rival clubs
-  if (totalEmpireMembers(s.cscs) >= RIVAL_RATES.unlockAtMitglieder) {
+  // Rival clubs (offline: kaum Abwerbung – sonst halbiert die Mitgliedschaft über Nacht)
+  if (!offlineDamp && totalEmpireMembers(s.cscs) >= RIVAL_RATES.unlockAtMitglieder) {
     if (s.rivals.length < RIVAL_RATES.maxRivals && Math.random() < 0.25) {
       const rival = spawnRival(s.rivals)
       if (rival) {

@@ -63,19 +63,27 @@ export const RATES = {
   illegalAdVerdacht: 2.2,
   /** Basis-Zerfall / Spielmonat; Offline zusätzlich stark gedämpft */
   vertrauenDecayPerMonth: 0.85,
-  verdachtIdlePerMonth: 0.12,
+  verdachtIdlePerMonth: 0.1,
   /** Ab diesen Schwellen greifen Monatsstrafen / Krisen-Boost */
   verdachtWarnAt: 70,
   verdachtDangerAt: 85,
   verdachtRaidAt: 100,
-  verdachtDangerFineBase: 800,
-  verdachtDangerFinePerPoint: 25,
-  verdachtDangerMemberFrac: 0.015,
-  verdachtRaidFine: 6_000,
-  verdachtRaidStockFrac: 0.2,
+  /** Strafen bewusst unter typischer Monatsgebühr, sonst Death-Spiral */
+  verdachtDangerFineBase: 280,
+  verdachtDangerFinePerPoint: 12,
+  verdachtDangerMemberFrac: 0.008,
+  verdachtRaidFine: 2_500,
+  verdachtRaidStockFrac: 0.12,
+  /** StA-Strafe max. Anteil der Monatsbeiträge (Kassenschutz) */
+  verdachtFineFeeCap: 0.5,
+  /** Bei knapper Kasse: leichter Verdacht-Abbau / Monat */
+  verdachtEmergencyCoolAtKasse: 3_000,
+  verdachtEmergencyCoolPerMonth: 1.2,
+  /** Offline: max. Mitgliederverlust relativ zum Stand vor Offline */
+  offlineMembersMaxLossFrac: 0.12,
   /** Günstig: Akten schreddern */
-  shredCostKasse: 500,
-  shredVerdachtReduce: 5,
+  shredCostKasse: 280,
+  shredVerdachtReduce: 6,
   shredCooldownMs: 8_000,
   moldBaseChancePerMonth: 0.08,
   moldSavedVentMultiplier: 3.2,
@@ -603,7 +611,7 @@ export function roomLeaseCooldownKey(roomId: string): string {
 }
 
 /** Keller-Ertrag bricht ein, sobald das Imperium größer wird – Hallen werden Pflicht. */
-export const KELLER_SOFTCAP_MEMBERS = 120
+export const KELLER_SOFTCAP_MEMBERS = 200
 /** Ab wie vielen Imperiums-Mitgliedern Hallen einen Skalierungsbonus bekommen. */
 export const HALL_EMPIRE_SCALE_AT = 400
 

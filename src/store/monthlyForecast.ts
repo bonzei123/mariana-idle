@@ -31,6 +31,7 @@ export interface MonthlyForecast {
 type ForecastState = {
   vereinKasse: number
   mitglieder: number
+  verdacht: number
   cannabisVorrat: number
   trimmedBuffer: number
   staff: Record<StaffId, number>
@@ -203,23 +204,47 @@ export function computeMonthlyForecast(state: ForecastState): MonthlyForecast {
     lines.push({ label: 'Lagerdruck', amount: lager, side: 'out' })
   }
 
+  const feeIn = lines.find((l) => l.label === 'Mitgliedsbeiträge')?.amount ?? 0
+  if (state.verdacht >= RATES.verdachtDangerAt) {
+    const over = state.verdacht - RATES.verdachtDangerAt
+    let fine = RATES.verdachtDangerFineBase + over * RATES.verdachtDangerFinePerPoint
+    fine = Math.min(fine, Math.max(40, feeIn * RATES.verdachtFineFeeCap))
+    lines.push({
+      label: `StA-Druck (Verdacht ${state.verdacht.toFixed(0)})`,
+      amount: fine,
+      side: 'out',
+    })
+  }
+
   let expenseMult = inDebt ? 0.18 : 1
   if (inDebt && hasShady(state, 'steuerpool')) expenseMult *= 0.9
 
   const income = lines.filter((l) => l.side === 'in').reduce((a, l) => a + l.amount, 0)
-  const rawOut = lines.filter((l) => l.side === 'out').reduce((a, l) => a + l.amount, 0)
-  let expenses = rawOut * expenseMult
+  // StA-Strafe und Lager nicht mit Kassenschutz-Ausgaben-Kappung verwechseln:
+  // Ops-Ausgaben (Löhne/Miete) werden gedrosselt, StA bleibt sichtbar gekappt an Beiträge.
+  const staLine = lines.find((l) => l.label.startsWith('StA-Druck'))
+  const opsOut = lines
+    .filter((l) => l.side === 'out' && l !== staLine)
+    .reduce((a, l) => a + l.amount, 0)
+  let opsExpenses = opsOut * expenseMult
   let note: string | undefined
   if (inDebt) note = 'Notbetrieb: Ausgaben stark gedrosselt'
   if (state.vereinKasse < 5_000) {
-    const capped = Math.min(expenses, income * 0.85)
-    if (capped + 0.5 < expenses) {
+    const capped = Math.min(opsExpenses, income * 0.85)
+    if (capped + 0.5 < opsExpenses) {
       note = note
         ? `${note} · Kassenschutz aktiv`
         : 'Kassenschutz: Ausgaben an Beiträge gekoppelt'
     }
-    expenses = capped
+    opsExpenses = capped
   }
+  const staOut = staLine?.amount ?? 0
+  if (staOut > 0) {
+    note = note
+      ? `${note} · StA-Strafe aktiv – PR/Schreddern/Anwalt`
+      : 'StA-Strafe aktiv – PR, Akten schreddern oder Anwalt'
+  }
+  const expenses = opsExpenses + staOut
 
   return {
     income,

@@ -90,6 +90,7 @@ export function Header() {
       computeMonthlyForecast({
         vereinKasse,
         mitglieder,
+        verdacht,
         cannabisVorrat,
         trimmedBuffer,
         staff,
@@ -105,6 +106,7 @@ export function Header() {
     [
       vereinKasse,
       mitglieder,
+      verdacht,
       cannabisVorrat,
       trimmedBuffer,
       staff,
