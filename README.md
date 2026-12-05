@@ -20,11 +20,21 @@ Stoppen:
 docker compose down
 ```
 
-Im Hintergrund:
+Im Hintergrund / neu bauen:
 
 ```bash
 docker compose up --build -d
 ```
+
+Falls Deploy mit **„container name is already in use“** scheitert (Coolify o. Ä.):
+
+```bash
+# alle alten mariana-idle-Container weg, dann Deploy erneut
+docker rm -f $(docker ps -aq --filter name=mariana-idle) 2>/dev/null
+docker compose up --build -d --force-recreate --remove-orphans
+```
+
+Es gibt absichtlich **kein** festes `container_name` in der Compose-Datei — feste Namen sind die Hauptursache für diesen Konflikt.
 
 Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. Lokal brauchst du kein Node/npm.
 
