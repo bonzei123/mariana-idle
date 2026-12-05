@@ -52,7 +52,7 @@ export const RATES = {
   clickMitgliederMin: 1,
   clickMitgliederMax: 2,
   clickTokenBonus: 22,
-  clickVertrauenGain: 3,
+  clickVertrauenGain: 4,
   clickStrukturGain: 1,
   /** Illegale Werbung (Akquise-Pfad): lange Intervalle */
   illegalAdIntervalMs: 18 * 60 * 1000,
@@ -61,7 +61,8 @@ export const RATES = {
   /** Chance, dass der Auto-Akquise-Trigger wirklich feuert */
   illegalAdChance: 0.42,
   illegalAdVerdacht: 2.2,
-  vertrauenDecayPerMonth: 1.2,
+  /** Basis-Zerfall / Spielmonat; Offline zusätzlich stark gedämpft */
+  vertrauenDecayPerMonth: 0.85,
   verdachtIdlePerMonth: 0.12,
   /** Ab diesen Schwellen greifen Monatsstrafen / Krisen-Boost */
   verdachtWarnAt: 70,
@@ -121,6 +122,8 @@ export const RATES = {
   offlineLateFeeMult: 0.15,
   /** Offline darf eine grüne Kasse nicht ins Minus drücken */
   offlineKasseNoNewDebt: true,
+  /** Max. Vertrauensverlust über eine Offline-Session (Punkte) */
+  offlineTrustMaxLoss: 12,
   crisisCheckEveryMs: 90_000,
   crisisChance: 0.28,
   prestigeMinPrivat: 50_000,
@@ -367,9 +370,10 @@ export const CLICK_ACTIONS = {
   },
   stammtisch: {
     id: 'stammtisch',
-    label: 'Video-Stammtisch (nur Automation)',
-    description: 'Nicht mehr klickbar – läuft über Auto-Stammtisch im Skilltree.',
-    cooldownMs: 99_000,
+    label: 'Video-Stammtisch',
+    description:
+      'Manuell Vertrauen aufbauen. Mikrofon aus, Applaus an. Später übernimmt Auto-Stammtisch im Skilltree.',
+    cooldownMs: 14_000,
   },
   satzung: {
     id: 'satzung',
@@ -381,7 +385,7 @@ export const CLICK_ACTIONS = {
 
 /** Automations-Raten (pro Spielmonat), wenn Upgrades gekauft. */
 export const AUTO_OFFICE = {
-  stammtischTrustPerMonth: 2.5,
+  stammtischTrustPerMonth: 3.2,
   satzungStrukturPerMonth: 1,
 } as const
 

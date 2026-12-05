@@ -966,6 +966,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     privat: state.privatVermoegen,
     members: syncMitgliederFromClubs(state.cscs),
     cannabis: state.cannabisVorrat,
+    vertrauen: state.vertrauen,
     clubs: Object.fromEntries(state.cscs.map((c) => [c.id, c.members])),
   }
   let s = {
@@ -1032,6 +1033,14 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   } else if (RATES.offlineKasseNoNewDebt && before.kasse < 0 && s.vereinKasse < before.kasse) {
     s.vereinKasse = before.kasse
     notes.push('Offline-Notbremse: bestehende Schulden nicht vertieft')
+  }
+  // Notbremse Vertrauen: Nacht darf die Stimmung nicht komplett killen
+  const trustFloor = Math.max(0, before.vertrauen - RATES.offlineTrustMaxLoss)
+  if (s.vertrauen < trustFloor) {
+    s.vertrauen = trustFloor
+    notes.push(
+      `Offline-Notbremse: Vertrauen max. −${RATES.offlineTrustMaxLoss} (statt Totalschaden)`,
+    )
   }
   const monthsSimulated = Math.floor(elapsedMs / MONTH_MS)
   const kasseDelta = s.vereinKasse - before.kasse
@@ -1162,6 +1171,9 @@ function applyDelta(
     cscs: state.cscs.map((c) => ({ ...c })),
     npcs: state.npcs.map((n) => ({ ...n })),
   }
+  const offlineDamp = feeMult < 0.999
+  /** Offline: Vertrauenszerfall mit Beiträgen dämpfen (sonst Nacht = 0 Vertrauen) */
+  const trustDecayMult = offlineDamp ? Math.max(0.06, feeMult * 0.35) : 1
 
   const now = state.lastTick
   s = completePipelineJob(s, now)
@@ -1313,7 +1325,7 @@ function applyDelta(
   let trustDecay = hasShady(s, 'rhetorik')
     ? RATES.vertrauenDecayPerMonth * 0.5
     : RATES.vertrauenDecayPerMonth
-  trustDecay *= season.trustDecayMult
+  trustDecay *= season.trustDecayMult * trustDecayMult
   // low distribution relative to empire members hurts trust
   const demand =
     totalEmpireMembers(s.cscs) *
@@ -1625,7 +1637,11 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     s.privatVermoegen += amount
     s.totalPrivatEver += amount
     s.vertrauen = clamp(
-      s.vertrauen - 1.5 * s.staff.inkasso * (hasShady(s, 'loyalitytrap') ? 0.6 : 1),
+      s.vertrauen -
+        1.5 *
+          s.staff.inkasso *
+          (hasShady(s, 'loyalitytrap') ? 0.6 : 1) *
+          (offlineDamp ? Math.max(0.1, skimMult) : 1),
       0,
       100,
     )
@@ -1753,11 +1769,20 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     )
   }
 
-  // Charge quality → trust
+  // Charge quality → trust (offline stark dämpfen, sonst −4 × 100 Monate)
   if (s.chargeQuality >= 75) {
-    s.vertrauen = clamp(s.vertrauen + QUALITY_RATES.trustFromGoodPerMonth, 0, 100)
+    s.vertrauen = clamp(
+      s.vertrauen + QUALITY_RATES.trustFromGoodPerMonth * (offlineDamp ? Math.max(0.25, skimMult) : 1),
+      0,
+      100,
+    )
   } else if (s.chargeQuality < 40) {
-    s.vertrauen = clamp(s.vertrauen - QUALITY_RATES.trustFromBadPerMonth, 0, 100)
+    s.vertrauen = clamp(
+      s.vertrauen -
+        QUALITY_RATES.trustFromBadPerMonth * (offlineDamp ? Math.max(0.12, skimMult) : 1),
+      0,
+      100,
+    )
   }
 
   // PR barometer decay
@@ -2053,7 +2078,22 @@ export const useGameStore = create<Store>((set, get) => ({
   },
 
   clickStammtisch: () => {
-    // Nur noch via Automation – manueller Klick deaktiviert
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.stammtisch ?? 0) > now) {
+      const left = Math.ceil(((s.cooldowns.stammtisch ?? 0) - now) / 1000)
+      set({ uiToast: makeToast(`Nächster Stammtisch in ${left}s.`, 'warn') })
+      return
+    }
+    let gain = RATES.clickVertrauenGain
+    if (hasShady(s, 'auto_stammtisch')) gain += 1
+    if (hasShady(s, 'rhetorik')) gain += 1
+    set({
+      vertrauen: clamp(s.vertrauen + gain, 0, 100),
+      cooldowns: { ...s.cooldowns, stammtisch: now + CLICK_ACTIONS.stammtisch.cooldownMs },
+      log: pushLog(s, LOG_TEMPLATES.clickStammtisch(gain), 'info'),
+      uiToast: makeToast(`Stammtisch: Vertrauen +${gain}`, 'info'),
+    })
   },
 
   clickSatzung: () => {

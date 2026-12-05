@@ -4,6 +4,7 @@ import {
   CLICK_ACTIONS,
   MAX_VEREINE,
   MILESTONES,
+  RATES,
   TABS,
   UI_COPY,
   akquiseCooldownMult,
@@ -38,6 +39,7 @@ export function VorstandTab() {
   const shadyOwned = useGameStore((s) => s.shadyOwned)
   const log = useGameStore((s) => s.log)
   const doPrPress = useGameStore((s) => s.doPrPress)
+  const clickStammtisch = useGameStore((s) => s.clickStammtisch)
   const prBarometer = useGameStore((s) => s.prBarometer)
   const verdacht = useGameStore((s) => s.verdacht)
   const vertrauen = useGameStore((s) => s.vertrauen)
@@ -92,6 +94,8 @@ export function VorstandTab() {
   const cdLeft = Math.max(0, (cooldowns.werbung ?? 0) - now)
   const cdTotal = CLICK_ACTIONS.werbung.cooldownMs * akquiseCooldownMult(shadyOwned)
   const cdFrac = cdLeft / cdTotal
+  const stammtischCd = Math.max(0, (cooldowns.stammtisch ?? 0) - now)
+  const stammtischFrac = stammtischCd / CLICK_ACTIONS.stammtisch.cooldownMs
   const lastAkquise = log.find(
     (l) => l.text.startsWith('Akquise:') || l.text.startsWith('5er-Akquise'),
   )
@@ -123,6 +127,10 @@ export function VorstandTab() {
           Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Skillpfad{' '}
           <span className="text-orange-300">Akquise</span> bufft CD/Token/5er-Krit; später feuert
           illegale Werbung denselben Akquise-Trigger automatisch (mit Beitrittsgeld).
+        </p>
+        <p className="mt-2 text-xs text-sky-200/70">
+          Vertrauen: Video-Stammtisch + PR unten · Ausgabe an Mitglieder decken · Auto-Stammtisch /
+          linientreue Vorstände im Skilltree. Achievements: ganz unten auf diesem Tab.
         </p>
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
@@ -205,6 +213,36 @@ export function VorstandTab() {
         ))}
       </div>
 
+      <div className="card border-violet-900/40 p-4">
+        <h3 className="font-display font-bold text-violet-100">Video-Stammtisch</h3>
+        <p className="mt-1 text-xs text-emerald-200/60">
+          Schneller Vertrauen-Tick (+{RATES.clickVertrauenGain}
+          {shadyOwned.includes('auto_stammtisch') || shadyOwned.includes('rhetorik')
+            ? '+ Skills'
+            : ''}
+          ). Deckt den laufenden Zerfall, wenn die Abgabe knapp ist. Aktuell{' '}
+          {vertrauen.toFixed(0)} %.
+        </p>
+        <button
+          type="button"
+          className="btn btn-primary mt-3 w-full text-xs disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          disabled={stammtischCd > 0}
+          onClick={() => clickStammtisch()}
+        >
+          {stammtischCd > 0
+            ? `Nächster Call in ${(stammtischCd / 1000).toFixed(1)}s`
+            : `Stammtisch starten (+${RATES.clickVertrauenGain} Vertr.)`}
+        </button>
+        {stammtischCd > 0 && (
+          <div className="mt-2 h-1.5 w-full max-w-xs overflow-hidden rounded-full bg-violet-950">
+            <div
+              className="h-full bg-violet-400/70 transition-all"
+              style={{ width: `${(1 - stammtischFrac) * 100}%` }}
+            />
+          </div>
+        )}
+      </div>
+
       <PrPressCard
         prBarometer={prBarometer}
         verdacht={verdacht}
@@ -256,16 +294,16 @@ export function VorstandTab() {
         </div>
       </div>
 
-      <div className="card p-4">
+      <div className="card border-amber-800/40 p-4" id="achievements">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display font-bold text-emerald-100">Achievements</h3>
+          <h3 className="font-display font-bold text-amber-100">Achievements</h3>
           <span className="rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1 text-[10px] text-amber-300">
             {unlockedCount}/{ACHIEVEMENTS.length} freigeschaltet
           </span>
         </div>
         <p className="mt-1 text-xs text-emerald-200/55">
-          Nicht in der Menüleiste, aber mit Biss: sichtbare + versteckte Insider-Ziele. 180 Vereine
-          bleiben als Satire-Marke drin.
+          Hier im Tab <span className="text-emerald-200/80">Gesamtverein / Zentrale</span> — sichtbare
+          + versteckte Insider-Ziele. Auch auf dem Share-PNG.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {ACHIEVEMENTS.map((a) => {
