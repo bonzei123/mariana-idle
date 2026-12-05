@@ -8,6 +8,7 @@ import {
   randomSubtitle,
 } from '../data/gameConfig'
 import { useGameStore } from '../store/gameStore'
+import { computeMonthlyForecast } from '../store/monthlyForecast'
 import { totalEmpireMembers } from '../store/vereinLogic'
 import { CannabisLeaf } from './CannabisIcons'
 
@@ -51,10 +52,19 @@ export function Header() {
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
+  const trimmedBuffer = useGameStore((s) => s.trimmedBuffer)
   const vertrauen = useGameStore((s) => s.vertrauen)
   const verdacht = useGameStore((s) => s.verdacht)
   const cscs = useGameStore((s) => s.cscs)
+  const staff = useGameStore((s) => s.staff)
+  const npcs = useGameStore((s) => s.npcs)
+  const rooms = useGameStore((s) => s.rooms)
+  const shadyOwned = useGameStore((s) => s.shadyOwned)
+  const claimedMilestones = useGameStore((s) => s.claimedMilestones)
   const finanzhaiLevel = useGameStore((s) => s.finanzhaiLevel)
+  const seasonId = useGameStore((s) => s.seasonId)
+  const blackboxMonthsLeft = useGameStore((s) => s.blackboxMonthsLeft)
+  const mitglieder = useGameStore((s) => s.mitglieder)
   const victoryReached = useGameStore((s) => s.victoryReached)
   const openPrestige = useGameStore((s) => s.openPrestige)
   const save = useGameStore((s) => s.save)
@@ -69,10 +79,45 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [resetStep, setResetStep] = useState(0)
+  const [bilanzOpen, setBilanzOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const bilanzRef = useRef<HTMLDivElement>(null)
   const subtitle = useMemo(() => randomSubtitle(), [])
   const goalPct = Math.min(100, (privatVermoegen / GOAL_PRIVAT) * 100)
   const empire = totalEmpireMembers(cscs)
+  const forecast = useMemo(
+    () =>
+      computeMonthlyForecast({
+        vereinKasse,
+        mitglieder,
+        cannabisVorrat,
+        trimmedBuffer,
+        staff,
+        shadyOwned,
+        claimedMilestones,
+        finanzhaiLevel,
+        seasonId,
+        blackboxMonthsLeft,
+        rooms,
+        cscs,
+        npcs,
+      }),
+    [
+      vereinKasse,
+      mitglieder,
+      cannabisVorrat,
+      trimmedBuffer,
+      staff,
+      shadyOwned,
+      claimedMilestones,
+      finanzhaiLevel,
+      seasonId,
+      blackboxMonthsLeft,
+      rooms,
+      cscs,
+      npcs,
+    ],
+  )
   const saveAgeSec = Math.max(0, Math.floor((Date.now() - lastSave) / 1000))
   const saveLabel =
     saveAgeSec < 5
@@ -92,6 +137,15 @@ export function Header() {
     document.addEventListener('mousedown', onDoc)
     return () => document.removeEventListener('mousedown', onDoc)
   }, [menuOpen])
+
+  useEffect(() => {
+    if (!bilanzOpen) return
+    const onDoc = (e: MouseEvent) => {
+      if (!bilanzRef.current?.contains(e.target as Node)) setBilanzOpen(false)
+    }
+    document.addEventListener('mousedown', onDoc)
+    return () => document.removeEventListener('mousedown', onDoc)
+  }, [bilanzOpen])
 
   const onExport = () => {
     const data = exportSave()
@@ -286,11 +340,84 @@ export function Header() {
           value={empire.toLocaleString('de-DE')}
           accent="emerald"
         />
-        <Stat
-          label={UI_COPY.kasseLabel}
-          value={formatEuro(vereinKasse)}
-          accent={vereinKasse < 0 ? 'gold' : 'emerald'}
-        />
+        <div
+          ref={bilanzRef}
+          className="relative min-w-0"
+          onMouseEnter={() => setBilanzOpen(true)}
+          onMouseLeave={() => setBilanzOpen(false)}
+        >
+          <button
+            type="button"
+            className="w-full min-w-0 rounded-lg border border-emerald-900/40 bg-[#0a1210] px-2 py-1.5 text-left transition hover:border-emerald-700/60 focus:outline-none focus:ring-1 focus:ring-emerald-600/50"
+            onClick={() => setBilanzOpen((o) => !o)}
+            aria-expanded={bilanzOpen}
+            title="Monatsbilanz anzeigen"
+          >
+            <div className="truncate text-[9px] uppercase tracking-wider text-emerald-200/50">
+              {UI_COPY.kasseLabel} · Bilanz ↗
+            </div>
+            <div
+              className={`font-display truncate text-sm font-bold ${
+                vereinKasse < 0 ? 'text-amber-400' : 'text-emerald-300'
+              }`}
+            >
+              {formatEuro(vereinKasse)}
+            </div>
+            <div
+              className={`mt-0.5 text-[9px] ${
+                forecast.net >= 0 ? 'text-emerald-500/80' : 'text-rose-300/80'
+              }`}
+            >
+              Monat ~{forecast.net >= 0 ? '+' : ''}
+              {formatEuro(forecast.net)}
+            </div>
+          </button>
+          {bilanzOpen && (
+            <div className="absolute left-0 top-full z-40 mt-1 w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-emerald-800/60 bg-[#07110c] p-3 shadow-xl shadow-black/50">
+              <div className="font-display text-xs font-bold text-emerald-100">
+                Monatsbilanz (Schätzung)
+              </div>
+              <p className="mt-0.5 text-[10px] text-emerald-200/55">
+                Pro Spielmonat · Scheinverträge = Monatslöhne
+              </p>
+              <div className="mt-2 max-h-56 space-y-1 overflow-y-auto text-[11px]">
+                {forecast.lines.map((line, i) => (
+                  <div key={`${line.label}-${i}`} className="flex justify-between gap-2">
+                    <span className="truncate text-emerald-200/70">{line.label}</span>
+                    <span
+                      className={`shrink-0 tabular-nums ${
+                        line.side === 'in' ? 'text-emerald-300' : 'text-rose-300/90'
+                      }`}
+                    >
+                      {line.side === 'in' ? '+' : '−'}
+                      {formatEuro(line.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 border-t border-emerald-900/50 pt-2 text-[11px]">
+                <div className="flex justify-between text-emerald-200/80">
+                  <span>Einnahmen</span>
+                  <span className="text-emerald-300">+{formatEuro(forecast.income)}</span>
+                </div>
+                <div className="flex justify-between text-emerald-200/80">
+                  <span>Ausgaben</span>
+                  <span className="text-rose-300">−{formatEuro(forecast.expenses)}</span>
+                </div>
+                <div className="mt-1 flex justify-between font-display font-bold">
+                  <span className="text-emerald-100">Saldo</span>
+                  <span className={forecast.net >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                    {forecast.net >= 0 ? '+' : ''}
+                    {formatEuro(forecast.net)}
+                  </span>
+                </div>
+                {forecast.note && (
+                  <p className="mt-1 text-[10px] text-amber-200/75">{forecast.note}</p>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
         <Stat label={UI_COPY.privatLabel} value={formatEuro(privatVermoegen)} accent="gold" />
         <Stat
           label={`${UI_COPY.vorratLabel} · Q${chargeQuality.toFixed(0)}`}

@@ -396,12 +396,18 @@ export function PersonalTab() {
 
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">Schein-Verträge</h3>
+        <p className="mt-1 text-xs text-emerald-200/55">
+          Einstellen kostet einmalig · danach{' '}
+          <span className="text-amber-200/85">Monatslöhne aus der Vereinskasse</span>. Bilanz: Hover
+          auf die Vereinskasse oben.
+        </p>
         <div className="mt-3 grid gap-3 md:grid-cols-3">
           {contractStaff.map((def) => {
             const owned = staff[def.id as StaffId]
             const cost = staffCost(def, owned)
             const maxed = owned >= def.max
             const blocked = def.id === 'anwalt' && lawyerQuit
+            const monthly = owned * def.wageMonat
             const canPay =
               def.id === 'verteidiger'
                 ? vereinKasse >= cost || privatVermoegen >= cost
@@ -411,7 +417,11 @@ export function PersonalTab() {
                 <div className="font-display text-sm font-bold text-emerald-100">{def.name}</div>
                 <p className="mt-1 text-[10px] text-emerald-200/50">{def.description}</p>
                 <p className="mt-1 text-[10px] text-emerald-600">
-                  {owned}/{def.max} · {formatEuro(cost)}
+                  {owned}/{def.max} · Einstellen {formatEuro(cost)}
+                </p>
+                <p className="text-[10px] text-amber-200/80">
+                  Lohn {formatEuro(def.wageMonat)}/Mon
+                  {owned > 0 ? ` · läuft ${formatEuro(monthly)}/Mon` : ''}
                 </p>
                 <button
                   type="button"
