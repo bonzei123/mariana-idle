@@ -34,7 +34,7 @@ export function SectionTitle({
           </button>
           <span
             role="tooltip"
-            className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 w-[min(18rem,calc(100vw-2rem))] -translate-x-1/2 rounded-lg border border-emerald-800/70 bg-[#07110c] px-2.5 py-2 text-left text-[11px] font-normal leading-snug text-emerald-200/80 opacity-0 shadow-xl shadow-black/50 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
+            className="pointer-events-none absolute left-0 top-full z-40 mt-1.5 w-[min(18rem,calc(100vw-3rem))] max-w-[min(18rem,70vw)] rounded-lg border border-emerald-800/70 bg-[#07110c] px-2.5 py-2 text-left text-[11px] font-normal leading-snug text-emerald-200/80 opacity-0 shadow-xl shadow-black/50 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 sm:left-0"
           >
             {help}
           </span>
