@@ -2096,17 +2096,18 @@ export const useGameStore = create<Store>((set, get) => ({
             startedAt: now,
             endsAt: now + secs * 1000,
           }
-          const logLine =
-            crisis.kind === 'good'
-              ? LOG_TEMPLATES.eventGood(crisis.title)
-              : crisis.kind === 'flavor'
-                ? LOG_TEMPLATES.eventFlavor(crisis.title)
+          // Flavor = nur Modal zum Wegklicken, kein Log-Spam
+          if (crisis.kind !== 'flavor') {
+            const logLine =
+              crisis.kind === 'good'
+                ? LOG_TEMPLATES.eventGood(crisis.title)
                 : LOG_TEMPLATES.crisis(crisis.title)
-          s.log = pushLog(
-            s,
-            logLine,
-            crisis.kind === 'crisis' ? 'crisis' : crisis.kind === 'good' ? 'money' : 'info',
-          )
+            s.log = pushLog(
+              s,
+              logLine,
+              crisis.kind === 'crisis' ? 'crisis' : 'money',
+            )
+          }
         }
       }
     }
@@ -2124,9 +2125,8 @@ export const useGameStore = create<Store>((set, get) => ({
           // Chance verpasst – nur winziger Trust-Tick
           s.vertrauen = clamp(s.vertrauen - 2, 0, 100)
           s.log = pushLog(s, LOG_TEMPLATES.eventTimeout(def.title), 'warn')
-        } else {
-          s.log = pushLog(s, LOG_TEMPLATES.eventTimeout(def.title), 'info')
         }
+        // flavor: still weg ohne Log
       }
       s.activeCrisis = null
     }
@@ -3240,12 +3240,11 @@ export const useGameStore = create<Store>((set, get) => ({
       npcs: s.npcs.filter((n) => n.id !== npcId),
       vertrauen: clamp(s.vertrauen - trustHit, 0, 100),
       verdacht: clamp(s.verdacht + verdachtHit, 0, 100),
-      log: pushLog(
-        s,
-        LOG_TEMPLATES.scoutDismiss(npc.name, flavor, trustHit, verdachtHit),
+      // Story nur als Toast (wegklickbar), kein Log-Spam
+      uiToast: makeToast(
+        `${flavor} · StA +${verdachtHit}, Vertr. −${trustHit}`,
         'warn',
       ),
-      uiToast: makeToast(`${npc.name} raus · StA +${verdachtHit}, Vertr. −${trustHit}`, 'warn'),
     })
   },
 
@@ -3438,13 +3437,6 @@ export const useGameStore = create<Store>((set, get) => ({
         break
     }
 
-    const logTone =
-      def.kind === 'crisis' ? 'crisis' : def.kind === 'good' ? 'money' : 'info'
-    const logText =
-      def.kind === 'crisis'
-        ? LOG_TEMPLATES.crisisResolved(def.title, choice.label)
-        : LOG_TEMPLATES.eventResolved(def.title, choice.label)
-
     next = {
       ...next,
       vereinKasse: kasse,
@@ -3452,7 +3444,15 @@ export const useGameStore = create<Store>((set, get) => ({
       cannabisVorrat: vorrat,
       vertrauen,
       verdacht,
-      log: pushLog(s, logText, logTone),
+    }
+    // Flavor: kein Log (nur Modal). Krise/Good weiter im Stammtisch.
+    if (def.kind !== 'flavor') {
+      const logTone = def.kind === 'crisis' ? 'crisis' : 'money'
+      const logText =
+        def.kind === 'crisis'
+          ? LOG_TEMPLATES.crisisResolved(def.title, choice.label)
+          : LOG_TEMPLATES.eventResolved(def.title, choice.label)
+      next.log = pushLog(s, logText, logTone)
     }
     set(next)
   },

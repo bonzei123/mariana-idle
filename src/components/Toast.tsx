@@ -8,7 +8,9 @@ export function Toast() {
 
   useEffect(() => {
     if (!toast) return
-    const id = window.setTimeout(() => clearToast(), 3200)
+    // Längere Texte (Wegschick-Story) länger stehen lassen
+    const ms = toast.text.length > 80 ? 7_500 : 3_200
+    const id = window.setTimeout(() => clearToast(), ms)
     return () => clearTimeout(id)
   }, [toast, clearToast])
 
@@ -16,19 +18,23 @@ export function Toast() {
 
   const tone =
     toast.tone === 'shady'
-      ? 'border-amber-700/60 bg-amber-950/90 text-amber-100'
+      ? 'border-amber-700/60 bg-amber-950/95 text-amber-100'
       : toast.tone === 'warn'
-        ? 'border-rose-800/60 bg-rose-950/90 text-rose-100'
-        : 'border-emerald-700/60 bg-emerald-950/90 text-emerald-100'
+        ? 'border-rose-800/60 bg-rose-950/95 text-rose-100'
+        : 'border-emerald-700/60 bg-emerald-950/95 text-emerald-100'
 
   return (
-    <div
-      className={`pointer-events-none fixed bottom-20 left-1/2 z-[60] max-w-[min(92vw,24rem)] -translate-x-1/2 rounded-lg border px-3 py-2 text-center text-xs shadow-lg md:bottom-6 ${tone} ${
+    <button
+      type="button"
+      className={`fixed bottom-20 left-1/2 z-[60] max-w-[min(92vw,26rem)] -translate-x-1/2 cursor-pointer rounded-lg border px-3 py-2.5 text-left text-xs shadow-lg md:bottom-6 ${tone} ${
         reduced ? '' : 'animate-[float-up_0.35s_ease-out]'
       }`}
       role="status"
+      title="Tippen zum Schließen"
+      onClick={() => clearToast()}
     >
-      {toast.text}
-    </div>
+      <span className="block leading-snug">{toast.text}</span>
+      <span className="mt-1 block text-[9px] opacity-55">Tippen zum Wegklicken</span>
+    </button>
   )
 }
