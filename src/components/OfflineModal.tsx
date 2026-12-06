@@ -1,5 +1,6 @@
 import { UI_COPY, formatEuro, formatGrams } from '../data/gameConfig'
 import { useGameStore } from '../store/gameStore'
+import { ReportBreakdown } from './ReportBreakdown'
 
 export function OfflineModal() {
   const report = useGameStore((s) => s.offlineReport)
@@ -12,6 +13,13 @@ export function OfflineModal() {
     return money ? `${sign}${formatEuro(n)}` : `${sign}${n.toLocaleString('de-DE')}`
   }
 
+  const feeLines = report.feeLines ?? []
+  const expenseLines = report.expenseLines ?? []
+  const privatLines = report.privatLines ?? []
+  const calcNotes = report.calcNotes ?? []
+  const hasBreakdown =
+    feeLines.length > 0 || expenseLines.length > 0 || privatLines.length > 0
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
       <div className="card max-h-[90svh] w-full max-w-lg overflow-y-auto p-5 shadow-2xl shadow-emerald-950/50">
@@ -20,16 +28,47 @@ export function OfflineModal() {
         <p className="mt-1 text-xs text-emerald-500">
           Offline: {hours.toFixed(1)} Stunden · {report.monthsSimulated} Spielmonat(e)
         </p>
+        {hasBreakdown && (
+          <p className="mt-1 text-[10px] text-emerald-600">
+            Beiträge / Ausgaben / Privat antippen für die Summe über alle Offline-Monate.
+          </p>
+        )}
+
+        {hasBreakdown && (
+          <div className="mt-4">
+            <ReportBreakdown
+              title="Beiträge (Summe)"
+              total={report.feeTotal ?? 0}
+              tone="in"
+              lines={feeLines}
+              prefix="+"
+            />
+            <ReportBreakdown
+              title="Ausgaben (Summe)"
+              total={report.expenseTotal ?? 0}
+              tone="out"
+              lines={expenseLines}
+              prefix="−"
+            />
+            <ReportBreakdown
+              title="Privat-Abschöpfung (Summe)"
+              total={report.privatSkimTotal ?? 0}
+              tone="privat"
+              lines={privatLines}
+              prefix="+"
+            />
+          </div>
+        )}
 
         <ul className="mt-4 space-y-2 text-sm">
           <li className="flex justify-between border-b border-emerald-900/40 py-1">
-            <span>Vereinskasse</span>
+            <span>Vereinskasse (Saldo)</span>
             <span className={report.kasseDelta >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
               {fmtDelta(report.kasseDelta, true)}
             </span>
           </li>
           <li className="flex justify-between border-b border-emerald-900/40 py-1">
-            <span>Privatvermögen</span>
+            <span>Privatvermögen (Saldo)</span>
             <span className="text-amber-400">{fmtDelta(report.privatDelta, true)}</span>
           </li>
           <li className="flex justify-between border-b border-emerald-900/40 py-1">
@@ -82,6 +121,14 @@ export function OfflineModal() {
               </p>
             )}
           </div>
+        )}
+
+        {calcNotes.length > 0 && (
+          <ul className="mt-3 space-y-1 text-[10px] text-amber-200/75">
+            {calcNotes.map((n) => (
+              <li key={n}>· {n}</li>
+            ))}
+          </ul>
         )}
 
         {report.notes.length > 0 && (

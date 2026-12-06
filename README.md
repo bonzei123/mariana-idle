@@ -50,7 +50,7 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Monatsreport, Tutorial bis CSC #2, Aktenordner-Lore, Scout-Historie
 - Prestige mit Start-Boost (Scout/Grow/PR); optionale Sound-Stings
 - Menü: Speichern / Export / Import / Optionen / Prestige / Komplett-Reset (3× Bestätigung)
-- Offline-Nachrechnung mit Übersicht (gedämpft, Softcap auf Privat-Zinsen)
+- Offline-Nachrechnung mit ausklappbarer Aufschlüsselung (Beiträge/Ausgaben/Privat; Netz-Siphon offline aus, Softcap auf Privat-Zinsen)
 - Skilltree: GmbH, Büro, Cover, Malta, Leadership, Produktion, Cluster, **Akquise**
 - Skill-Tiers nach Mitgliederzahl (~1000er); Manuell-Scout Tier 0, Passiv ab 1000 Mitgl.
 - CSC-Expansion ab 500 Mitgl.; Hallen skalieren, Keller softcapt

@@ -188,6 +188,11 @@ export interface FloatingNumber {
   color: string
 }
 
+export interface MonthlyReportLine {
+  label: string
+  amount: number
+}
+
 export interface OfflineReport {
   elapsedMs: number
   monthsSimulated: number
@@ -200,6 +205,14 @@ export interface OfflineReport {
   scoutFinds: number
   scoutKandidaten: number
   scoutBlocked: number
+  /** Summe über alle Offline-Monatsabschlüsse */
+  feeTotal: number
+  expenseTotal: number
+  privatSkimTotal: number
+  feeLines: MonthlyReportLine[]
+  expenseLines: MonthlyReportLine[]
+  privatLines: MonthlyReportLine[]
+  calcNotes: string[]
   /** Legacy-Felder für alte UI */
   kasseGain: number
   privatGain: number
@@ -236,11 +249,6 @@ export interface ScoutHistoryEntry {
   result: 'hit' | 'miss' | 'blocked'
   name?: string
   kandidat?: boolean
-}
-
-export interface MonthlyReportLine {
-  label: string
-  amount: number
 }
 
 export interface MonthlyReport {
@@ -1117,6 +1125,95 @@ function migrateSave(raw: unknown): GameState | null {
   return merged
 }
 
+type OfflineRollup = {
+  fee: number
+  expenses: number
+  privatSkim: number
+  feeLines: Map<string, number>
+  expenseLines: Map<string, number>
+  privatLines: Map<string, number>
+  calcNotes: Set<string>
+}
+
+/** Ephemeral during simulateOffline – not persisted */
+let activeOfflineRollup: OfflineRollup | null = null
+
+function beginOfflineRollup() {
+  activeOfflineRollup = {
+    fee: 0,
+    expenses: 0,
+    privatSkim: 0,
+    feeLines: new Map(),
+    expenseLines: new Map(),
+    privatLines: new Map(),
+    calcNotes: new Set(),
+  }
+}
+
+function mergeRollupLines(into: Map<string, number>, lines: MonthlyReportLine[]) {
+  for (const line of lines) {
+    into.set(line.label, (into.get(line.label) ?? 0) + line.amount)
+  }
+}
+
+function accumulateOfflineMonth(parts: {
+  fee: number
+  expenses: number
+  privatSkim: number
+  feeLines: MonthlyReportLine[]
+  expenseLines: MonthlyReportLine[]
+  privatLines: MonthlyReportLine[]
+  calcNotes: string[]
+}) {
+  const r = activeOfflineRollup
+  if (!r) return
+  r.fee += parts.fee
+  r.expenses += parts.expenses
+  r.privatSkim += parts.privatSkim
+  mergeRollupLines(r.feeLines, parts.feeLines)
+  mergeRollupLines(r.expenseLines, parts.expenseLines)
+  mergeRollupLines(r.privatLines, parts.privatLines)
+  for (const n of parts.calcNotes) r.calcNotes.add(n)
+}
+
+function finishOfflineRollup(): {
+  feeTotal: number
+  expenseTotal: number
+  privatSkimTotal: number
+  feeLines: MonthlyReportLine[]
+  expenseLines: MonthlyReportLine[]
+  privatLines: MonthlyReportLine[]
+  calcNotes: string[]
+} {
+  const r = activeOfflineRollup
+  activeOfflineRollup = null
+  const sortDesc = (m: Map<string, number>) =>
+    [...m.entries()]
+      .map(([label, amount]) => ({ label, amount }))
+      .filter((l) => Math.abs(l.amount) >= 0.5)
+      .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
+  if (!r) {
+    return {
+      feeTotal: 0,
+      expenseTotal: 0,
+      privatSkimTotal: 0,
+      feeLines: [],
+      expenseLines: [],
+      privatLines: [],
+      calcNotes: [],
+    }
+  }
+  return {
+    feeTotal: r.fee,
+    expenseTotal: r.expenses,
+    privatSkimTotal: r.privatSkim,
+    feeLines: sortDesc(r.feeLines),
+    expenseLines: sortDesc(r.expenseLines),
+    privatLines: sortDesc(r.privatLines),
+    calcNotes: [...r.calcNotes],
+  }
+}
+
 function simulateOffline(state: GameState, elapsedMs: number): GameState {
   const before = {
     kasse: state.vereinKasse,
@@ -1133,6 +1230,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     cscs: state.cscs.map((c) => ({ ...c })),
     npcs: state.npcs.map((n) => ({ ...n })),
   }
+  beginOfflineRollup()
   // 2s-Schritte; Beiträge nach Offline-Monaten abdämpfen (kein Overnight-Mio.)
   const step = 2_000
   const steps = Math.min(Math.floor(elapsedMs / step), Math.floor(MAX_OFFLINE_MS / step))
@@ -1143,9 +1241,10 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     else if (offlineMonths >= RATES.offlineFullFeeMonths) feeMult = RATES.offlineMidFeeMult
     const growMult = offlineGrowYieldMult(offlineMonths)
     const accBefore = s.monthAcc
-    s = applyDelta({ ...s, lastTick: s.lastTick + step }, step, feeMult, growMult)
+    s = applyDelta({ ...s, lastTick: s.lastTick + step }, step, feeMult, growMult, true)
     offlineMonths += Math.floor((accBefore + step) / MONTH_MS)
   }
+  const rollup = finishOfflineRollup()
   // Passiv-Scout nachziehen (Skilltree-Intervall inkl. Tempo-Skill)
   const scoutEnd = Date.now()
   let scoutCursor = s.lastPassiveScoutAt || scoutEnd - elapsedMs
@@ -1241,8 +1340,25 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     membersDelta: c.members - (before.clubs[c.id] ?? 0),
   }))
   notes.unshift(`${monthsSimulated} Spielmonat(e) nachgerechnet`)
-  if (kasseDelta < 0) notes.push('Kasse ist offline geschrumpft (gedämpfte Löhne/Miete)')
-  if (privatDelta > 0) notes.push('Privatvermögen durch Siphon/Holding gestiegen')
+  if (rollup.feeTotal > 0 || rollup.expenseTotal > 0) {
+    notes.push(
+      `Summe: +${formatEuro(rollup.feeTotal)} Beiträge · −${formatEuro(rollup.expenseTotal)} Ausgaben`,
+    )
+  }
+  if (kasseDelta < 0 && privatDelta > 0) {
+    notes.push(
+      'Kasse runter / Privat hoch: Holding, Plattformen & Co. belasten den Verein und schieben an dich',
+    )
+  } else if (kasseDelta < 0) {
+    notes.push('Kasse ist offline geschrumpft (Löhne/Miete/Lager – mit Offline-Schutz)')
+  } else if (privatDelta > 0) {
+    notes.push('Privatvermögen durch Holding/Inkasso gestiegen (Netz-Siphon offline aus)')
+  }
+  if (monthsSimulated > 0 && monthsSimulated <= RATES.offlineFullFeeMonths) {
+    notes.push(
+      `Erste ${RATES.offlineFullFeeMonths} Offline-Monate: volle Beiträge, aber kein Extra-Siphon aus der Kasse`,
+    )
+  }
   if (cannabisDelta > 200) {
     notes.push(
       'Ernte offline gedämpft – ohne Trimm-Crew stoppt Auto-Ernte bei Roh-Stau',
@@ -1272,6 +1388,13 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     scoutFinds,
     scoutKandidaten,
     scoutBlocked,
+    feeTotal: rollup.feeTotal,
+    expenseTotal: rollup.expenseTotal,
+    privatSkimTotal: rollup.privatSkimTotal,
+    feeLines: rollup.feeLines,
+    expenseLines: rollup.expenseLines,
+    privatLines: rollup.privatLines,
+    calcNotes: rollup.calcNotes,
     kasseGain: Math.max(0, kasseDelta),
     privatGain: Math.max(0, privatDelta),
     membersGain: Math.max(0, membersDelta),
@@ -1354,6 +1477,7 @@ function applyDelta(
   dtMs: number,
   feeMult = 1,
   growYieldMult = 1,
+  offline = false,
 ): GameState {
   if (dtMs <= 0) return state
   let s: GameState = {
@@ -1363,7 +1487,8 @@ function applyDelta(
     cscs: state.cscs.map((c) => ({ ...c })),
     npcs: state.npcs.map((n) => ({ ...n })),
   }
-  const offlineDamp = feeMult < 0.999
+  /** Offline-Session ODER gedämpfte Fees: AFK-Schutz (Siphon/Trust/…) */
+  const offlineDamp = offline || feeMult < 0.999
   /** Offline: Vertrauenszerfall mit Beiträgen dämpfen (sonst Nacht = 0 Vertrauen) */
   const trustDecayMult = offlineDamp ? Math.max(0.06, feeMult * 0.35) : 1
 
@@ -1505,7 +1630,7 @@ function applyDelta(
   // Monthly settlement when monthAcc crosses threshold
   while (s.monthAcc >= MONTH_MS) {
     s.monthAcc -= MONTH_MS
-    s = settleMonth(s, feeMult)
+    s = settleMonth(s, feeMult, offline)
   }
 
   // Continuous soft drain of trust
@@ -1646,7 +1771,7 @@ function syncUnlockedAchievements(state: GameState, opts?: { silent?: boolean })
   return s
 }
 
-function settleMonth(state: GameState, feeMult = 1): GameState {
+function settleMonth(state: GameState, feeMult = 1, offline = false): GameState {
   let s: GameState = {
     ...state,
     staff: { ...state.staff },
@@ -1654,8 +1779,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     cscs: state.cscs.map((c) => ({ ...c })),
     npcs: state.npcs.map((n) => ({ ...n })),
   }
-  /** Offline-Dämpfung: Ausgaben/Lager/Siphon mit Beiträgen koppeln */
-  const offlineDamp = feeMult < 0.999
+  /** Offline-Session: Schutz auch in den ersten Full-Fee-Monaten (kein Netz-Siphon) */
+  const offlineDamp = offline || feeMult < 0.999
   const skimMult = offlineDamp ? Math.max(0.05, feeMult) : 1
 
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
@@ -2238,9 +2363,19 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   // Meilenstein-Lore
   s = unlockLore(s, loreIdsForRefs('milestone', s.claimedMilestones))
 
-  if (!offlineDamp) {
+  const privatSkim = Math.max(0, s.privatVermoegen - privatBefore)
+  if (offline) {
+    accumulateOfflineMonth({
+      fee,
+      expenses,
+      privatSkim,
+      feeLines,
+      expenseLines,
+      privatLines,
+      calcNotes,
+    })
+  } else if (!offlineDamp) {
     s.monthsPlayed = (s.monthsPlayed ?? 0) + 1
-    const privatSkim = Math.max(0, s.privatVermoegen - privatBefore)
     if (privatSkim > 50) monthHighlights.unshift(`Privat +${privatSkim.toFixed(0)} €`)
     if (s.verdacht >= RATES.verdachtWarnAt) monthHighlights.push(`StA ${s.verdacht.toFixed(0)}%`)
     const sortDesc = (lines: MonthlyReportLine[]) =>
