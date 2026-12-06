@@ -192,7 +192,10 @@ export function ExpansionTab() {
               </div>
               <div className="mt-1 space-y-0.5 text-xs">
                 {c.manager === 'player' && (
-                  <div className="text-emerald-300">Leitung: du – Vorstand einsetzbar</div>
+                  <div className="text-emerald-300">
+                    Leitung: du. Vorstand lohnt: mehr passives Wachstum, Auto-Personal,
+                    Siphon (hohe Linientreue), +Vertrauen/Mon – du tippst Akquise trotzdem.
+                  </div>
                 )}
                 {c.hasStrohmann && <div className="text-purple-300">Strohmann aktiv</div>}
                 {c.manager === 'loyal' && assigned && (

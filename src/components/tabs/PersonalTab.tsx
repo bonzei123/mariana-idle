@@ -103,7 +103,7 @@ export function PersonalTab() {
         <SectionTitle
           as="h2"
           title="Personal"
-          help={`Mitglieder-NPCs arbeiten ehrenamtlich (kein Lohn). Nur Scheinverträge unten kosten Monatslöhne. „Als Vorstand einsetzen“ = bestehender CSC. Neuen CSC gründen braucht das seltene Trait „Vorstandskandidat“ → Expansion.`}
+          help={`Mitglieder-NPCs ehrenamtlich (kein Lohn). Scheinverträge kosten. Vorstand einsetzen (auch Starter): passives Mitgl.-Wachstum, Auto-Zuweisung Idle→Rollen, Siphon je Linientreue, +Vertrauen/Mon. Gründung braucht Vorstandskandidat → Expansion.`}
         />
       </div>
 

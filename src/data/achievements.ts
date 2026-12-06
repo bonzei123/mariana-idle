@@ -308,23 +308,23 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'token_sermon',
     title: 'Token-Predigt Any%',
-    description: 'Kaufe „Tokens sind kein Geld ×2“ und erreiche PR-Barometer 60.',
+    description: 'Kaufe „Tokens sind kein Geld ×2“ und halte PR-Schild aktiv (Barometer ≥ 40).',
     category: 'hidden',
     hidden: true,
-    check: (s) => s.shadyOwned.includes('tokenupsell') && s.prBarometer >= 60,
+    check: (s) => s.shadyOwned.includes('tokenupsell') && s.prBarometer >= 40,
   },
   {
     id: 'mute_meta',
     title: 'Mute-Button Governance',
-    description: 'Erreiche KI-Ops und Shady-Level 40.',
+    description: 'KI-Ops + KI-Leitung an mindestens einem CSC (Combo, kein reines Level-Ziel).',
     category: 'hidden',
     hidden: true,
-    check: (s) => s.shadyOwned.includes('lead_ki_ops') && s.shadyLevel >= 40,
+    check: (s) => s.shadyOwned.includes('lead_ki_ops') && s.hasKiLeitung,
   },
   {
     id: 'adac_180',
     title: 'Nils’ Pannenhilfe fürs Reich',
-    description: `ADAC für Cannabis + ${MAX_VEREINE}/${MAX_VEREINE} Vereine. Havarie? Folie sagt „Service.“`,
+    description: `ADAC für Cannabis + ${MAX_VEREINE} Vereine (Combo: Skill und Cap, kein Doppel von „Zellen-Reich“ allein).`,
     category: 'hidden',
     hidden: true,
     check: (s) => s.shadyOwned.includes('cannabis_adac') && s.cscCount >= MAX_VEREINE,
@@ -333,12 +333,33 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'ever_10m',
     title: 'Nils’ Blutkreislauf (Lifetime)',
     description:
-      'Jemals 10 Mio € privat angesammelt – auch nach Prestige. Der Siphon vergisst nichts.',
+      'Jemals 100 Mio € privat angesammelt – auch nach Prestige. Absichtlich höher als die 10-Mio-Momentaufnahme.',
     category: 'hidden',
     hidden: true,
-    check: (s) => s.totalPrivatEver >= 10_000_000,
+    check: (s) => s.totalPrivatEver >= 100_000_000,
   },
 ]
+
+/** Pro Sparte: freigeschaltete + höchstens ein nächstes „???“. */
+export function revealCategoryAchievements(
+  category: AchievementCategory,
+  unlockedIds: string[],
+): {
+  shown: { def: AchievementDef; unlocked: boolean }[]
+  done: number
+  total: number
+} {
+  const items = ACHIEVEMENTS.filter((a) => a.category === category)
+  const have = new Set(unlockedIds)
+  const unlocked = items.filter((a) => have.has(a.id))
+  const next = items.find((a) => !have.has(a.id)) ?? null
+  const shown: { def: AchievementDef; unlocked: boolean }[] = unlocked.map((def) => ({
+    def,
+    unlocked: true,
+  }))
+  if (next) shown.push({ def: next, unlocked: false })
+  return { shown, done: unlocked.length, total: items.length }
+}
 
 export const ACHIEVEMENT_CATEGORY_LABEL: Record<AchievementCategory, string> = {
   lager: 'Lager',
