@@ -21,10 +21,10 @@ export const NPC_ROLES: NpcRoleDef[] = [
     id: 'vorstand',
     label: 'Vorstand',
     description:
-      'Nur NPCs mit Trait „Vorstandskandidat“ dürfen einen neuen CSC eröffnen. Linientreue → Privat, Geist → Vereinswachstum.',
+      'Ehrenamt. Neuen CSC nur mit Trait „Vorstandskandidat“; bestehende Clubs reichen hohe Linientreue. Linientreue → Privat, Geist → Wachstum.',
     primary: ['linientreue', 'geistig'],
     maxSlots: 180,
-    wageMult: 1.5,
+    wageMult: 0,
   },
   {
     id: 'anbau',
@@ -33,7 +33,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
       'Körperlich: Zelte, Schimmel – und Auto-Ernte der reifen Pflanzen → Roh-Vorrat.',
     primary: ['koerperlich'],
     maxSlots: 12,
-    wageMult: 1.1,
+    wageMult: 0,
   },
   {
     id: 'ernte',
@@ -42,7 +42,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
       'Körperlich + Intelligenz: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen.',
     primary: ['koerperlich', 'geistig'],
     maxSlots: 10,
-    wageMult: 1.15,
+    wageMult: 0,
   },
   {
     id: 'ausgabe',
@@ -50,7 +50,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
     description: 'Intelligenz sehr wichtig – Gramm, Tokens, Wartelisten und „Behördenlogik“ rechnen.',
     primary: ['geistig'],
     maxSlots: 10,
-    wageMult: 1.2,
+    wageMult: 0,
   },
 ]
 

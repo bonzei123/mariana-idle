@@ -2,6 +2,7 @@
 
 import { RATES, TABS, type TabId } from '../data/gameConfig'
 import {
+  rosterSkillExtraSlots,
   staffSlotsForMembers,
   usedStaffSlotsOnCsc,
   type ClubLike,
@@ -62,7 +63,10 @@ export function computeTabAlerts(s: AlertState): Partial<Record<TabId, true>> {
         s.cscs.find((c) => c.id === s.activeCscId) ?? s.cscs[0]
       if (active) {
         const used = usedStaffSlotsOnCsc(s.npcs, active.id)
-        const cap = staffSlotsForMembers(active.members)
+        const cap = staffSlotsForMembers(
+          active.members,
+          rosterSkillExtraSlots(s.shadyOwned),
+        )
         const cdOk = (s.cooldowns.manualScout ?? 0) <= now
         if (used < cap && cdOk) out.personal = true
       }

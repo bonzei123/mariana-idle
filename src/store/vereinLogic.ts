@@ -83,15 +83,27 @@ export function vorstandGrowthBonus(npc: NpcLike | undefined): number {
   return Math.floor(1 + geist * 4 + treue * 1)
 }
 
-/** Mitarbeiter-Slots eines CSC anhand der Mitgliederzahl. */
-export function staffSlotsForMembers(members: number): number {
-  const raw =
-    RATES.staffSlotsBase + Math.floor(Math.max(0, members) / RATES.staffSlotsPerMembers)
-  return clamp(raw, RATES.staffSlotsBase, RATES.staffSlotsMaxPerCsc)
+/** Extra Roster-Slots durch Skills (z. B. lead_roster). */
+export function rosterSkillExtraSlots(shadyOwned: string[] = []): number {
+  return shadyOwned.includes('lead_roster') ? 2 : 0
 }
 
-export function totalStaffSlots(cscs: ClubLike[]): number {
-  return cscs.reduce((sum, c) => sum + staffSlotsForMembers(c.members), 0)
+/** Mitarbeiter-Slots eines CSC anhand der Mitgliederzahl. */
+export function staffSlotsForMembers(members: number, extraSlots = 0): number {
+  const raw =
+    RATES.staffSlotsBase +
+    Math.floor(Math.max(0, members) / RATES.staffSlotsPerMembers) +
+    Math.max(0, extraSlots)
+  return clamp(
+    raw,
+    RATES.staffSlotsBase,
+    RATES.staffSlotsMaxPerCsc + Math.max(0, extraSlots),
+  )
+}
+
+export function totalStaffSlots(cscs: ClubLike[], shadyOwned: string[] = []): number {
+  const extra = rosterSkillExtraSlots(shadyOwned)
+  return cscs.reduce((sum, c) => sum + staffSlotsForMembers(c.members, extra), 0)
 }
 
 /** Scout-/Stellen-NPCs (Vorstand zählt nicht als Mitarbeiter-Slot). */
@@ -111,10 +123,15 @@ export function freeStaffSlotsOnCsc(
   cscs: ClubLike[],
   npcs: { role: string; assignedCscId: string | null }[],
   cscId: string,
+  shadyOwned: string[] = [],
 ): number {
   const club = cscs.find((c) => c.id === cscId)
   if (!club) return 0
-  return Math.max(0, staffSlotsForMembers(club.members) - usedStaffSlotsOnCsc(npcs, cscId))
+  const extra = rosterSkillExtraSlots(shadyOwned)
+  return Math.max(
+    0,
+    staffSlotsForMembers(club.members, extra) - usedStaffSlotsOnCsc(npcs, cscId),
+  )
 }
 
 /** @deprecated Summe nur noch für UI-Übersicht */
@@ -129,13 +146,19 @@ export function pickScoutTargetCsc<T extends ClubLike>(
   cscs: T[],
   npcs: { role: string; assignedCscId: string | null }[],
   preferredId?: string,
+  shadyOwned: string[] = [],
 ): T | undefined {
   const ranked = cscs
-    .filter((c) => clubCanOperate(c) && freeStaffSlotsOnCsc(cscs, npcs, c.id) > 0)
+    .filter(
+      (c) => clubCanOperate(c) && freeStaffSlotsOnCsc(cscs, npcs, c.id, shadyOwned) > 0,
+    )
     .sort((a, b) => {
       if (preferredId && a.id === preferredId) return -1
       if (preferredId && b.id === preferredId) return 1
-      return freeStaffSlotsOnCsc(cscs, npcs, b.id) - freeStaffSlotsOnCsc(cscs, npcs, a.id)
+      return (
+        freeStaffSlotsOnCsc(cscs, npcs, b.id, shadyOwned) -
+        freeStaffSlotsOnCsc(cscs, npcs, a.id, shadyOwned)
+      )
     })
   return ranked[0]
 }

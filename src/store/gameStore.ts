@@ -94,6 +94,7 @@ import {
   getActiveClub,
   pickRandomOperableClub,
   pickScoutTargetCsc,
+  rosterSkillExtraSlots,
   staffSlotsForMembers,
   stripLegacyHq,
   syncMitgliederFromClubs,
@@ -108,6 +109,7 @@ import {
 export {
   clampCscMembers,
   freeStaffSlotsOnCsc,
+  rosterSkillExtraSlots,
   staffSlotsForMembers,
   totalStaffSlots,
   usedStaffSlots,
@@ -539,7 +541,10 @@ function spawnScoutNpc(
   now: number,
   target: { id: string; name: string; members: number },
 ): { s: GameState; npc: MemberNpc; caps: number; used: number } {
-  const caps = staffSlotsForMembers(target.members)
+  const caps = staffSlotsForMembers(
+    target.members,
+    rosterSkillExtraSlots(s.shadyOwned),
+  )
   const used = usedStaffSlotsOnCsc(s.npcs, target.id)
   const kandidatChance = hasShady(s, 'scout_radar')
     ? Math.min(0.35, RATES.vorstandKandidatChance * RATES.scoutRadarKandidatMult)
@@ -568,7 +573,7 @@ function spawnScoutNpc(
 function tryPassiveScout(s: GameState, now: number): GameState {
   // Passiv nur mit auto_scout
   if (!hasShady(s, 'auto_scout')) return s
-  const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId)
+  const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId, s.shadyOwned)
   if (!target) {
     if (now - s.lastPassiveScoutAt >= effectiveScoutIntervalMs(s)) {
       s.lastPassiveScoutAt = now
@@ -672,7 +677,7 @@ function autoManageCscStaff(s: GameState): GameState {
   for (const c of s.cscs) {
     const hasVorstand = c.manager === 'loyal' || c.manager === 'ki' || !!c.managerNpcId
     if (!hasVorstand || c.manager === 'player') continue
-    let free = freeStaffSlotsOnCsc(s.cscs, npcs, c.id)
+    let free = freeStaffSlotsOnCsc(s.cscs, npcs, c.id, s.shadyOwned)
     if (free <= 0) continue
     const idle = npcs
       .filter(
@@ -1007,7 +1012,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     if (scoutCursor + interval > scoutEnd) break
     scoutCursor += interval
     const beforeCount = s.npcs.length
-    const beforeCaps = totalStaffSlots(s.cscs)
+    const beforeCaps = totalStaffSlots(s.cscs, s.shadyOwned)
     const beforeUsed = usedStaffSlots(s.npcs)
     s = tryPassiveScout({ ...s, lastPassiveScoutAt: scoutCursor - interval }, scoutCursor)
     if (s.npcs.length > beforeCount) {
@@ -1240,6 +1245,7 @@ function applyDelta(
     RATES.growSpeedMult
   if (hasShady(s, 'grow_led')) growSpeed *= 1.12
   if (hasShady(s, 'prod_holding')) growSpeed *= 1.08
+  if (hasShady(s, 'schichtplan')) growSpeed *= 1.05
   const strainMap = Object.fromEntries(STRAINS.map((x) => [x.id, x])) as Record<
     StrainId,
     (typeof STRAINS)[0]
@@ -1510,28 +1516,11 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     expenses += s.staff[def.id] * def.wageMonat
   }
 
-  // CSC manager wages (HQ/player kostenlos)
-  let loyalWage = RATES.cscLoyalWageMonat
+  // Nur KI-Leitung kostet (kein Mitglied). Menschliche Vorstände/NPCs = Ehrenamt, 0 €.
   let kiWage = RATES.cscKiWageMonat
-  if (hasShady(s, 'lead_loyal_train')) loyalWage *= 0.8
-  if (hasShady(s, 'lead_playbook')) loyalWage *= 0.75
   if (hasShady(s, 'lead_ki_swarm')) kiWage *= 0.75
   for (const c of s.cscs) {
-    if (c.manager === 'loyal') expenses += loyalWage
     if (c.manager === 'ki') expenses += kiWage
-  }
-
-  // NPC wages (Mitglieder auf Stellen)
-  let npcWageMult = hasShady(s, 'lead_roster') ? 0.85 : 1
-  if (hasShady(s, 'schichtplan')) npcWageMult *= 0.92
-  if (hasShady(s, 'gemeinschaftskueche')) npcWageMult *= 0.92
-  for (const n of s.npcs) {
-    if (n.role === 'idle') continue
-    const def = NPC_ROLES.find((r) => r.id === n.role)
-    const mult = def?.wageMult ?? 1
-    const vorstandDiscount =
-      n.role === 'vorstand' ? 1 - Math.max(0, (n.linientreue - 40) / 250) : 1
-    expenses += RATES.npcWageBase * mult * vorstandDiscount * npcWageMult
   }
 
   const cells = clusterCellCount(s.shadyOwned)
@@ -2428,7 +2417,7 @@ export const useGameStore = create<Store>((set, get) => ({
       set({ uiToast: makeToast(`Scout-Cooldown: noch ${left}s`, 'warn') })
       return
     }
-    const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId)
+    const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId, s.shadyOwned)
     if (!target) {
       set({
         cooldowns: { ...s.cooldowns, manualScout: now + RATES.manualScoutCooldownMs },
@@ -2625,13 +2614,40 @@ export const useGameStore = create<Store>((set, get) => ({
       })
       return
     }
-    if (s.cscs.length >= MAX_VEREINE) return
-    if (s.vereinKasse < RATES.branchFoundCost) return
-    if (s.strukturPunkte < RATES.branchStrukturCost) return
+    if (s.cscs.length >= MAX_VEREINE) {
+      set({ uiToast: makeToast(`Maximum ${MAX_VEREINE} CSCs erreicht.`, 'warn') })
+      return
+    }
+    if (s.vereinKasse < RATES.branchFoundCost) {
+      set({
+        uiToast: makeToast(
+          `Gründung kostet ${formatEuro(RATES.branchFoundCost)} Vereinskasse.`,
+          'warn',
+        ),
+      })
+      return
+    }
+    if (s.strukturPunkte < RATES.branchStrukturCost) {
+      set({
+        uiToast: makeToast(
+          `Noch ${RATES.branchStrukturCost - s.strukturPunkte} Struktur-Punkte fehlen.`,
+          'warn',
+        ),
+      })
+      return
+    }
     const candidate = s.npcs
       .filter((n) => n.role === 'idle' && isVorstandKandidat(n))
       .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))[0]
-    if (!candidate) return
+    if (!candidate) {
+      set({
+        uiToast: makeToast(
+          'Kein freier Vorstandskandidat. „Als Vorstand einsetzen“ reicht nicht – Trait beim Scouten nötig (~selten).',
+          'warn',
+        ),
+      })
+      return
+    }
 
     const slot = getBranchSlot(s.cscs.length)
     const club: CscClub = {
@@ -3222,7 +3238,11 @@ export const useGameStore = create<Store>((set, get) => ({
         npc.role === role && npc.assignedCscId === assignedCscId
       const alreadyOnCsc = npc.assignedCscId === assignedCscId
       // Schon im Roster dieses CSC (z.B. Idle) → kein Extra-Slot nötig
-      if (!sameSpot && !alreadyOnCsc && freeStaffSlotsOnCsc(cscs, s.npcs, assignedCscId) <= 0) {
+      if (
+        !sameSpot &&
+        !alreadyOnCsc &&
+        freeStaffSlotsOnCsc(cscs, s.npcs, assignedCscId, s.shadyOwned) <= 0
+      ) {
         set({
           uiToast: makeToast(
             `Keine freien Slots bei ${targetClub?.name ?? 'CSC'}. Wegschicken oder CSC wachsen lassen.`,

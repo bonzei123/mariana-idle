@@ -8,7 +8,7 @@ import {
   clusterRentMult,
   type StaffId,
 } from '../data/gameConfig'
-import { NPC_ROLES, type NpcRole } from '../data/npcConfig'
+import { type NpcRole } from '../data/npcConfig'
 import { type SeasonId } from '../data/systemsConfig'
 import { getSeason, milestoneIncomeBonus } from './systemsLogic'
 import { totalEmpireMembers, type ClubLike } from './vereinLogic'
@@ -119,40 +119,15 @@ export function computeMonthlyForecast(state: ForecastState): MonthlyForecast {
     lines.push({ label: `Scheinvertrag: ${def.name} ×${n}`, amount: w, side: 'out' })
   }
 
-  let loyalWage = RATES.cscLoyalWageMonat
+  // NPCs/menschliche Vorstände: kein Lohn. Nur KI-Leitung (+ Scheinverträge oben).
   let kiWage = RATES.cscKiWageMonat
-  if (hasShady(state, 'lead_loyal_train')) loyalWage *= 0.8
-  if (hasShady(state, 'lead_playbook')) loyalWage *= 0.75
   if (hasShady(state, 'lead_ki_swarm')) kiWage *= 0.75
-  let loyalN = 0
   let kiN = 0
   for (const c of state.cscs) {
-    if (c.manager === 'loyal') loyalN += 1
     if (c.manager === 'ki') kiN += 1
-  }
-  if (loyalN > 0) {
-    lines.push({ label: `Vorstände ×${loyalN}`, amount: loyalN * loyalWage, side: 'out' })
   }
   if (kiN > 0) {
     lines.push({ label: `KI-Leitung ×${kiN}`, amount: kiN * kiWage, side: 'out' })
-  }
-
-  let npcWageMult = hasShady(state, 'lead_roster') ? 0.85 : 1
-  if (hasShady(state, 'schichtplan')) npcWageMult *= 0.92
-  if (hasShady(state, 'gemeinschaftskueche')) npcWageMult *= 0.92
-  let npcWages = 0
-  let npcActive = 0
-  for (const n of state.npcs) {
-    if (n.role === 'idle') continue
-    const def = NPC_ROLES.find((r) => r.id === n.role)
-    const mult = def?.wageMult ?? 1
-    const vorstandDiscount =
-      n.role === 'vorstand' ? 1 - Math.max(0, (n.linientreue - 40) / 250) : 1
-    npcWages += RATES.npcWageBase * mult * vorstandDiscount * npcWageMult
-    npcActive += 1
-  }
-  if (npcActive > 0) {
-    lines.push({ label: `NPC-Löhne ×${npcActive}`, amount: npcWages, side: 'out' })
   }
 
   const cells = clusterCellCount(state.shadyOwned)

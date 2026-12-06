@@ -168,7 +168,8 @@ export const RATES = {
   strohmannCost: 3_500,
   strohmannSiphonRate: 0.02,
   /** Chance beim Scout auf Trait „Vorstandskandidat“ */
-  vorstandKandidatChance: 0.055,
+  /** Seltenes Trait nur für neuen CSC – nicht dasselbe wie „Vorstand einsetzen“. */
+  vorstandKandidatChance: 0.09,
   /** Legacy / ungenutzt – Gründung läuft über branchFoundCost */
   cscUnlockPrivat: 250_000,
   cscBaseFoundCost: 120_000,
@@ -1322,7 +1323,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'e',
     name: 'Ehrenamtlicher Schichtplan',
     description:
-      'NPC-Löhne −8 %. Excel heißt „Ehrenamt“, die Stunden sind trotzdem echt.',
+      'Mitglieder helfen unbezahlt (+Wachstum). Excel heißt „Ehrenamt“, die Stunden sind trotzdem echt.',
     cost: 16_000,
     shadyPoints: 1,
     tier: 0,
@@ -1333,7 +1334,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'e',
     name: 'Personalakte digital',
     description:
-      'NPC-Löhne −15 %. Gehaltsfolie leak: „angemessen trotz Liquiditätsengpass.“',
+      '+2 Roster-Slots / CSC. Gehaltsfolie leak: „angemessen trotz Liquiditätsengpass“ – Mitgliede kriegen eh nichts.',
     cost: 70_000,
     requires: ['lead_playbook'],
     shadyPoints: 1,
@@ -1345,7 +1346,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'e',
     name: 'Linientreue-Schulung',
     description:
-      'Loyal-Vorstände −20 % Kosten, +Vertrauen. Wer die GmbH-Folie hinterfragt, fliegt aus dem Voice.',
+      'Loyal-Vorstände −20 % Einsetz-Kosten, +Vertrauen. Wer die GmbH-Folie hinterfragt, fliegt aus dem Voice.',
     cost: 140_000,
     requires: ['lead_playbook'],
     shadyPoints: 2,
@@ -1617,7 +1618,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'g',
     name: 'Gemeinschaftsküche',
     description:
-      'Mikrowelle + Mini-Stammtisch zwischen Zellen: +Vertrauen/Monat, NPC-Löhne −8 %.',
+      'Mikrowelle + Mini-Stammtisch zwischen Zellen: +Vertrauen/Monat. Lohn gibt’s eh nicht.',
     cost: 48_000,
     requires: ['cluster_1'],
     shadyPoints: 2,

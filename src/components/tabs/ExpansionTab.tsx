@@ -7,7 +7,11 @@ import {
 } from '../../data/gameConfig'
 import { isVorstandKandidat, isVorstandSuitable, npcFitness } from '../../data/npcConfig'
 import { RIVAL_RATES } from '../../data/systemsConfig'
-import { staffSlotsForMembers, useGameStore } from '../../store/gameStore'
+import {
+  rosterSkillExtraSlots,
+  staffSlotsForMembers,
+  useGameStore,
+} from '../../store/gameStore'
 import { clubCanOperate } from '../../store/vereinLogic'
 import { SectionTitle } from '../SectionTitle'
 
@@ -37,6 +41,17 @@ export function ExpansionTab() {
     strukturPunkte >= RATES.branchStrukturCost &&
     kandidaten.length > 0
 
+  const foundBlockReason =
+    kandidaten.length === 0
+      ? 'Kein freier Vorstandskandidat (seltenes Scout-Trait) – „Vorstand einsetzen“ an bestehendem CSC reicht nicht'
+      : vereinKasse < RATES.branchFoundCost
+        ? `Kasse zu knapp (braucht ${formatEuro(RATES.branchFoundCost)})`
+        : strukturPunkte < RATES.branchStrukturCost
+          ? `Struktur-Punkte fehlen (${strukturPunkte}/${RATES.branchStrukturCost})`
+          : cscs.length >= MAX_VEREINE
+            ? 'Maximum erreicht'
+            : undefined
+
   const strohmannReady =
     shadyOwned.includes('strohmann_skill') || shadyOwned.includes('kontovollmacht')
   const kiReady = shadyOwned.includes('lead_ki_core')
@@ -47,7 +62,7 @@ export function ExpansionTab() {
         <SectionTitle
           as="h2"
           title={`CSCs · bis ${MAX_VEREINE}`}
-          help="Expansion ab 500 Imperiums-Mitgliedern. Neue CSCs brauchen einen freien Vorstandskandidaten (manuelles Scouting, Büro Tier 0). Passiv-Scout ab 1000. Cluster-Skills lassen mehrere CSCs eine Halle teilen."
+          help="Neuen CSC gründen braucht einen freien Vorstandskandidaten (seltenes Trait beim Scouten, ~9 %). „Als Vorstand einsetzen“ an einem bestehenden CSC geht schon mit hoher Linientreue – das ist etwas anderes und gründet keinen Club."
         />
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-200">
@@ -63,18 +78,17 @@ export function ExpansionTab() {
           className="btn btn-primary mt-3 text-sm"
           disabled={!canFound}
           onClick={() => foundBranch()}
-          title={
-            kandidaten.length === 0
-              ? 'Kein freier Vorstandskandidat – weiter scouten'
-              : undefined
-          }
+          title={foundBlockReason}
         >
           Neuen CSC gründen ({formatEuro(RATES.branchFoundCost)} + {RATES.branchStrukturCost} SP)
         </button>
+        {foundBlockReason && (
+          <p className="mt-2 text-[11px] text-amber-200/80">{foundBlockReason}</p>
+        )}
         {kandidaten.length === 0 && (
-          <p className="mt-2 text-[11px] text-amber-200/80">
-            Kein Vorstandskandidat. Scouting nur im Skilltree (Büro → Mitglieder-Scouting) –
-            danach passiv (~5 Min). Roster und Zuweisung liegen unter Personal.
+          <p className="mt-2 text-[11px] text-emerald-200/65">
+            Weiter scouten (Personal / Skilltree Büro). Normale NPCs mit genug Linientreue können
+            nur bestehende CSCs leiten – nicht neu gründen.
           </p>
         )}
         {kandidaten.length > 0 && (
@@ -171,7 +185,7 @@ export function ExpansionTab() {
                     (n) => n.role !== 'vorstand' && n.assignedCscId === c.id,
                   ).length
                 }
-                /{staffSlotsForMembers(c.members)}
+                /{staffSlotsForMembers(c.members, rosterSkillExtraSlots(shadyOwned))}
                 {c.manager === 'loyal' || c.manager === 'ki'
                   ? ' · Vorstand managt'
                   : ''}

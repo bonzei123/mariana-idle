@@ -16,6 +16,7 @@ import {
   type NpcRole,
 } from '../../data/npcConfig'
 import {
+  rosterSkillExtraSlots,
   staffSlotsForMembers,
   usedStaffSlotsOnCsc,
   useGameStore,
@@ -83,7 +84,10 @@ export function PersonalTab() {
 
   const activeClub = cscs.find((c) => c.id === activeCscId) ?? cscs[0]
   const clubNpcs = npcs.filter((n) => n.assignedCscId === activeClub?.id)
-  const totalSlots = activeClub ? staffSlotsForMembers(activeClub.members) : 0
+  const rosterExtra = rosterSkillExtraSlots(shadyOwned)
+  const totalSlots = activeClub
+    ? staffSlotsForMembers(activeClub.members, rosterExtra)
+    : 0
   const usedSlots = activeClub ? usedStaffSlotsOnCsc(npcs, activeClub.id) : 0
   const slotsFull = usedSlots >= totalSlots
 
@@ -99,7 +103,7 @@ export function PersonalTab() {
         <SectionTitle
           as="h2"
           title="Personal"
-          help={`NPCs gehören zu einem CSC (aktuell: ${activeClub?.name ?? '—'}). Max. ${MAX_MEMBERS_PER_CSC} Mitgl./CSC. Vorstand weist Idle zu. Wegschicken: Abfindung ${formatEuro(RATES.scoutDismissSeveranceBase)}+, StA +${RATES.scoutDismissVerdachtHit}, Vertr. −${RATES.scoutDismissTrustHit}.`}
+          help={`Mitglieder-NPCs arbeiten ehrenamtlich (kein Lohn). Nur Scheinverträge unten kosten Monatslöhne. „Als Vorstand einsetzen“ = bestehender CSC. Neuen CSC gründen braucht das seltene Trait „Vorstandskandidat“ → Expansion.`}
         />
       </div>
 
@@ -115,7 +119,7 @@ export function PersonalTab() {
         </p>
         <ul className="mt-2 space-y-1 text-xs text-emerald-200/75">
           {cscs.map((c) => {
-            const cap = staffSlotsForMembers(c.members)
+            const cap = staffSlotsForMembers(c.members, rosterExtra)
             const used = usedStaffSlotsOnCsc(npcs, c.id)
             const active = c.id === activeCscId
             return (
@@ -208,8 +212,11 @@ export function PersonalTab() {
       <div className="card border-pink-900/40 p-4">
         <h3 className="font-display font-bold text-pink-200">Vorstandskandidaten</h3>
         <p className="mt-1 text-xs text-emerald-200/65">
-          Frei: {kandidaten.length}. Trait selten (~
-          {(RATES.vorstandKandidatChance * 100).toFixed(0)} %). Für neuen CSC → Expansion.
+          Frei: {kandidaten.length}. Seltenes Scout-Trait (~
+          {(RATES.vorstandKandidatChance * 100).toFixed(0)} %) – nur die dürfen einen{' '}
+          <em>neuen</em> CSC gründen. Viele NPCs mit Linientreue ≥{RATES.vorstandMinLinientreue}{' '}
+          sind nur „geeignet“ für bestehende Clubs (Button „Als Vorstand einsetzen“) – das ist
+          kein Gründungs-Trait.
         </p>
         {kandidaten.length > 0 ? (
           <ul className="mt-2 space-y-1 text-xs text-pink-200/80">
@@ -222,7 +229,7 @@ export function PersonalTab() {
         ) : (
           <p className="mt-2 text-[11px] text-amber-200/70">
             {manualUnlocked
-              ? 'Noch keiner – manuell scouten (langer CD).'
+              ? 'Noch keiner – weiter scouten. Geeignet ≠ Kandidat.'
               : 'Zuerst manuelles Scouting im Skilltree freischalten.'}
           </p>
         )}
@@ -268,6 +275,7 @@ export function PersonalTab() {
         )}
         {clubNpcs.map((n) => {
           const kandidat = isVorstandKandidat(n)
+          const geeignet = !kandidat && isVorstandSuitable(n)
           const isVorstand = n.role === 'vorstand'
           return (
             <div
@@ -284,13 +292,24 @@ export function PersonalTab() {
                     {n.assignedCscId
                       ? ` · ${cscs.find((c) => c.id === n.assignedCscId)?.name ?? n.assignedCscId}`
                       : ''}
+                    {' · kein Lohn'}
                   </div>
                 </div>
-                {kandidat && !isVorstand && (
-                  <span className="rounded border border-pink-600 px-1.5 py-0.5 text-[9px] text-pink-200">
-                    Vorstandskandidat
-                  </span>
-                )}
+                <div className="flex flex-col items-end gap-1">
+                  {kandidat && !isVorstand && (
+                    <span className="rounded border border-pink-600 px-1.5 py-0.5 text-[9px] text-pink-200">
+                      Vorstandskandidat
+                    </span>
+                  )}
+                  {geeignet && n.role === 'idle' && (
+                    <span
+                      className="rounded border border-emerald-700/60 px-1.5 py-0.5 text-[9px] text-emerald-300/80"
+                      title="Kann bestehenden CSC leiten – nicht neu gründen"
+                    >
+                      Geeignet (kein Gründer)
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="mt-3 space-y-1.5">
                 <StatBar label="Körperlich" value={n.koerperlich} color="#34d399" />
@@ -337,9 +356,12 @@ export function PersonalTab() {
                       className="btn btn-primary text-[10px] px-2 py-1"
                       onClick={() => setCscManager(activeClub.id, 'loyal', n.id)}
                       title={
-                        activeClub.manager === 'player'
-                          ? `Starter-CSC: ${formatEuro(Math.floor(RATES.cscLoyalCost * 0.5))}`
-                          : formatEuro(RATES.cscLoyalCost)
+                        (kandidat
+                          ? 'Bestehenden CSC leiten (gründen → Expansion). '
+                          : 'Nur bestehender CSC – kein Gründer-Trait. ') +
+                        (activeClub.manager === 'player'
+                          ? `Starter: ${formatEuro(Math.floor(RATES.cscLoyalCost * 0.5))}`
+                          : formatEuro(RATES.cscLoyalCost))
                       }
                     >
                       Als Vorstand einsetzen
@@ -350,6 +372,7 @@ export function PersonalTab() {
                     type="button"
                     className="btn btn-haze text-[10px] px-2 py-1"
                     onClick={() => setTab('expansion')}
+                    title="Neuen CSC gründen (braucht dieses Trait)"
                   >
                     CSC gründen…
                   </button>
