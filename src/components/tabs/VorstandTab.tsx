@@ -212,7 +212,7 @@ export function VorstandTab() {
       <div className="card border-violet-900/40 p-4">
         <SectionTitle
           title={<span className="text-violet-100">Büro-Aktionen</span>}
-          help={`Stammtisch: +${RATES.clickVertrauenGain} Vertrauen (Skills können mehr). PR: kostet Geld, senkt StA-Verdacht, füllt das PR-Barometer (Schild ab ${PR_RATES.shieldAt}).`}
+          help={`Stammtisch: +${RATES.clickVertrauenGain} Vertrauen. PR: senkt StA, füllt Barometer (Schild ab ${PR_RATES.shieldAt}). Barometer sinkt langsam; Vertrauen, Anwalt und Skills (Hotline/Schild) füllen passiv nach.`}
         />
         <div className="mt-3 flex flex-wrap gap-3 sm:flex-nowrap">
           <ActionPad
@@ -417,6 +417,10 @@ function PrBarometerStrip({ prBarometer }: { prBarometer: number }) {
             : `Schild ab ${PR_RATES.shieldAt}`}
         </span>
       </div>
+      <p className="mt-1 text-[9px] text-sky-200/55">
+        Sinkt langsam · passiv: Vertrauen
+        {PR_RATES.passiveFromTrustAt}+ / Anwalt / Skills Hotline·Schild
+      </p>
       <div className="relative mt-1.5 h-1.5 overflow-hidden rounded-full bg-sky-950">
         <div
           className={`h-full ${shieldOn ? 'bg-sky-400/80' : 'bg-sky-600/70'}`}

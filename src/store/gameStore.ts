@@ -76,7 +76,7 @@ import {
 import {
   applyQualityAfterHarvest,
   blackboxActive,
-  decayPrBarometer,
+  tickPrBarometer,
   effectiveCrisisCountdownSec,
   getSeason,
   milestoneGrowBonus,
@@ -1840,8 +1840,18 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     )
   }
 
-  // PR barometer decay
-  s.prBarometer = decayPrBarometer(s.prBarometer)
+  // PR-Barometer: passive Quellen − langsamer Decay (offline stark gedämpft)
+  let prPassive = PR_RATES.passiveBase
+  if (s.vertrauen >= PR_RATES.passiveFromTrustAt) prPassive += PR_RATES.passiveFromTrust
+  if (hasShady(s, 'pr_hotline')) prPassive += PR_RATES.passiveFromHotline
+  if (hasShady(s, 'pr_schild')) prPassive += PR_RATES.passiveFromSchild
+  if (s.staff.anwalt > 0 && !s.lawyerQuit) prPassive += PR_RATES.passiveFromLawyer
+  let prDecay = PR_RATES.barometerDecayPerMonth
+  if (offlineDamp) {
+    prDecay *= Math.max(PR_RATES.offlineDecayMult * 0.5, feeMult * PR_RATES.offlineDecayMult)
+    prPassive *= Math.max(0.35, feeMult)
+  }
+  s.prBarometer = tickPrBarometer(s.prBarometer, prPassive, prDecay)
 
   // Season rotation
   s.seasonMonthsLeft -= 1

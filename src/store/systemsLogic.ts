@@ -93,6 +93,16 @@ export function effectiveCrisisCountdownSec(base: number, state: BuffState): num
   return Math.max(8, Math.floor(base * BLACKBOX_RATES.crisisCountdownMult))
 }
 
-export function decayPrBarometer(value: number): number {
-  return clamp(value - PR_RATES.barometerDecayPerMonth, 0, PR_RATES.barometerMax)
+/** Netto-Tick: passive Quellen minus Decay (Decay-Betrag bereits skaliert). */
+export function tickPrBarometer(
+  value: number,
+  passive: number,
+  decay: number = PR_RATES.barometerDecayPerMonth,
+): number {
+  return clamp(value + passive - decay, 0, PR_RATES.barometerMax)
+}
+
+/** @deprecated nutze tickPrBarometer – bleibt für Imports */
+export function decayPrBarometer(value: number, decay = PR_RATES.barometerDecayPerMonth): number {
+  return tickPrBarometer(value, 0, decay)
 }

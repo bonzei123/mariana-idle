@@ -1177,7 +1177,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'c',
     name: 'Rundmail-Freigabeschleife',
     description:
-      'PR günstiger/stärker. Gegen DHV-Kritik: 52 Unterschriften, null Zahlen.',
+      'PR günstiger/stärker + leichtes passives Barometer. Gegen DHV-Kritik: 52 Unterschriften, null Zahlen.',
     cost: 95_000,
     requires: ['aktenkeller'],
     shadyPoints: 2,
@@ -1189,7 +1189,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'c',
     name: 'Revisoren-Schweigepflicht-Entbindung',
     description:
-      '−0.4 Verdacht/Monat. Klingt nach Transparenz, wirkt wie Schild.',
+      '−0.4 Verdacht/Monat und starkes passives PR-Barometer. Klingt nach Transparenz, wirkt wie Schild.',
     cost: 320_000,
     requires: ['aktenkeller', 'offshore'],
     shadyPoints: 3,

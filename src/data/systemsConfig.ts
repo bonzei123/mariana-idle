@@ -64,7 +64,17 @@ export const PR_RATES = {
   cooldownMs: 10_000,
   barometerMax: 100,
   barometerPerPress: 12,
-  barometerDecayPerMonth: 4,
+  /** Früher 4 – AFK leerte das Barometer in Minuten. */
+  barometerDecayPerMonth: 0.55,
+  /** Offline: Decay zusätzlich dämpfen (wie Vertrauen). */
+  offlineDecayMult: 0.2,
+  /** Passive PR / Spielmonat (vor Decay). */
+  passiveBase: 0.12,
+  passiveFromTrustAt: 50,
+  passiveFromTrust: 0.35,
+  passiveFromHotline: 0.45,
+  passiveFromSchild: 1.05,
+  passiveFromLawyer: 0.3,
   /** Ab diesem Barometer: −Verdacht-Idle */
   shieldAt: 40,
   shieldVerdachtMult: 0.7,
