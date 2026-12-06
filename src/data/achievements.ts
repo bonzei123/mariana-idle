@@ -66,8 +66,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'lager_100kg',
-    title: 'Nils’ Kilokeller',
-    description: '100 kg im Bestand – Max-Staffel Lager. Die Excel sagt „kein Verkauf“.',
+    title: 'Nils’ feuchtes Tonnenlager',
+    description:
+      '100 kg „kein Verkauf“. Softcap weint, Verderb heißt Prozess. Nils ruft das Erfolg.',
     category: 'lager',
     check: (s) => s.lagerGram >= 100_000,
   },
@@ -117,8 +118,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'privat_goal',
-    title: 'Nils’ Milliardenfolie',
-    description: `${(GOAL_PRIVAT / 1_000_000_000).toFixed(0)} Mrd € Privatvermögen – Max-Staffel Privat / Hauptziel.`,
+    title: 'Nils’ Offshore-Orgasmus',
+    description: `${(GOAL_PRIVAT / 1_000_000_000).toFixed(0)} Mrd € privat – Verein „ermöglicht“, GmbH atmet. Hauptziel erreicht.`,
     category: 'privat',
     check: (s) => s.privatVermoegen >= GOAL_PRIVAT,
   },
@@ -154,8 +155,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'csc_180',
-    title: `Nils’ ${MAX_VEREINE}-Clubs-Plan`,
-    description: `Alle ${MAX_VEREINE} CSCs – Max-Staffel Vereine / Hardcap.`,
+    title: `Nils’ ${MAX_VEREINE}-Zellen-Reich`,
+    description: `Alle ${MAX_VEREINE} CSCs. Eine Folie, ${MAX_VEREINE} Stempel, null Demokratie.`,
     category: 'vereine',
     check: (s) => s.cscCount >= MAX_VEREINE,
   },
@@ -199,7 +200,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'm90000',
     title: 'Nils’ feuchter Traum',
-    description: `${MAX_EMPIRE_MEMBERS.toLocaleString('de-DE')} Mitglieder (${MAX_VEREINE}×${MAX_MEMBERS_PER_CSC}) – Max-Staffel Imperium.`,
+    description: `${MAX_EMPIRE_MEMBERS.toLocaleString('de-DE')} Mitgl. (${MAX_VEREINE}×${MAX_MEMBERS_PER_CSC}). Jeder zahlt, keiner fragt, Folie nickt.`,
     category: 'mitglieder',
     check: (s) => s.mitglieder >= MAX_EMPIRE_MEMBERS,
   },
@@ -221,8 +222,9 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'pr_100',
-    title: 'Nils’ Presseschutz',
-    description: 'PR-Barometer auf 100 – Max-Staffel PR.',
+    title: 'Nils’ Unantastbarkeits-Rundmail',
+    description:
+      'PR-Barometer 100. Kritik ist „Fake News“, Applaus ist Governance.',
     category: 'pr',
     check: (s) => s.prBarometer >= 100,
   },
@@ -244,15 +246,17 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'shady_50',
-    title: 'Nils’ Schatten-Orgachart',
-    description: 'Shady-Level 50 – Max-Staffel Shady.',
+    title: 'Nils’ Braun-Grün-Orgachart',
+    description:
+      'Shady-Level 50. Linientreue über Intelligenz – Absicht, nicht Bug.',
     category: 'misc',
     check: (s) => s.shadyLevel >= 50,
   },
   {
     id: 'eiskalt_nils',
-    title: 'Nils’ eiskalte Folie',
-    description: 'Vertrauen 100 und Verdacht 0 gleichzeitig – Image-Max.',
+    title: 'Nils’ heilige Unschuld',
+    description:
+      'Vertrauen 100, Verdacht 0. So sauber, dass sogar der StA glaubt, er sei Mitglied.',
     category: 'misc',
     check: (s) => s.vertrauen >= 100 && s.verdacht <= 0,
   },
@@ -319,16 +323,17 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'adac_180',
-    title: 'Nils’ GrünPannenhilfe 180',
-    description: `Kaufe „ADAC für Cannabis“ und erreiche ${MAX_VEREINE}/${MAX_VEREINE} Vereine.`,
+    title: 'Nils’ Pannenhilfe fürs Reich',
+    description: `ADAC für Cannabis + ${MAX_VEREINE}/${MAX_VEREINE} Vereine. Havarie? Folie sagt „Service.“`,
     category: 'hidden',
     hidden: true,
     check: (s) => s.shadyOwned.includes('cannabis_adac') && s.cscCount >= MAX_VEREINE,
   },
   {
     id: 'ever_10m',
-    title: 'Nils’ Lifetime-Siphon',
-    description: 'Insgesamt jemals 10 Mio € Privatvermögen angesammelt (auch nach Prestige).',
+    title: 'Nils’ Blutkreislauf (Lifetime)',
+    description:
+      'Jemals 10 Mio € privat angesammelt – auch nach Prestige. Der Siphon vergisst nichts.',
     category: 'hidden',
     hidden: true,
     check: (s) => s.totalPrivatEver >= 10_000_000,
