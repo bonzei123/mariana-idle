@@ -74,6 +74,12 @@ import {
   saveWeekly,
 } from '../data/systemsConfig'
 import {
+  computeDistBatch,
+  computeManualDispenseGrams,
+  computeManualTrimGrams,
+  computeTrimBatch,
+} from './pipelineCapacity'
+import {
   applyQualityAfterHarvest,
   blackboxActive,
   tickPrBarometer,
@@ -1185,18 +1191,22 @@ function autoCureCooldownMs(s: GameState): number {
   const fit =
     ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
     Math.max(1, ernteNpcs.length)
-  let factor = 1 - s.staff.ernter * 0.035 - ernteNpcs.length * 0.03 - fit / 1000
-  if (hasShady(s, 'cure_rack')) factor *= 0.88
-  return Math.max(11_000, Math.floor(RATES.autoCureCooldownMs * Math.max(0.45, factor)))
+  let factor = 1 - s.staff.ernter * 0.04 - ernteNpcs.length * 0.038 - fit / 900
+  if (hasShady(s, 'cure_rack')) factor *= 0.82
+  if (hasShady(s, 'schere_waage')) factor *= 0.9
+  if (hasShady(s, 'quality_lab')) factor *= 0.92
+  return Math.max(7_500, Math.floor(RATES.autoCureCooldownMs * Math.max(0.38, factor)))
 }
 
 function autoDispenseCooldownMs(s: GameState): number {
   const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
   const fit = ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
-  let factor = 1 - s.staff.ausgabe * 0.03 - ausgabeNpcs.length * 0.03 - fit / 1100
-  if (hasShady(s, 'ausgabe_desk')) factor *= 0.9
-  if (hasShady(s, 'ausgabe_247')) factor *= 0.9
-  return Math.max(12_000, Math.floor(RATES.autoDispenseCooldownMs * Math.max(0.45, factor)))
+  let factor = 1 - s.staff.ausgabe * 0.038 - ausgabeNpcs.length * 0.036 - fit / 950
+  if (hasShady(s, 'ausgabe_desk')) factor *= 0.85
+  if (hasShady(s, 'ausgabe_247')) factor *= 0.85
+  if (hasShady(s, 'retail_flow')) factor *= 0.9
+  if (hasShady(s, 'schere_waage')) factor *= 0.92
+  return Math.max(8_000, Math.floor(RATES.autoDispenseCooldownMs * Math.max(0.38, factor)))
 }
 
 function applyDelta(
@@ -1310,23 +1320,16 @@ function applyDelta(
     }
   }
 
-  // Cure/Dispense über getrennte Auto-Cooldowns (länger als manuell)
-  const ernteStat =
-    ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
-    Math.max(1, ernteNpcs.length)
-  const ausgabeStat =
-    ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
-  let trimBase = hasTrimCrew ? RATES.trimCapacityBase : RATES.trimCapacityBase * 0.08
-  if (hasShady(s, 'cure_rack')) trimBase *= 1.35
-  if (hasShady(s, 'schere_waage')) trimBase *= 1.12
-  const trimBatch =
-    trimBase +
-    s.staff.ernter * RATES.trimCapacityBase * 0.28 +
-    ernteNpcs.length * RATES.trimCapacityBase * 0.32 * (0.45 + ernteStat / 160)
+  // Cure/Dispense über getrennte Auto-Cooldowns
+  const trimBatch = computeTrimBatch({
+    shadyOwned: s.shadyOwned,
+    staffErnter: s.staff.ernter,
+    ernteNpcs,
+  })
   if (hasTrimCrew) {
     const nextAt = s.cooldowns.autoCure ?? 0
     if (now >= nextAt && s.cannabisVorrat > 0) {
-      const canTrim = Math.min(s.cannabisVorrat, Math.max(5, trimBatch))
+      const canTrim = Math.min(s.cannabisVorrat, Math.max(8, trimBatch))
       s.cannabisVorrat -= canTrim
       s.trimmedBuffer += canTrim
       s.cooldowns.autoCure = now + autoCureCooldownMs(s)
@@ -1334,20 +1337,17 @@ function applyDelta(
   }
 
   const season = getSeason(s)
-  let distBase = hasDistCrew ? RATES.distributionCapacityBase : RATES.distributionCapacityBase * 0.08
-  if (hasShady(s, 'ausgabe_desk')) distBase *= 1.4
-  if (hasShady(s, 'ausgabe_247')) distBase *= 1.2
-  if (hasShady(s, 'retail_flow')) distBase *= 1.25
-  const distBatch =
-    (distBase +
-      s.staff.ausgabe * RATES.distributionCapacityBase * 0.26 +
-      ausgabeNpcs.length * RATES.distributionCapacityBase * 0.34 * (0.4 + ausgabeStat / 140)) *
-    season.demandMult
+  const distBatch = computeDistBatch({
+    shadyOwned: s.shadyOwned,
+    staffAusgabe: s.staff.ausgabe,
+    ausgabeNpcs,
+    demandMult: season.demandMult,
+  })
   let distributed = 0
   if (hasDistCrew) {
     const nextAt = s.cooldowns.autoDispense ?? 0
     if (now >= nextAt && s.trimmedBuffer > 0) {
-      distributed = Math.min(s.trimmedBuffer, Math.max(6, distBatch))
+      distributed = Math.min(s.trimmedBuffer, Math.max(8, distBatch))
       s.cooldowns.autoDispense = now + autoDispenseCooldownMs(s)
     }
   }
@@ -2329,17 +2329,16 @@ export const useGameStore = create<Store>((set, get) => ({
       return
     }
     const ernteNpcs = cur.npcs.filter((n) => n.role === 'ernte')
-    const fit =
-      ernteNpcs.reduce((a, n) => a + n.koerperlich * 0.6 + n.geistig * 0.4, 0) /
-      Math.max(1, ernteNpcs.length)
-    let amount =
-      RATES.manualTrimBaseG + cur.staff.ernter * 12 + ernteNpcs.length * 18 * (0.5 + fit / 200)
-    if (hasShady(cur, 'cure_rack')) amount *= 1.4
-    if (hasShady(cur, 'schere_waage')) amount *= 1.25
+    let amount = computeManualTrimGrams({
+      shadyOwned: cur.shadyOwned,
+      staffErnter: cur.staff.ernter,
+      ernteNpcs,
+    })
     amount = Math.min(cur.cannabisVorrat, amount)
     let duration = RATES.manualCureDurationMs
-    if (hasShady(cur, 'cure_rack')) duration *= 0.85
-    if (hasShady(cur, 'schere_waage')) duration *= 0.9
+    if (hasShady(cur, 'cure_rack')) duration *= 0.8
+    if (hasShady(cur, 'schere_waage')) duration *= 0.88
+    if (hasShady(cur, 'quality_lab')) duration *= 0.92
     set({
       cannabisVorrat: cur.cannabisVorrat - amount,
       pipelineJob: {
@@ -2379,20 +2378,17 @@ export const useGameStore = create<Store>((set, get) => ({
       return
     }
     const ausgabeNpcs = cur.npcs.filter((n) => n.role === 'ausgabe')
-    const fit =
-      ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
-    let amount =
-      RATES.manualDispenseBaseG +
-      cur.staff.ausgabe * 10 +
-      ausgabeNpcs.length * 16 * (0.4 + fit / 150)
-    if (hasShady(cur, 'ausgabe_desk')) amount *= 1.35
-    if (hasShady(cur, 'ausgabe_247')) amount *= 1.2
-    if (hasShady(cur, 'schere_waage')) amount *= 1.25
-    if (hasShady(cur, 'retail_flow')) amount *= 1.2
+    let amount = computeManualDispenseGrams({
+      shadyOwned: cur.shadyOwned,
+      staffAusgabe: cur.staff.ausgabe,
+      ausgabeNpcs,
+    })
     amount = Math.min(cur.trimmedBuffer, amount)
     let duration = RATES.manualDispenseDurationMs
-    if (hasShady(cur, 'ausgabe_desk')) duration *= 0.85
-    if (hasShady(cur, 'ausgabe_247')) duration *= 0.9
+    if (hasShady(cur, 'ausgabe_desk')) duration *= 0.8
+    if (hasShady(cur, 'ausgabe_247')) duration *= 0.85
+    if (hasShady(cur, 'retail_flow')) duration *= 0.9
+    if (hasShady(cur, 'schere_waage')) duration *= 0.92
     set({
       trimmedBuffer: cur.trimmedBuffer - amount,
       pipelineJob: {

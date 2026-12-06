@@ -8,6 +8,7 @@ import {
   STREET_SALE,
 } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
+import { computeDistBatch, computeTrimBatch } from '../../store/pipelineCapacity'
 import { totalEmpireMembers } from '../../store/vereinLogic'
 import { ActionPad, CureIcon, DispenseIcon } from '../ActionPad'
 import { SectionTitle } from '../SectionTitle'
@@ -46,30 +47,22 @@ export function ErnteTab() {
 
   const ernteNpcs = npcs.filter((n) => n.role === 'ernte')
   const ausgabeNpcs = npcs.filter((n) => n.role === 'ausgabe')
-
   const ernteStat =
     ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
     Math.max(1, ernteNpcs.length)
-  const ausgabeStat =
-    ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
 
   const hasTrimCrew = ernteNpcs.length > 0 || staff.ernter > 0
   const hasDistCrew = ausgabeNpcs.length > 0 || staff.ausgabe > 0
-  let trimBase = hasTrimCrew ? RATES.trimCapacityBase : RATES.trimCapacityBase * 0.08
-  if (shadyOwned.includes('cure_rack')) trimBase *= 1.35
-  if (shadyOwned.includes('schere_waage')) trimBase *= 1.12
-  const trimCap =
-    trimBase +
-    staff.ernter * RATES.trimCapacityBase * 0.28 +
-    ernteNpcs.length * RATES.trimCapacityBase * 0.32 * (0.45 + ernteStat / 160)
-  let distBase = hasDistCrew ? RATES.distributionCapacityBase : RATES.distributionCapacityBase * 0.08
-  if (shadyOwned.includes('ausgabe_desk')) distBase *= 1.4
-  if (shadyOwned.includes('ausgabe_247')) distBase *= 1.2
-  if (shadyOwned.includes('retail_flow')) distBase *= 1.25
-  const distCap =
-    distBase +
-    staff.ausgabe * RATES.distributionCapacityBase * 0.26 +
-    ausgabeNpcs.length * RATES.distributionCapacityBase * 0.34 * (0.4 + ausgabeStat / 140)
+  const trimCap = computeTrimBatch({
+    shadyOwned,
+    staffErnter: staff.ernter,
+    ernteNpcs,
+  })
+  const distCap = computeDistBatch({
+    shadyOwned,
+    staffAusgabe: staff.ausgabe,
+    ausgabeNpcs,
+  })
   const demand = totalEmpireMembers(cscs) * RATES.memberDemandGramsPerMonth
   const coverage = demand > 0 ? Math.min(100, (distCap / demand) * 100) : 100
   const stock = cannabisVorrat + trimmedBuffer
@@ -98,7 +91,7 @@ export function ErnteTab() {
         <SectionTitle
           as="h2"
           title="Veredelung & Abgabe"
-          help="Pipeline: Anbau erntet → Roh. Cure/Trimm curen. Ausgabe gibt ab und füllt die Kasse. Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau. NPC-Stats verkürzen Auto-Cooldowns."
+          help="Pipeline: Ernte → Cure → Ausgabe. Skills (Cure-Regale, Schalter, 24/7, Flow, Labor, Schere) erhöhen die Menge spürbar. Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau."
         />
       </div>
 
@@ -180,7 +173,7 @@ export function ErnteTab() {
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">Cure-Station (Auto)</h3>
         <p className="mt-1 text-xs text-emerald-200/50">
-          Kapazität: {trimCap.toFixed(0)} g/Monat · {ernteNpcs.length} Cure-NPC
+          Kapazität: ~{trimCap.toFixed(0)} g/Batch · {ernteNpcs.length} Cure-NPC
           {staff.ernter > 0 ? ` · Staff ${staff.ernter}` : ''}
           {ernteNpcs.length > 0 ? ` · Ø-Fit ${ernteStat.toFixed(0)}` : ''}
           {!hasTrimCrew ? ' · nur Rest-Auto ohne Personal' : ''}
@@ -209,7 +202,7 @@ export function ErnteTab() {
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">Ausgabestelle (Auto)</h3>
         <p className="mt-1 text-xs text-emerald-200/50">
-          Ausgabekapazität: {distCap.toFixed(0)} g/Monat · {ausgabeNpcs.length} Ausgabe-NPC
+          Ausgabekapazität: ~{distCap.toFixed(0)} g/Batch · {ausgabeNpcs.length} Ausgabe-NPC
           {staff.ausgabe > 0 ? ` · Staff ${staff.ausgabe}` : ''} · Bedarf ~
           {demand.toFixed(0)} g/Monat
           {!hasDistCrew ? ' · nur Rest-Auto ohne Personal' : ''}

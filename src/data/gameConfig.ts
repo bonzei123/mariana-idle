@@ -90,12 +90,26 @@ export const RATES = {
   moldLossFractionMin: 0.35,
   moldLossFractionMax: 0.85,
   /**
-   * Auto-Trimm/Ausgabe ohne Personal ist bewusst winzig –
-   * Frühspiel: manuell klicken, später NPCs/Staff skalieren hart.
+   * Auto-Trimm/Ausgabe: Basen so, dass Crew+Skills mit Ernte mithalten können.
+   * Ohne Personal bleibt Frühspiel klein → manuell tippen.
    */
-  /** Ausgabe: ohne Personal klein, mit NPCs/Skills die Haupt-Einnahme */
-  distributionCapacityBase: 42,
-  trimCapacityBase: 34,
+  distributionCapacityBase: 72,
+  trimCapacityBase: 62,
+  /** Ohne Crew: Anteil der Basis (manuell bleibt Hauptweg) */
+  trimNoCrewMult: 0.12,
+  distNoCrewMult: 0.12,
+  trimStaffMult: 0.42,
+  trimNpcMult: 0.5,
+  distStaffMult: 0.4,
+  distNpcMult: 0.52,
+  /** Skill-Multis Cure/Ausgabe (gestapelt) */
+  trimSkillCureRack: 1.55,
+  trimSkillSchere: 1.28,
+  trimSkillLab: 1.18,
+  distSkillDesk: 1.55,
+  distSkill247: 1.35,
+  distSkillRetail: 1.4,
+  distSkillSchere: 1.15,
   unpaidMemberFraction: 0.18,
   /** Basis-Ernte: Keller zweistellig, Hallen skalieren weiter nach oben */
   yieldMult: 0.85,
@@ -105,10 +119,10 @@ export const RATES = {
    * (sonst stapelt Offline/AFK Rohkilo).
    */
   rawStockAutoHarvestSoftcapG: 800,
-  /** Auto-Loop: immer langsamer als manuell, NPC-Stats verkürzen */
+  /** Auto-Loop: Cure/Ausgabe schneller, damit Ernte nicht ewig staut */
   autoHarvestCooldownMs: 24_000,
-  autoCureCooldownMs: 28_000,
-  autoDispenseCooldownMs: 32_000,
+  autoCureCooldownMs: 18_000,
+  autoDispenseCooldownMs: 20_000,
   /** Offline: Ernte-Ertrag zusätzlich dämpfen (Monate = elapsed/MONTH_MS) */
   offlineGrowFullMonths: 1,
   offlineGrowMidMonths: 6,
@@ -235,11 +249,15 @@ export const RATES = {
   /** Manuelle Frühspiel-Pipeline */
   manualHarvestMinProgress: 0.92,
   /** Manuelle Cure-Charge (Batch, nicht Spam-Klick) */
-  manualTrimBaseG: 40,
-  manualCureDurationMs: 10_000,
+  manualTrimBaseG: 68,
+  manualTrimPerStaff: 18,
+  manualTrimPerNpc: 26,
+  manualCureDurationMs: 8_500,
   /** Manuelle Ausgabe-Schicht */
-  manualDispenseBaseG: 32,
-  manualDispenseDurationMs: 12_000,
+  manualDispenseBaseG: 55,
+  manualDispensePerStaff: 15,
+  manualDispensePerNpc: 24,
+  manualDispenseDurationMs: 9_500,
   /** @deprecated kurze CDs – durch Pipeline-Jobs ersetzt */
   manualTrimCooldownMs: 2_800,
   manualDispenseCooldownMs: 3_200,
@@ -641,7 +659,7 @@ export const STAFF: StaffDef[] = [
   {
     id: 'ernter',
     name: 'Curer / Trimmer',
-    description: '+12 % Cure-/Trimm-Kapazität (Roh → getrimmt).',
+    description: 'Stärkt Auto-Cure-Menge (Roh → getrimmt).',
     baseCost: 1_000,
     costScale: 1.32,
     max: 10,
@@ -650,7 +668,7 @@ export const STAFF: StaffDef[] = [
   {
     id: 'ausgabe',
     name: 'Ausgabehelfer',
-    description: '+10 % Ausgabekapazität – Behörden-Verzögerung bleibt.',
+    description: 'Stärkt Auto-Ausgabe-Menge – Behörden-Verzögerung bleibt.',
     baseCost: 900,
     costScale: 1.3,
     max: 10,
@@ -1443,7 +1461,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: 'Cure-Regale',
     description:
-      '+35 % Auto-Trimm & stärkere manuelle Cure-Klicks. Trocknet schneller als die Transparenz.',
+      '+55 % Cure-/Trimm-Menge (Auto + manuell). Trocknet schneller als die Transparenz.',
     cost: 14_000,
     shadyPoints: 1,
     tier: 0,
@@ -1454,7 +1472,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: 'Abgabeschalter „kein Verkauf“',
     description:
-      '+40 % legale Ausgabekapazität. Bargeld? Verboten. Token-Rechnung? Sehr erlaubt.',
+      '+55 % Ausgabemenge (Auto + manuell). Bargeld? Verboten. Token-Rechnung? Sehr erlaubt.',
     cost: 14_000,
     shadyPoints: 1,
     tier: 0,
@@ -1465,7 +1483,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: 'Schere & Waage',
     description:
-      'Manuelles Curen/Ausgabe +25 %. Frühspiel-Pipeline: tippen lohnt sich spürbarer.',
+      '+28 % Cure und +15 % Ausgabe (Auto + manuell). Frühspiel-Pipeline: tippen lohnt sich.',
     cost: 7_500,
     shadyPoints: 1,
     tier: 0,
@@ -1499,7 +1517,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: '24/7 Ausgabe-Schicht',
     description:
-      '+20 % Ausgabekapazität (Auto + manuell). Jemand „Ehrenamt“ um 3 Uhr – Lohn trotzdem.',
+      '+35 % Ausgabemenge (Auto + manuell). Jemand „Ehrenamt“ um 3 Uhr – Lohn trotzdem.',
     cost: 75_000,
     requires: ['ausgabe_desk', 'schere_waage'],
     shadyPoints: 2,
@@ -1511,7 +1529,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: 'Qualitätslabor',
     description:
-      'Qualität steigt; Token-€/g +0,8. Lab-PDF für den Stammtisch, Zahlen für die GmbH.',
+      'Qualität steigt; Token-€/g +0,8; +18 % Cure-Menge. Lab-PDF für den Stammtisch, Zahlen für die GmbH.',
     cost: 45_000,
     requires: ['grow_nutes', 'cure_rack'],
     shadyPoints: 2,
@@ -1547,7 +1565,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: 'Mitglieder-Ausgabe-Flow',
     description:
-      '+25 % Ausgabe, −Verderb. Kasse füllt sich – Tokens bleiben „kein Geld“.',
+      '+40 % Ausgabe, −Verderb. Kasse füllt sich – Tokens bleiben „kein Geld“.',
     cost: 120_000,
     requires: ['ausgabe_desk', 'quality_lab'],
     shadyPoints: 3,

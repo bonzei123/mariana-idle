@@ -2,6 +2,7 @@
 
 import {
   GROW_ROOMS,
+  MONTH_MS,
   RATES,
   STAFF,
   clusterCellCount,
@@ -10,6 +11,7 @@ import {
 } from '../data/gameConfig'
 import { type NpcRole } from '../data/npcConfig'
 import { type SeasonId } from '../data/systemsConfig'
+import { computeDistBatch } from './pipelineCapacity'
 import { getSeason, milestoneIncomeBonus } from './systemsLogic'
 import { totalEmpireMembers, type ClubLike } from './vereinLogic'
 
@@ -45,6 +47,8 @@ type ForecastState = {
   npcs: {
     role: NpcRole
     linientreue: number
+    geistig: number
+    koerperlich?: number
   }[]
 }
 
@@ -82,16 +86,20 @@ function dispenseIncomeEstimate(state: ForecastState): number {
   const empire = totalEmpireMembers(state.cscs)
   const demand = empire * RATES.memberDemandGramsPerMonth
   const ausgabeNpcs = state.npcs.filter((n) => n.role === 'ausgabe')
-  const hasDist = ausgabeNpcs.length > 0 || state.staff.ausgabe > 0
-  let distCap = hasDist
-    ? RATES.distributionCapacityBase
-    : RATES.distributionCapacityBase * 0.08
-  distCap +=
-    state.staff.ausgabe * RATES.distributionCapacityBase * 0.26 +
-    ausgabeNpcs.length * RATES.distributionCapacityBase * 0.34
-  if (hasShady(state, 'retail_flow')) distCap *= 1.25
+  const distCap = computeDistBatch({
+    shadyOwned: state.shadyOwned,
+    staffAusgabe: state.staff.ausgabe,
+    ausgabeNpcs,
+  })
+  /** ~Batches pro Spielmonat (Auto-CD ≈ 20s, Monat 90s) */
+  const batchesPerMonth = MONTH_MS / Math.max(12_000, RATES.autoDispenseCooldownMs * 0.7)
+  const throughput = distCap * batchesPerMonth
   const stock = state.cannabisVorrat + state.trimmedBuffer
-  const grams = Math.min(demand, distCap, Math.max(stock * 0.35, stock > 0 ? demand * 0.2 : 0))
+  const grams = Math.min(
+    demand,
+    throughput,
+    Math.max(stock * 0.45, stock > 0 ? demand * 0.25 : 0),
+  )
   let euro = RATES.distributeEuroPerGram
   if (hasShady(state, 'quality_lab')) euro += 0.8
   return grams * euro
