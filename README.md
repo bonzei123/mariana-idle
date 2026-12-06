@@ -45,8 +45,9 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - **Gesamtverein** = Zentrale (Skills global); Start mit **1 CSC**
 - Weitere CSCs nur mit seltenem Trait **Vorstandskandidat**
 - Manuelle Pipeline früh: Ernten, Curen, Ausgeben – Auto erst mit Personal
-- Mitglieder-Akquise-Klick + PR im Gesamtverein-Tab
-- Menü: Speichern / Export / Import / Optionen / Prestige / Komplett-Reset (2× Bestätigung)
+- Mitglieder-Akquise-Klick + PR im Zentrale-Tab
+- Stammtisch-Flavor als Toast (nicht Log/Modal); Krisen weiter modal
+- Menü: Speichern / Export / Import / Optionen / Prestige / Komplett-Reset (3× Bestätigung)
 - Offline-Nachrechnung mit Übersicht (gedämpft, Softcap auf Privat-Zinsen)
 - Skilltree: GmbH, Büro, Cover, Malta, Leadership, Produktion, Cluster, **Akquise**
 - Skill-Tiers nach Mitgliederzahl (~1000er); Manuell-Scout Tier 0, Passiv ab 1000 Mitgl.
