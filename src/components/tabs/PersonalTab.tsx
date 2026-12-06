@@ -43,6 +43,8 @@ export function PersonalTab() {
   const setCscManager = useGameStore((s) => s.setCscManager)
   const setTab = useGameStore((s) => s.setTab)
   const manualScout = useGameStore((s) => s.manualScout)
+  const scoutLifetime = useGameStore((s) => s.scoutLifetime)
+  const scoutHistory = useGameStore((s) => s.scoutHistory)
   const [confirmDismissId, setConfirmDismissId] = useState<string | null>(null)
   const [confirmFireId, setConfirmFireId] = useState<StaffId | null>(null)
 
@@ -96,7 +98,7 @@ export function PersonalTab() {
       <div className="card p-4">
         <SectionTitle
           as="h2"
-          title="Personal"
+          title="Team"
           help={`Mitglieder-NPCs ehrenamtlich (kein Lohn). Scheinverträge kosten. Vorstand einsetzen (auch Starter): passives Mitgl.-Wachstum, Auto-Zuweisung Idle→Rollen, Siphon je Linientreue, +Vertrauen/Mon. Gründung braucht Vorstandskandidat → Expansion.`}
         />
       </div>
@@ -199,6 +201,38 @@ export function PersonalTab() {
                 Button.
               </p>
             )}
+            {slotsFull && (
+              <p className="mt-2 rounded border border-rose-900/50 bg-rose-950/30 px-2 py-1.5 text-[11px] text-rose-200/90">
+                Roster voll: Scout für diesen CSC pausiert. Idle wegschicken oder CSC wachsen lassen
+                (mehr Slots).
+              </p>
+            )}
+            <div className="mt-3 rounded border border-sky-900/40 bg-[#071018] px-2 py-2 text-[11px] text-sky-100/80">
+              <div className="font-display text-xs font-bold text-sky-200">Kandidat-Jagd</div>
+              <p className="mt-1">
+                {scoutLifetime.attempts} Versuche · {scoutLifetime.finds} Treffer ·{' '}
+                <span className="text-pink-300">{scoutLifetime.kandidaten} Kandidaten</span>
+                {scoutLifetime.blocked > 0 ? ` · ${scoutLifetime.blocked}× Slots voll` : ''}
+              </p>
+              {scoutHistory.length > 0 && (
+                <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto text-[10px] text-emerald-200/65">
+                  {scoutHistory.slice(0, 8).map((h) => (
+                    <li key={`${h.ts}-${h.name ?? h.result}`}>
+                      {new Date(h.ts).toLocaleTimeString('de-DE', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}{' '}
+                      · {h.source === 'manual' ? 'Manuell' : 'Passiv'} ·{' '}
+                      {h.result === 'hit'
+                        ? `${h.name}${h.kandidat ? ' ★Kandidat' : ''}`
+                        : h.result === 'blocked'
+                          ? 'Slots voll'
+                          : 'kein Treffer'}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </>
         )}
       </div>

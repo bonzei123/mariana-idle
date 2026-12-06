@@ -44,6 +44,8 @@ function makeShareImage(stats: {
   kasse: string
   privat: string
   vorrat: string
+  peakVerdacht: number
+  appsBuried: number
   unlockedAchievements: number
   achievementsTotal: number
   unlockedAchievementNames: string[]
@@ -96,13 +98,15 @@ function makeShareImage(stats: {
   drawPanel(ctx, 608, 380, 528, 290)
   ctx.fillStyle = '#fcd34d'
   ctx.font = '700 24px sans-serif'
-  ctx.fillText('Finanzen', 628, 422)
+  ctx.fillText('Finanzen & Satire', 628, 422)
   ctx.fillStyle = '#d1fae5'
   ctx.font = '500 22px sans-serif'
   ctx.fillText(`Vereinskasse: ${stats.kasse}`, 628, 464)
   ctx.fillText(`Privatvermögen: ${stats.privat}`, 628, 500)
+  ctx.fillText(`StA-Peak: ${stats.peakVerdacht.toFixed(0)}%`, 628, 536)
+  ctx.fillText(`Apps beerdigt: ${stats.appsBuried}`, 628, 572)
   ctx.fillStyle = '#86efac'
-  ctx.fillText(`Achievements: ${stats.unlockedAchievements}/${stats.achievementsTotal}`, 628, 536)
+  ctx.fillText(`Pokale: ${stats.unlockedAchievements}/${stats.achievementsTotal}`, 628, 608)
 
   drawPanel(ctx, 64, 706, 1072, 700, 0.14)
   ctx.fillStyle = '#fcd34d'
@@ -143,6 +147,8 @@ export function ShareModal() {
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
   const unlockedAchievements = useGameStore((s) => s.unlockedAchievements)
+  const peakVerdacht = useGameStore((s) => s.peakVerdacht)
+  const appsBuried = useGameStore((s) => s.appsBuried)
 
   const [imageUrl, setImageUrl] = useState('')
 
@@ -166,6 +172,8 @@ export function ShareModal() {
     kasse: formatEuro(vereinKasse),
     privat: formatEuro(privatVermoegen),
     vorrat: formatGrams(cannabisVorrat),
+    peakVerdacht,
+    appsBuried,
     unlockedAchievements: unlocked.length,
     achievementsTotal: ACHIEVEMENTS.length,
     unlockedAchievementNames: unlocked.map((a) => a.title),
@@ -211,7 +219,9 @@ export function ShareModal() {
               <div>Kasse: {stats.kasse}</div>
               <div>Privat: {stats.privat}</div>
               <div>Vorrat: {stats.vorrat}</div>
-              <div>Achievements: {stats.unlockedAchievements}/{stats.achievementsTotal}</div>
+              <div>StA-Peak: {stats.peakVerdacht.toFixed(0)}%</div>
+              <div>Apps beerdigt: {stats.appsBuried}</div>
+              <div>Pokale: {stats.unlockedAchievements}/{stats.achievementsTotal}</div>
             </div>
             <div className="rounded-lg border border-emerald-900/50 bg-[#0a1210] p-3">
               <div className="text-xs font-semibold text-emerald-100">Freigeschaltet</div>

@@ -4,6 +4,7 @@ import {
   revealCategoryAchievements,
   type AchievementCategory,
 } from '../../data/achievements'
+import { LORE_CARDS } from '../../data/loreCards'
 import { MAX_MEMBERS_PER_CSC, MAX_VEREINE } from '../../data/gameConfig'
 import { useGameStore } from '../../store/gameStore'
 import { SectionTitle } from '../SectionTitle'
@@ -20,9 +21,11 @@ const CATEGORY_ORDER: AchievementCategory[] = [
 
 export function AchievementsTab() {
   const unlockedAchievements = useGameStore((s) => s.unlockedAchievements)
+  const unlockedLore = useGameStore((s) => s.unlockedLore)
   const cscs = useGameStore((s) => s.cscs)
   const mitglieder = useGameStore((s) => s.mitglieder)
   const unlockedIds = unlockedAchievements ?? []
+  const loreIds = unlockedLore ?? []
   const unlockedCount = unlockedIds.length
   const categories = CATEGORY_ORDER.filter((cat) =>
     ACHIEVEMENTS.some((a) => a.category === cat),
@@ -34,7 +37,7 @@ export function AchievementsTab() {
       <div className="card border-amber-800/40 p-4">
         <SectionTitle
           as="h2"
-          title={<span className="text-amber-100">Achievements</span>}
+          title={<span className="text-amber-100">Pokale</span>}
           help="Pro Sparte nur Erreichtes + das nächste Ziel als ???. Einmal freigeschaltet bleibt markiert. Geheim-Sparte: Combos, keine Doppelungen der normalen Staffeln."
           badge={
             <span className="rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1 text-[10px] text-amber-300">
@@ -46,6 +49,40 @@ export function AchievementsTab() {
           Imperium {mitglieder.toLocaleString('de-DE')} / {cap.toLocaleString('de-DE')} Mitgl. ·{' '}
           {cscs.length}/{MAX_VEREINE} Vereine
         </p>
+      </div>
+
+      <div className="card border-sky-900/40 p-4">
+        <SectionTitle
+          title={<span className="text-sky-200">Aktenordner</span>}
+          help="Lore-Karten aus Stammtisch-Flavor, Meilensteinen und Pokalen. Bleibt über Prestige erhalten."
+          badge={
+            <span className="rounded border border-sky-800/50 bg-sky-950/30 px-2 py-1 text-[10px] text-sky-300">
+              {loreIds.length}/{LORE_CARDS.length}
+            </span>
+          }
+        />
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {LORE_CARDS.map((card) => {
+            const open = loreIds.includes(card.id)
+            return (
+              <div
+                key={card.id}
+                className={`rounded border px-3 py-2 text-xs ${
+                  open
+                    ? 'border-sky-700/50 bg-sky-950/25'
+                    : 'border-emerald-900/40 bg-[#0a1210]'
+                }`}
+              >
+                <div className="font-display font-semibold text-emerald-100">
+                  {open ? card.title : 'Akte versiegelt'}
+                </div>
+                <p className={`mt-1 ${open ? 'text-sky-100/80' : 'text-emerald-200/40'}`}>
+                  {open ? card.body : 'Erst freispielen – Flavor, Meilenstein oder Pokal.'}
+                </p>
+              </div>
+            )
+          })}
+        </div>
       </div>
 
       {categories.map((cat) => {

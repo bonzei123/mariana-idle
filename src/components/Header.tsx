@@ -345,6 +345,14 @@ export function Header() {
             />
           </label>
           <label className="mt-2 flex items-center justify-between gap-3">
+            <span className="text-emerald-200/70">Sound-Stings</span>
+            <input
+              type="checkbox"
+              checked={settings.soundEnabled}
+              onChange={(e) => setSettings({ soundEnabled: e.target.checked })}
+            />
+          </label>
+          <label className="mt-2 flex items-center justify-between gap-3">
             <span className="text-emerald-200/70">Tick-Tempo</span>
             <select
               className="rounded border border-emerald-800 bg-[#070d0a] px-2 py-1 text-emerald-100"

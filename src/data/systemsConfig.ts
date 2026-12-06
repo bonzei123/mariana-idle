@@ -164,23 +164,23 @@ export const WEEKLY_RATES = {
 export const TUTORIAL_TIPS = [
   {
     id: 'tip_bud',
-    text: 'Tippe die Knospe: Mitglieder + Token in die Vereinskasse. Tokens sind „kein Geld“ – fühlen sich trotzdem teuer an.',
+    text: 'Zentrale: Knospe tippen = Mitglieder + Token in die Kasse. Tokens sind „kein Geld“ – fühlen sich teuer an.',
   },
   {
-    id: 'tip_trust',
-    text: 'Sonntags-Discord hält Vertrauen. Ohne Vertrauen: Austritt, und Tokens verfallen.',
+    id: 'tip_grow',
+    text: 'Anbau ab 25 Mitgl.: Pflanzen reifen, Ernte → Roh. Veredeln curen und gibt aus.',
   },
   {
-    id: 'tip_sp',
-    text: 'Satzung (noch nicht im Register) liefert Struktur-Punkte für neue CSCs.',
+    id: 'tip_skills',
+    text: 'Ab 120 Mitgl.: Skills → Büro → Mitglieder-Scouting (manuell). Sonst kein 2. CSC.',
   },
   {
     id: 'tip_npc',
-    text: 'Unter Personal Scouting freischalten – danach kommen NPCs passiv. Ablehnen kostet Vertrauen.',
+    text: 'Team-Tab: Scouten. Selten: Vorstandskandidat. Nur der gründet neue CSCs – „geeignet“ reicht nicht.',
   },
   {
-    id: 'tip_siphon',
-    text: 'Privatvermögen ist der Highscore: Services-GmbH, KnospenDoc, Europa-Standard™, ADAC für Cannabis – Verein zahlt, Privat kassiert.',
+    id: 'tip_expand',
+    text: 'CSCs-Tab ab 500 Mitgl.: Kandidat + Kasse = zweiter Verein. Danach endet dieses Tutorial.',
   },
 ] as const
 

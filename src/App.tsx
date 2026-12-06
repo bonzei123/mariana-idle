@@ -4,9 +4,12 @@ import { ClubSwitcher } from './components/ClubSwitcher'
 import { Sidebar } from './components/Sidebar'
 import { LiveTicker } from './components/LiveTicker'
 import { OfflineModal } from './components/OfflineModal'
+import { MonthlyReportModal } from './components/MonthlyReportModal'
 import { CrisisModal } from './components/CrisisModal'
+import { RivalEventModal } from './components/RivalEventModal'
 import { PrestigeModal } from './components/PrestigeModal'
 import { ShareModal } from './components/ShareModal'
+import { TutorialRail } from './components/TutorialRail'
 import { Toast } from './components/Toast'
 import { VorstandTab } from './components/tabs/VorstandTab'
 import { AnbauTab } from './components/tabs/AnbauTab'
@@ -57,6 +60,7 @@ export default function App() {
       }`}
     >
       <Header />
+      <TutorialRail />
       <ClubSwitcher />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 md:flex-row md:gap-3">
         <div className="hidden md:block md:shrink-0">
@@ -98,7 +102,9 @@ export default function App() {
       </div>
 
       <OfflineModal />
+      <MonthlyReportModal />
       <CrisisModal />
+      <RivalEventModal />
       <PrestigeModal />
       <ShareModal />
       <Toast />

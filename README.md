@@ -46,7 +46,9 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Weitere CSCs nur mit seltenem Trait **Vorstandskandidat**
 - Manuelle Pipeline früh: Ernten, Curen, Ausgeben – Auto erst mit Personal
 - Mitglieder-Akquise-Klick + PR im Zentrale-Tab
-- Stammtisch-Flavor als Toast (nicht Log/Modal); Krisen weiter modal
+- Stammtisch-Flavor als Toast; Krisen modal; Rivalen-Events entscheidbar
+- Monatsreport, Tutorial bis CSC #2, Aktenordner-Lore, Scout-Historie
+- Prestige mit Start-Boost (Scout/Grow/PR); optionale Sound-Stings
 - Menü: Speichern / Export / Import / Optionen / Prestige / Komplett-Reset (3× Bestätigung)
 - Offline-Nachrechnung mit Übersicht (gedämpft, Softcap auf Privat-Zinsen)
 - Skilltree: GmbH, Büro, Cover, Malta, Leadership, Produktion, Cluster, **Akquise**

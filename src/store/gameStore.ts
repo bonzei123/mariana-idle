@@ -79,6 +79,9 @@ import {
   newlyUnlockedAchievements,
   type AchievementSnapshot,
 } from '../data/achievements'
+import { loreIdsForRefs } from '../data/loreCards'
+import { rollMonthlySatire } from '../data/monthlySatire'
+import { playSting } from '../audio/stings'
 import {
   computeDistBatch,
   computeManualDispenseGrams,
@@ -214,6 +217,44 @@ export interface UiSettings {
   reducedMotion: boolean
   /** 1 = normal, 1.5 = schneller Tick */
   tickSpeed: number
+  /** Dezente Stings – default aus */
+  soundEnabled: boolean
+}
+
+export type PrestigeBoost = 'scout' | 'grow' | 'pr'
+
+export interface ScoutLifetime {
+  attempts: number
+  finds: number
+  kandidaten: number
+  blocked: number
+}
+
+export interface ScoutHistoryEntry {
+  ts: number
+  source: 'manual' | 'passive'
+  result: 'hit' | 'miss' | 'blocked'
+  name?: string
+  kandidat?: boolean
+}
+
+export interface MonthlyReport {
+  monthIndex: number
+  fee: number
+  expenses: number
+  privatSkim: number
+  satireLine: string
+  highlights: string[]
+}
+
+export interface ActiveRivalEvent {
+  rivalId: string
+  rivalName: string
+  kind: 'spawn' | 'steal'
+  endsAt: number
+  pendingLoss?: number
+  targetCscId?: string
+  targetName?: string
 }
 
 /** Eine Station gleichzeitig: Cure-Charge oder Ausgabe-Schicht */
@@ -289,6 +330,19 @@ export interface GameState {
   toastQueue: UiToast[]
   settings: UiSettings
   shareOpen: boolean
+  /** Scout-Statistik (Run) */
+  scoutLifetime: ScoutLifetime
+  scoutHistory: ScoutHistoryEntry[]
+  /** Monatsreport-Modal (ephemeral) */
+  monthlyReport: MonthlyReport | null
+  monthsPlayed: number
+  /** Rivalen-Mini-Entscheidung */
+  activeRivalEvent: ActiveRivalEvent | null
+  /** Share-Card / Satire-Stats */
+  peakVerdacht: number
+  appsBuried: number
+  /** Aktenordner-Lore */
+  unlockedLore: string[]
 }
 
 interface GameActions {
@@ -341,12 +395,14 @@ interface GameActions {
   fightRival: (rivalId: string) => void
   dismissTutorialTip: (id: string) => void
   resolveCrisis: (choiceId: string) => void
+  resolveRivalEvent: (choice: 'fight' | 'pr' | 'ignore') => void
   dismissOffline: () => void
+  dismissMonthlyReport: () => void
   /** Nach Tab-Hintergrund / Android-Throttle: Offline nachziehen */
   resumeCatchUp: () => void
   openPrestige: () => void
   closePrestige: () => void
-  doPrestige: () => void
+  doPrestige: (boost: PrestigeBoost) => void
   save: () => void
   exportSave: () => string
   importSave: (json: string) => boolean
@@ -538,8 +594,16 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     skillPaySource: 'kasse',
     uiToast: null,
     toastQueue: [],
-    settings: { reducedMotion: false, tickSpeed: 1 },
+    settings: { reducedMotion: false, tickSpeed: 1, soundEnabled: false },
     shareOpen: false,
+    scoutLifetime: { attempts: 0, finds: 0, kandidaten: 0, blocked: 0 },
+    scoutHistory: [],
+    monthlyReport: null,
+    monthsPlayed: 0,
+    activeRivalEvent: null,
+    peakVerdacht: START.verdacht,
+    appsBuried: 0,
+    unlockedLore: [],
     ...overrides,
   }
 }
@@ -598,11 +662,11 @@ function tryPassiveScout(s: GameState, now: number): GameState {
   if (!target) {
     if (now - s.lastPassiveScoutAt >= effectiveScoutIntervalMs(s)) {
       s.lastPassiveScoutAt = now
-      s.log = pushLog(
-        s,
-        'Passiv-Scout: kein CSC mit freien Mitarbeiter-Slots. Wegschicken oder wachsen lassen.',
-        'warn',
-      )
+      s.scoutLifetime = bumpScoutLifetime(s, { attempts: 1, blocked: 1 })
+      s = pushScoutHistory(s, { source: 'passive', result: 'blocked' })
+      const t = withToast(s, 'Passiv-Scout: alle Slots voll – wegschicken oder wachsen.', 'warn')
+      s.uiToast = t.uiToast
+      s.toastQueue = t.toastQueue
     }
     return s
   }
@@ -610,13 +674,25 @@ function tryPassiveScout(s: GameState, now: number): GameState {
   if (now - s.lastPassiveScoutAt < interval) return s
 
   s.lastPassiveScoutAt = now
+  s.scoutLifetime = bumpScoutLifetime(s, { attempts: 1 })
   if (Math.random() >= effectiveScoutChance(s)) {
+    s = pushScoutHistory(s, { source: 'passive', result: 'miss' })
     s.log = pushLog(s, LOG_TEMPLATES.scoutMiss(), 'info')
     return s
   }
 
   const spawned = spawnScoutNpc(s, now, target)
   s = spawned.s
+  s.scoutLifetime = bumpScoutLifetime(s, {
+    finds: 1,
+    kandidaten: spawned.npc.vorstandKandidat ? 1 : 0,
+  })
+  s = pushScoutHistory(s, {
+    source: 'passive',
+    result: 'hit',
+    name: spawned.npc.name,
+    kandidat: !!spawned.npc.vorstandKandidat,
+  })
   const note = spawned.npc.vorstandKandidat ? ` · Vorstandskandidat!` : ''
   s.log = pushLog(
     s,
@@ -907,7 +983,28 @@ function migrateSave(raw: unknown): GameState | null {
     settings: {
       reducedMotion: !!(data as Partial<GameState>).settings?.reducedMotion,
       tickSpeed: Math.min(2, Math.max(0.75, (data as Partial<GameState>).settings?.tickSpeed ?? 1)),
+      soundEnabled: !!(data as Partial<GameState>).settings?.soundEnabled,
     },
+    scoutLifetime: (data as Partial<GameState>).scoutLifetime ?? {
+      attempts: 0,
+      finds: 0,
+      kandidaten: 0,
+      blocked: 0,
+    },
+    scoutHistory: Array.isArray((data as Partial<GameState>).scoutHistory)
+      ? ((data as Partial<GameState>).scoutHistory as ScoutHistoryEntry[]).slice(0, 24)
+      : [],
+    monthlyReport: null,
+    monthsPlayed: (data as Partial<GameState>).monthsPlayed ?? 0,
+    activeRivalEvent: null,
+    peakVerdacht: Math.max(
+      (data as Partial<GameState>).peakVerdacht ?? 0,
+      data.verdacht ?? START.verdacht,
+    ),
+    appsBuried: (data as Partial<GameState>).appsBuried ?? 0,
+    unlockedLore: Array.isArray((data as Partial<GameState>).unlockedLore)
+      ? ((data as Partial<GameState>).unlockedLore as string[])
+      : [],
   }
   // Legacy: Personal-Unlock / auto_scout → manual_scout mitgeben (Hardlock-Fix)
   const legacyScout = !!(data as Partial<GameState>).scoutUnlocked
@@ -1519,6 +1616,7 @@ function syncUnlockedAchievements(state: GameState, opts?: { silent?: boolean })
     newly.map((a) => a.id),
   )
   let s: GameState = { ...state, unlockedAchievements }
+  s = unlockLore(s, loreIdsForRefs('achievement', newly.map((a) => a.id)))
   if (opts?.silent) return s
   for (const a of newly) {
     s.log = pushLog(s, `Achievement: ${a.title}`, 'info')
@@ -1533,6 +1631,7 @@ function syncUnlockedAchievements(state: GameState, opts?: { silent?: boolean })
   )
   s.uiToast = toast.uiToast
   s.toastQueue = toast.toastQueue
+  playSting('achievement', s.settings.soundEnabled)
   return s
 }
 
@@ -1554,9 +1653,13 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   let fee = membershipFeeIncome(payingMembers, s, feeMult)
   // Schulden: Notzuschlag auf Beiträge, damit die Kasse wieder grün wird
   if (s.vereinKasse < 0) fee *= 1.28
+  const privatBefore = s.privatVermoegen
+  const monthHighlights: string[] = []
 
   s.vereinKasse += fee
-  s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
+  if (offlineDamp) {
+    s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
+  }
 
   // Lagerkosten + Verderb bei Überbestand (offline mit feeMult dämpfen)
   const stock = s.cannabisVorrat + s.trimmedBuffer
@@ -1631,7 +1734,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
       if (skim > 0) {
         s.privatVermoegen += skim
         s.totalPrivatEver += skim
-        s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Immobilien-GmbH'), 'shady')
+        if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Immobilien-GmbH'), 'shady')
+        else monthHighlights.push('Immobilien-Siphon')
       }
       expenses += inflated
     } else {
@@ -1646,7 +1750,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
       if (softPrivat > 0) {
         s.privatVermoegen += softPrivat
         s.totalPrivatEver += softPrivat
-        s.log = pushLog(s, LOG_TEMPLATES.siphon(softPrivat, 'Software-Lizenz-GmbH'), 'shady')
+        if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.siphon(softPrivat, 'Software-Lizenz-GmbH'), 'shady')
+        else monthHighlights.push('Software-Siphon')
       }
     }
   }
@@ -1661,7 +1766,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     if (maltaPrivat > 0) {
       s.privatVermoegen += maltaPrivat
       s.totalPrivatEver += maltaPrivat
-      s.log = pushLog(s, LOG_TEMPLATES.maltaFee(maltaPrivat), 'shady')
+      if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.maltaFee(maltaPrivat), 'shady')
+      else monthHighlights.push('Malta-Gebühren')
     }
   }
 
@@ -1740,7 +1846,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     s.vereinKasse -= skim
     s.privatVermoegen += skim
     s.totalPrivatEver += skim
-    s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Berater-/Vorstand-/Strohmann-Netz'), 'shady')
+    if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Berater-/Vorstand-/Strohmann-Netz'), 'shady')
+      else monthHighlights.push('Netz-Siphon')
   }
 
   // Inkasso
@@ -1954,16 +2061,26 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     s.log = pushLog(s, `Saisonwechsel: ${def.name} – ${def.description}`, 'info')
   }
 
-  // Rival clubs (offline: kaum Abwerbung – sonst halbiert die Mitgliedschaft über Nacht)
+  // Rival clubs – live: Mini-Entscheidung statt stillem Log
   if (!offlineDamp && totalEmpireMembers(s.cscs) >= RIVAL_RATES.unlockAtMitglieder) {
-    if (s.rivals.length < RIVAL_RATES.maxRivals && Math.random() < 0.25) {
+    if (!s.activeRivalEvent && s.rivals.length < RIVAL_RATES.maxRivals && Math.random() < 0.25) {
       const rival = spawnRival(s.rivals)
       if (rival) {
         s.rivals = [...s.rivals, rival]
-        s.log = pushLog(s, `Rivalen-CSC ${rival.name} (${rival.cityHint}) macht Mitglieder abspenstig.`, 'warn')
+        s.activeRivalEvent = {
+          rivalId: rival.id,
+          rivalName: rival.name,
+          kind: 'spawn',
+          endsAt: Date.now() + 22_000,
+        }
+        playSting('rival', s.settings.soundEnabled)
+        monthHighlights.push(`Rivale ${rival.name} aufgetaucht`)
       }
-    }
-    if (s.rivals.length > 0 && Math.random() < RIVAL_RATES.stealChancePerMonth) {
+    } else if (
+      !s.activeRivalEvent &&
+      s.rivals.length > 0 &&
+      Math.random() < RIVAL_RATES.stealChancePerMonth
+    ) {
       const thief = s.rivals[Math.floor(Math.random() * s.rivals.length)]
       const stolen =
         RIVAL_RATES.stealMembersMin +
@@ -1973,11 +2090,17 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
       if (target && target.members > 8) {
         const lost = Math.min(target.members - 5, stolen)
         if (lost > 0) {
-          s.cscs = s.cscs.map((c) =>
-            c.id === target.id ? { ...c, members: c.members - lost } : c,
-          )
-          s.mitglieder = syncMitgliederFromClubs(s.cscs)
-          s.log = pushLog(s, `${thief.name} wirbt ${lost} Mitglieder von ${target.name} ab.`, 'warn')
+          s.activeRivalEvent = {
+            rivalId: thief.id,
+            rivalName: thief.name,
+            kind: 'steal',
+            pendingLoss: lost,
+            targetCscId: target.id,
+            targetName: target.name,
+            endsAt: Date.now() + 22_000,
+          }
+          playSting('rival', s.settings.soundEnabled)
+          monthHighlights.push(`${thief.name} droht mit Abwerbung (${lost})`)
         }
       }
     }
@@ -2007,6 +2130,32 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   if (!s.victoryReached && s.privatVermoegen >= GOAL_PRIVAT) {
     s.victoryReached = true
     s.log = pushLog(s, LOG_TEMPLATES.victory(), 'shady')
+    playSting('victory', s.settings.soundEnabled)
+  }
+
+  s = trackPeakVerdacht(s)
+  // Meilenstein-Lore
+  s = unlockLore(s, loreIdsForRefs('milestone', s.claimedMilestones))
+
+  if (!offlineDamp) {
+    s.monthsPlayed = (s.monthsPlayed ?? 0) + 1
+    const privatSkim = Math.max(0, s.privatVermoegen - privatBefore)
+    if (privatSkim > 50) monthHighlights.unshift(`Privat +${privatSkim.toFixed(0)} €`)
+    if (s.verdacht >= RATES.verdachtWarnAt) monthHighlights.push(`StA ${s.verdacht.toFixed(0)}%`)
+    s.monthlyReport = {
+      monthIndex: s.monthsPlayed,
+      fee,
+      expenses,
+      privatSkim,
+      satireLine: rollMonthlySatire(),
+      highlights: monthHighlights.slice(0, 5),
+    }
+    s.log = pushLog(
+      s,
+      `Monatsabschluss #${s.monthsPlayed}: +${fee.toFixed(0)} € Beiträge, −${expenses.toFixed(0)} € Kosten, Privat +${privatSkim.toFixed(0)} €.`,
+      'money',
+    )
+    playSting('month', s.settings.soundEnabled)
   }
 
   s = syncUnlockedAchievements(s)
@@ -2015,7 +2164,18 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
 
 function persist(state: GameState) {
   try {
-    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, toastQueue, shareOpen, ...rest } = state
+    const {
+      floating,
+      offlineReport,
+      prestigeOpen,
+      clickPulse,
+      uiToast,
+      toastQueue,
+      shareOpen,
+      monthlyReport,
+      activeRivalEvent,
+      ...rest
+    } = state
     void floating
     void offlineReport
     void prestigeOpen
@@ -2023,6 +2183,8 @@ function persist(state: GameState) {
     void uiToast
     void toastQueue
     void shareOpen
+    void monthlyReport
+    void activeRivalEvent
     // Wichtig: lastTick = letzte SIMULIERTE Zeit, nicht Date.now()
     // (sonst frisst Hintergrund-Autosave die Offline-Zeit auf Android/Chrome)
     localStorage.setItem(SAVE_KEY, JSON.stringify(rest))
@@ -2045,6 +2207,45 @@ function withToast(
   const t = makeToast(text, tone)
   if (!s.uiToast) return { uiToast: t, toastQueue: s.toastQueue }
   return { uiToast: s.uiToast, toastQueue: [...s.toastQueue, t].slice(-5) }
+}
+
+function pushScoutHistory(
+  s: GameState,
+  entry: Omit<ScoutHistoryEntry, 'ts'> & { ts?: number },
+): GameState {
+  const row: ScoutHistoryEntry = { ts: entry.ts ?? Date.now(), ...entry }
+  const scoutHistory = [row, ...s.scoutHistory].slice(0, 20)
+  return { ...s, scoutHistory }
+}
+
+function bumpScoutLifetime(
+  s: GameState,
+  patch: Partial<ScoutLifetime>,
+): ScoutLifetime {
+  return {
+    attempts: s.scoutLifetime.attempts + (patch.attempts ?? 0),
+    finds: s.scoutLifetime.finds + (patch.finds ?? 0),
+    kandidaten: s.scoutLifetime.kandidaten + (patch.kandidaten ?? 0),
+    blocked: s.scoutLifetime.blocked + (patch.blocked ?? 0),
+  }
+}
+
+function unlockLore(s: GameState, ids: string[]): GameState {
+  if (ids.length === 0) return s
+  const have = new Set(s.unlockedLore)
+  let changed = false
+  for (const id of ids) {
+    if (!have.has(id)) {
+      have.add(id)
+      changed = true
+    }
+  }
+  return changed ? { ...s, unlockedLore: [...have] } : s
+}
+
+function trackPeakVerdacht(s: GameState): GameState {
+  if (s.verdacht <= s.peakVerdacht) return s
+  return { ...s, peakVerdacht: s.verdacht }
 }
 
 export const useGameStore = create<Store>((set, get) => ({
@@ -2129,7 +2330,10 @@ export const useGameStore = create<Store>((set, get) => ({
             const t = withToast(s, `Stammtisch: ${crisis.title} – ${crisis.body.slice(0, 90)}${crisis.body.length > 90 ? '…' : ''}`, 'info')
             s.uiToast = t.uiToast
             s.toastQueue = t.toastQueue
+            s = unlockLore(s, loreIdsForRefs('flavor', [crisis.id]))
+            if (crisis.id === 'app_friedhof') s.appsBuried += 1
           } else {
+            playSting('crisis', s.settings.soundEnabled)
             const secs =
               crisis.kind === 'crisis'
                 ? effectiveCrisisCountdownSec(crisis.countdownSec, s)
@@ -2171,6 +2375,27 @@ export const useGameStore = create<Store>((set, get) => ({
       }
       s.activeCrisis = null
     }
+
+    // Rivalen-Event Timeout = Ignorieren
+    if (s.activeRivalEvent && now >= s.activeRivalEvent.endsAt) {
+      const ev = s.activeRivalEvent
+      if (ev.kind === 'steal' && ev.targetCscId && ev.pendingLoss) {
+        s.cscs = s.cscs.map((c) =>
+          c.id === ev.targetCscId
+            ? { ...c, members: Math.max(5, c.members - (ev.pendingLoss ?? 0)) }
+            : c,
+        )
+        s.mitglieder = syncMitgliederFromClubs(s.cscs)
+        s.log = pushLog(
+          s,
+          `${ev.rivalName} wirbt ${ev.pendingLoss} Mitglieder von ${ev.targetName} ab (keine Reaktion).`,
+          'warn',
+        )
+      }
+      s.activeRivalEvent = null
+    }
+
+    s = trackPeakVerdacht(s)
 
     // Achievements gedrosselt (nicht jeden Tick)
     const lastAch = s.cooldowns.achievementSyncAt ?? 0
@@ -2539,14 +2764,20 @@ export const useGameStore = create<Store>((set, get) => ({
     }
     const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId, s.shadyOwned)
     if (!target) {
-      set({
+      let next: GameState = {
+        ...s,
         cooldowns: { ...s.cooldowns, manualScout: now + RATES.manualScoutCooldownMs },
+        scoutLifetime: bumpScoutLifetime(s, { attempts: 1, blocked: 1 }),
+      }
+      next = pushScoutHistory(next, { source: 'manual', result: 'blocked' })
+      set({
+        ...next,
         log: pushLog(
-          s,
+          next,
           'Manuell-Scout: kein CSC mit freien Slots. Wegschicken oder wachsen.',
           'warn',
         ),
-        uiToast: makeToast('Keine freien Mitarbeiter-Slots.', 'warn'),
+        ...withToast(next, 'Keine freien Mitarbeiter-Slots – Roster voll.', 'warn'),
       })
       return
     }
@@ -2556,27 +2787,48 @@ export const useGameStore = create<Store>((set, get) => ({
         (hasShady(s, 'scout_radar') ? RATES.scoutRadarChanceMult : 1),
     )
     if (Math.random() >= chance) {
-      set({
+      let next: GameState = {
+        ...s,
         cooldowns: { ...s.cooldowns, manualScout: now + RATES.manualScoutCooldownMs },
-        log: pushLog(s, LOG_TEMPLATES.manualScoutMiss(), 'info'),
-        uiToast: makeToast('Scout ohne Treffer', 'info'),
+        scoutLifetime: bumpScoutLifetime(s, { attempts: 1 }),
+      }
+      next = pushScoutHistory(next, { source: 'manual', result: 'miss' })
+      set({
+        ...next,
+        log: pushLog(next, LOG_TEMPLATES.manualScoutMiss(), 'info'),
+        ...withToast(next, 'Scout ohne Treffer', 'info'),
       })
       return
     }
     const spawned = spawnScoutNpc(s, now, target)
-    const note = spawned.npc.vorstandKandidat ? ' · Vorstandskandidat!' : ''
-    set({
+    let next: GameState = {
       ...spawned.s,
       cooldowns: {
         ...spawned.s.cooldowns,
         manualScout: now + RATES.manualScoutCooldownMs,
       },
+      scoutLifetime: bumpScoutLifetime(s, {
+        attempts: 1,
+        finds: 1,
+        kandidaten: spawned.npc.vorstandKandidat ? 1 : 0,
+      }),
+    }
+    next = pushScoutHistory(next, {
+      source: 'manual',
+      result: 'hit',
+      name: spawned.npc.name,
+      kandidat: !!spawned.npc.vorstandKandidat,
+    })
+    const note = spawned.npc.vorstandKandidat ? ' · Vorstandskandidat!' : ''
+    set({
+      ...next,
       log: pushLog(
-        spawned.s,
+        next,
         `${LOG_TEMPLATES.manualScout(spawned.npc.name)}${note} → ${target.name} · Slots ${spawned.used + 1}/${spawned.caps}`,
         'info',
       ),
-      uiToast: makeToast(
+      ...withToast(
+        next,
         spawned.npc.vorstandKandidat
           ? `Kandidat: ${spawned.npc.name}`
           : `Scout: ${spawned.npc.name}`,
@@ -3424,6 +3676,7 @@ export const useGameStore = create<Store>((set, get) => ({
     const next = {
       reducedMotion: patch.reducedMotion ?? s.settings.reducedMotion,
       tickSpeed: Math.min(2, Math.max(0.75, patch.tickSpeed ?? s.settings.tickSpeed)),
+      soundEnabled: patch.soundEnabled ?? s.settings.soundEnabled,
     }
     set({ settings: next })
     persist({ ...s, settings: next })
@@ -3510,6 +3763,85 @@ export const useGameStore = create<Store>((set, get) => ({
 
   dismissOffline: () => set({ offlineReport: null }),
 
+  dismissMonthlyReport: () => set({ monthlyReport: null }),
+
+  resolveRivalEvent: (choice) => {
+    const s = get()
+    const ev = s.activeRivalEvent
+    if (!ev) return
+
+    if (choice === 'fight' && ev.kind === 'steal') {
+      if (s.vereinKasse < RIVAL_RATES.fightCost) {
+        set({ ...withToast(s, 'Kasse reicht nicht zum Gegenhalten.', 'warn') })
+        return
+      }
+      const recovered =
+        RIVAL_RATES.fightRecoverMin +
+        Math.floor(
+          Math.random() * (RIVAL_RATES.fightRecoverMax - RIVAL_RATES.fightRecoverMin + 1),
+        )
+      let cscs = s.cscs
+      if (ev.targetCscId) {
+        cscs = s.cscs.map((c) =>
+          c.id === ev.targetCscId
+            ? { ...c, members: clampCscMembers(c.members + Math.min(recovered, ev.pendingLoss ?? 0)) }
+            : c,
+        )
+      }
+      set({
+        activeRivalEvent: null,
+        vereinKasse: s.vereinKasse - RIVAL_RATES.fightCost,
+        cscs,
+        mitglieder: syncMitgliederFromClubs(cscs),
+        rivals: s.rivals.filter((r) => r.id !== ev.rivalId),
+        log: pushLog(
+          s,
+          `Gegenhalten vs ${ev.rivalName}: Mitglieder gesichert, Rivale zieht den Schwanz ein.`,
+          'money',
+        ),
+        ...withToast(s, `Rivale ${ev.rivalName} abgeschmettert`, 'info'),
+      })
+      return
+    }
+
+    if (choice === 'pr') {
+      set({
+        activeRivalEvent: null,
+        verdacht: clamp(s.verdacht - 3, 0, 100),
+        vertrauen: clamp(s.vertrauen + 4, 0, 100),
+        prBarometer: clamp(s.prBarometer + 8, 0, 100),
+        log: pushLog(s, `PR gegen ${ev.rivalName}: Nebelkerze gezündet.`, 'info'),
+        ...withToast(s, 'PR-Nebel liegt – StA etwas runter', 'info'),
+      })
+      return
+    }
+
+    // ignore
+    if (ev.kind === 'steal' && ev.targetCscId && ev.pendingLoss) {
+      const cscs = s.cscs.map((c) =>
+        c.id === ev.targetCscId
+          ? { ...c, members: Math.max(5, c.members - ev.pendingLoss!) }
+          : c,
+      )
+      set({
+        activeRivalEvent: null,
+        cscs,
+        mitglieder: syncMitgliederFromClubs(cscs),
+        log: pushLog(
+          s,
+          `${ev.rivalName} wirbt ${ev.pendingLoss} Mitglieder von ${ev.targetName} ab.`,
+          'warn',
+        ),
+        ...withToast(s, `${ev.pendingLoss} Mitgl. abgeworben`, 'warn'),
+      })
+      return
+    }
+    set({
+      activeRivalEvent: null,
+      log: pushLog(s, `${ev.rivalName} bleibt am Horizont – Aussitzen gewählt.`, 'warn'),
+    })
+  },
+
   resumeCatchUp: () => {
     const state = get()
     const elapsed = Date.now() - state.lastTick
@@ -3535,22 +3867,43 @@ export const useGameStore = create<Store>((set, get) => ({
   openPrestige: () => set({ prestigeOpen: true }),
   closePrestige: () => set({ prestigeOpen: false }),
 
-  doPrestige: () => {
+  doPrestige: (boost) => {
     const s = get()
     if (s.privatVermoegen < RATES.prestigeMinPrivat && s.verdacht < 80) return
     const kept = s.privatVermoegen
     const level = s.finanzhaiLevel + 1
+    const boostOverrides: Partial<GameState> = {}
+    if (boost === 'scout') {
+      boostOverrides.shadyOwned = ['manual_scout']
+      boostOverrides.shadyLevel = 1
+      boostOverrides.scoutUnlocked = true
+    } else if (boost === 'grow') {
+      boostOverrides.rooms = createInitialState().rooms.map((r) =>
+        r.id === 'keller' ? { ...r, unlocked: true } : r,
+      )
+      boostOverrides.cannabisVorrat = 80
+      boostOverrides.claimedMilestones = ['m25']
+    } else {
+      boostOverrides.prBarometer = 55
+      boostOverrides.vertrauen = 82
+      boostOverrides.verdacht = 2
+    }
+    const boostLabel =
+      boost === 'scout' ? 'Scout-Boost' : boost === 'grow' ? 'Grow-Boost' : 'PR-Boost'
     const fresh = createInitialState({
       finanzhaiLevel: level,
       privatVermoegen: kept,
       totalPrivatEver: s.totalPrivatEver,
       unlockedAchievements: s.unlockedAchievements ?? [],
+      unlockedLore: s.unlockedLore ?? [],
+      settings: s.settings,
       runId: s.runId + 1,
+      ...boostOverrides,
       log: [
         {
           id: logSeq++,
           ts: Date.now(),
-          text: LOG_TEMPLATES.prestige(level, kept),
+          text: `${LOG_TEMPLATES.prestige(level, kept)} Start: ${boostLabel}.`,
           tone: 'shady',
         },
       ],
@@ -3567,7 +3920,18 @@ export const useGameStore = create<Store>((set, get) => ({
 
   exportSave: () => {
     const s = get()
-    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, toastQueue, shareOpen, ...rest } = s
+    const {
+      floating,
+      offlineReport,
+      prestigeOpen,
+      clickPulse,
+      uiToast,
+      toastQueue,
+      shareOpen,
+      monthlyReport,
+      activeRivalEvent,
+      ...rest
+    } = s
     void floating
     void offlineReport
     void prestigeOpen
@@ -3575,6 +3939,8 @@ export const useGameStore = create<Store>((set, get) => ({
     void uiToast
     void toastQueue
     void shareOpen
+    void monthlyReport
+    void activeRivalEvent
     // lastTick unverändert lassen (simulierte Zeit)
     return JSON.stringify(rest, null, 2)
   },
