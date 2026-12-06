@@ -38,9 +38,11 @@ import {
   clamp,
   clusterCellCount,
   clusterRentMult,
+  cscPrivatEfficiency,
   formatEuro,
   getBranchSlot,
   illegalAdIntervalMs,
+  privatAuditSink,
   randomDismissFlavor,
   skillTierUnlockAt,
   staffCost,
@@ -833,6 +835,14 @@ function hasShady(state: GameState, id: string): boolean {
   return state.shadyOwned.includes(id)
 }
 
+/** Ausgabe-€/g: Basis + Lab + Shady-Punkte (Wertsteigerung → Vereinskasse). */
+function saleEuroPerGram(s: GameState): number {
+  let e = RATES.distributeEuroPerGram
+  if (hasShady(s, 'quality_lab')) e += 0.8
+  e *= 1 + (s.shadyLevel ?? 0) * RATES.shadyLevelEuroPerGPct
+  return e
+}
+
 function finanzhaiMult(state: GameState): number {
   return 1 + state.finanzhaiLevel * RATES.prestigeMultiplierPerLevel
 }
@@ -1423,9 +1433,7 @@ function completePipelineJob(s: GameState, now: number): GameState {
       ...withToast(s, `Cure fertig · ${job.grams.toFixed(0)} g`, 'info'),
     }
   }
-  let euroPerG = RATES.distributeEuroPerGram
-  if (hasShady(s, 'quality_lab')) euroPerG += 0.8
-  const sale = job.grams * euroPerG
+  const sale = job.grams * saleEuroPerGram(s)
   return {
     ...s,
     vereinKasse: s.vereinKasse + sale,
@@ -1622,9 +1630,7 @@ function applyDelta(
   }
   s.trimmedBuffer -= distributed
   if (distributed > 0) {
-    let euroPerG = RATES.distributeEuroPerGram
-    if (hasShady(s, 'quality_lab')) euroPerG += 0.8
-    s.vereinKasse += distributed * euroPerG
+    s.vereinKasse += distributed * saleEuroPerGram(s)
   }
 
   // Monthly settlement when monthAcc crosses threshold
@@ -1782,6 +1788,8 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
   /** Offline-Session: Schutz auch in den ersten Full-Fee-Monaten (kein Netz-Siphon) */
   const offlineDamp = offline || feeMult < 0.999
   const skimMult = offlineDamp ? Math.max(0.05, feeMult) : 1
+  const netEff = cscPrivatEfficiency(s.cscs.length)
+  const privatSkimMult = skimMult * netEff
 
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   const empireMembers = totalEmpireMembers(s.cscs)
@@ -1797,6 +1805,11 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
   const expenseLines: MonthlyReportLine[] = []
   const privatLines: MonthlyReportLine[] = []
   const calcNotes: string[] = []
+  if (netEff < 0.999) {
+    calcNotes.push(
+      `CSC-Netz-Effizienz ×${netEff.toFixed(2)} auf Holding/Plattform→Privat (${s.cscs.length} CSC)`,
+    )
+  }
 
   {
     const soft = RATES.feeSoftcapMembers
@@ -1923,7 +1936,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     if (def.id !== 'keller' && cells > 1) rent *= clusterRentMult(cells)
     if (hasShady(s, 'immobilien') && !inDebt) {
       const inflated = rent * RATES.immobilienMultiplier
-      const skim = (inflated - rent) * skimMult
+      const skim = (inflated - rent) * privatSkimMult
       if (skim > 0) {
         s.privatVermoegen += skim
         s.totalPrivatEver += skim
@@ -1947,7 +1960,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     expenses += soft
     if (soft > 0) expenseLines.push({ label: 'Software-Lizenz-GmbH', amount: soft })
     if (!inDebt && soft > 0) {
-      const softPrivat = soft * 0.85 * skimMult
+      const softPrivat = soft * 0.75 * privatSkimMult
       if (softPrivat > 0) {
         s.privatVermoegen += softPrivat
         s.totalPrivatEver += softPrivat
@@ -1965,7 +1978,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     const malta = payingMembers * maltaPer
     expenses += malta
     if (malta > 0) expenseLines.push({ label: 'Malta Members Holding', amount: malta })
-    const maltaPrivat = malta * 0.92 * skimMult
+    const maltaPrivat = malta * 0.75 * privatSkimMult
     if (maltaPrivat > 0) {
       s.privatVermoegen += maltaPrivat
       s.totalPrivatEver += maltaPrivat
@@ -1981,7 +1994,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
       const platFee = payingMembers * RATES.knospendocFeePerMember
       expenses += platFee
       if (platFee > 0) expenseLines.push({ label: 'KnospenDoc', amount: platFee })
-      const privatCut = platFee * 0.9 * skimMult
+      const privatCut = platFee * 0.72 * privatSkimMult
       if (privatCut > 0) {
         s.privatVermoegen += privatCut
         s.totalPrivatEver += privatCut
@@ -1995,7 +2008,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
       const platFee = payingMembers * RATES.europaStandardFeePerMember
       expenses += platFee
       if (platFee > 0) expenseLines.push({ label: 'Europa-Standard™', amount: platFee })
-      const privatCut = platFee * 0.88 * skimMult
+      const privatCut = platFee * 0.7 * privatSkimMult
       if (privatCut > 0) {
         s.privatVermoegen += privatCut
         s.totalPrivatEver += privatCut
@@ -2009,7 +2022,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
       const platFee = payingMembers * RATES.cannabisAdacFeePerMember
       expenses += platFee
       if (platFee > 0) expenseLines.push({ label: 'ADAC für Cannabis', amount: platFee })
-      const privatCut = platFee * 0.9 * skimMult
+      const privatCut = platFee * 0.72 * privatSkimMult
       if (privatCut > 0) {
         s.privatVermoegen += privatCut
         s.totalPrivatEver += privatCut
@@ -2075,7 +2088,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     monthHighlights.push('Netz-Siphon')
   }
 
-  // Inkasso
+  // Inkasso (Netz-Effizienz: ein Club ohne Filialen = schwaches Inkasso-Imperium)
   if (s.staff.inkasso > 0) {
     const unhappy = Math.max(0, (100 - s.vertrauen) / 100)
     const amount =
@@ -2083,7 +2096,8 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
       RATES.inkassoFeePerMember *
       Math.max(5, Math.floor(s.mitglieder * 0.02 * unhappy)) *
       (hasShady(s, 'mahnwesen') ? 1.5 : 1) *
-      (hasShady(s, 'loyalitytrap') ? 1.25 : 1)
+      (hasShady(s, 'loyalitytrap') ? 1.25 : 1) *
+      (0.55 + 0.45 * netEff)
     s.privatVermoegen += amount
     s.totalPrivatEver += amount
     if (amount > 0) privatLines.push({ label: 'Inkasso-Büro', amount })
@@ -2130,11 +2144,31 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     const growth = privatCompoundGain(s.privatVermoegen, RATES.offshoreGrowthRate)
     s.privatVermoegen += growth
     s.totalPrivatEver += growth
+    if (growth > 0.5) privatLines.push({ label: 'Offshore-Zinsen', amount: growth })
   }
   if (hasShady(s, 'malta_vault') && s.privatVermoegen > 0) {
     const growth = privatCompoundGain(s.privatVermoegen, RATES.maltaVaultGrowthRate)
     s.privatVermoegen += growth
     s.totalPrivatEver += growth
+    if (growth > 0.5) privatLines.push({ label: 'Malta-Vault-Zinsen', amount: growth })
+  }
+
+  // Mid/Late-Moneysink: „Betriebsprüfungs-Rücklage“ (Privat, satirisch unvermeidbar)
+  {
+    let audit = privatAuditSink(s.privatVermoegen)
+    if (offlineDamp) audit *= Math.max(0.15, skimMult)
+    if (audit >= 1) {
+      s.privatVermoegen = Math.max(0, s.privatVermoegen - audit)
+      privatLines.push({ label: 'Betriebsprüfungs-Rücklage', amount: -audit })
+      calcNotes.push('Prüfungsrücklage vom Privatvermögen (Mid/Late-Sink)')
+      if (!offlineDamp) {
+        s.log = pushLog(
+          s,
+          `Betriebsprüfungs-Rücklage: −${formatEuro(audit)} Privat (Berater: „unverzichtbar“).`,
+          'money',
+        )
+      }
+    }
   }
 
   // Lawyer quit check
@@ -4218,6 +4252,11 @@ export const useGameStore = create<Store>((set, get) => ({
 
 export function getSiphonPreview(state: GameState): string {
   const rate = siphonRate(state)
-  if (rate <= 0) return 'Kein Auto-Abfluss aktiv'
-  return `${(rate * 100).toFixed(1)} % Auto-Abfluss · ${formatEuro(state.vereinKasse * rate)}/Monat`
+  const net = cscPrivatEfficiency(state.cscs.length)
+  const netHint =
+    net < 0.999
+      ? ` · Holding-Marge ×${net.toFixed(2)} (${state.cscs.length} CSC)`
+      : ' · Holding-Marge voll (Netz)'
+  if (rate <= 0) return `Kein Netz-Siphon aktiv${netHint}`
+  return `${(rate * 100).toFixed(1)} % Auto-Abfluss · ~${formatEuro(state.vereinKasse * rate)}/Monat${netHint}`
 }

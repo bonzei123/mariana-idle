@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   SHADY_PATH_LABELS,
   SHADY_UPGRADES,
+  SKILL_PAYOUT_LABELS,
   SKILL_PRIVAT_PAY_MULT,
   SKILL_TIER_UNLOCK_AT,
   formatEuro,
   skillPayCost,
+  skillPayoutOf,
   skillTierUnlockAt,
   type ShadyPath,
   type ShadyUpgradeDef,
@@ -107,10 +109,16 @@ export function ShadyTab() {
               as="h2"
               className="text-amber-300"
               title="Skilltree"
-              help="Acht Pfade. Tiers nach Mitgliederzahl (~1000er). Skills zahlen standardmäßig die Vereinskasse – Privat nur mit teurem Tunneln."
+              help="Acht Pfade. Grow/Cluster → Vereinskasse (€/g skaliert mit Shady-Punkten). GmbH/Malta/Büro-Plattformen → Privat, volle Marge erst mit mehreren CSCs."
             />
           </div>
         </div>
+        <p className="mt-2 text-[11px] text-emerald-200/60">
+          Shady {shadyLevel}: Ausgabe +{(shadyLevel * 100).toFixed(0)} % €/g in die{' '}
+          <span className="text-emerald-300">Vereinskasse</span>. Privat-Holding braucht ein CSC-Netz –
+          ein Mega-Club allein lässt die GmbH hungern. Ab ~120k Privat greift die
+          Prüfungsrücklage.
+        </p>
 
         <div className="mt-3 rounded-xl border border-emerald-900/50 bg-[#07110c] p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -450,6 +458,7 @@ function FocusPanel({
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0 flex-1">
         <div className="font-display text-sm font-bold text-emerald-100">{focus.name}</div>
+        <p className="mt-1 text-[10px] text-sky-300/85">{SKILL_PAYOUT_LABELS[skillPayoutOf(focus)]}</p>
         <p className="mt-1 text-xs text-emerald-200/65">{focus.description}</p>
         {focus.requires && focus.requires.length > 0 && (
           <p className="mt-1 text-[10px] text-emerald-700">

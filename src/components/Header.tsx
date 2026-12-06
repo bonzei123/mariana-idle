@@ -62,6 +62,7 @@ export function Header() {
   const shadyOwned = useGameStore((s) => s.shadyOwned)
   const claimedMilestones = useGameStore((s) => s.claimedMilestones)
   const finanzhaiLevel = useGameStore((s) => s.finanzhaiLevel)
+  const shadyLevel = useGameStore((s) => s.shadyLevel)
   const seasonId = useGameStore((s) => s.seasonId)
   const blackboxMonthsLeft = useGameStore((s) => s.blackboxMonthsLeft)
   const mitglieder = useGameStore((s) => s.mitglieder)
@@ -100,6 +101,7 @@ export function Header() {
         shadyOwned,
         claimedMilestones,
         finanzhaiLevel,
+        shadyLevel,
         seasonId,
         blackboxMonthsLeft,
         rooms,
@@ -118,6 +120,7 @@ export function Header() {
       shadyOwned,
       claimedMilestones,
       finanzhaiLevel,
+      shadyLevel,
       seasonId,
       blackboxMonthsLeft,
       rooms,

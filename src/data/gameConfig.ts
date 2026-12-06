@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 21
+export const SAVE_VERSION = 22
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -153,7 +153,7 @@ export const RATES = {
   crisisChance: 0.28,
   prestigeMinPrivat: 50_000,
   prestigeMultiplierPerLevel: 0.08,
-  consultantSiphonRate: 0.06,
+  consultantSiphonRate: 0.045,
   immobilienMultiplier: 1.6,
   softwareFeePerZweig: 120,
   /** KnospenDoc Telemedizin: „Plattformgebühr“ pro zahlendem Mitglied → Privat */
@@ -170,7 +170,20 @@ export const RATES = {
   /** Siphon lässt Reserve in der Kasse (Verein kann Upgrades sammeln) */
   kasseSiphonReserve: 12_000,
   /** Max. Anteil der positiven Kasse (über Reserve), der abgeschöpft wird */
-  siphonHardCap: 0.36,
+  siphonHardCap: 0.28,
+  /**
+   * Shady-Punkte → Vereinskasse: +X % €/g Ausgabe (kein Direkt-Privat).
+   * Privat kommt weiter über Siphon/Holding – und die brauchen ein CSC-Netz.
+   */
+  shadyLevelEuroPerGPct: 0.01,
+  /**
+   * Mid/Late-Moneysink: „Betriebsprüfungs-Rücklage“ vom Privatvermögen.
+   * Frühes Spiel unter StartAt unberührt.
+   */
+  privatAuditStartAt: 120_000,
+  privatAuditBaseRate: 0.0016,
+  privatAuditPerMillion: 0.0007,
+  privatAuditCapRate: 0.011,
   /** Privat-%-Zinsen: weich, Softcap gegen Overnight-Explosion */
   offshoreGrowthRate: 0.008,
   maltaVaultGrowthRate: 0.005,
@@ -727,6 +740,9 @@ export function skillPayCost(baseCost: number, source: SkillPaySource): number {
   return baseCost
 }
 
+/** Wohin der Skill vor allem zahlt – UI-Hinweis, keine harte Gate. */
+export type SkillPayout = 'verein' | 'privat' | 'hybrid'
+
 export interface ShadyUpgradeDef {
   id: string
   path: ShadyPath
@@ -741,6 +757,46 @@ export interface ShadyUpgradeDef {
   branch?: number
   /** Zusätzliches Mitglieder-Gate (neben Tier-Gate) */
   unlockAtMitglieder?: number
+  /** Explizit: Vereinskasse / Privat / beides (sonst aus Pfad abgeleitet) */
+  payout?: SkillPayout
+}
+
+/**
+ * Privat-Abschöpfung aus Holding/Plattformen: 1 Mega-CSC schwach,
+ * Imperium mit mehreren CSCs schaltet die volle Marge frei.
+ */
+export function cscPrivatEfficiency(cscCount: number): number {
+  const n = Math.max(1, Math.floor(cscCount))
+  if (n <= 1) return 0.2
+  if (n === 2) return 0.38
+  if (n === 3) return 0.55
+  if (n === 4) return 0.72
+  if (n === 5) return 0.88
+  return 1
+}
+
+export function skillPayoutOf(def: ShadyUpgradeDef): SkillPayout {
+  if (def.payout) return def.payout
+  if (def.path === 'a' || def.path === 'd') return 'privat'
+  if (def.path === 'f' || def.path === 'g') return 'verein'
+  return 'hybrid'
+}
+
+export const SKILL_PAYOUT_LABELS: Record<SkillPayout, string> = {
+  verein: '→ Vereinskasse',
+  privat: '→ Privat',
+  hybrid: '→ Verein & Privat',
+}
+
+/** Monatliche Prüfungs-Rücklage (Privat-Moneysink). 0 unter StartAt. */
+export function privatAuditSink(privat: number): number {
+  if (privat < RATES.privatAuditStartAt) return 0
+  const millions = Math.max(0, privat / 1_000_000)
+  const rate = Math.min(
+    RATES.privatAuditCapRate,
+    RATES.privatAuditBaseRate + millions * RATES.privatAuditPerMillion,
+  )
+  return privat * rate
 }
 
 export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
@@ -750,11 +806,12 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'a',
     name: 'Services-GmbH-Beratung',
     description:
-      '10 % Auto-Abfluss Vereinskasse → Privat. Offiziell: „Planung, Einkauf, Logistik.“ Intern: Wo ist das Geld hin?',
+      'Auto-Abfluss Vereinskasse → Privat (Basis). Holding-/Plattform-Margen brauchen mehrere CSCs – ein Mega-Club allein lässt die GmbH hungern.',
     cost: 15_000,
     shadyPoints: 1,
     tier: 0,
     branch: 0,
+    payout: 'privat',
   },
   {
     id: 'spesen_heft',
@@ -856,12 +913,13 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'a',
     name: '180×500-Vision',
     description:
-      '+3 % Siphon und +1 Wachstum pro CSC. Zielbild: 180 Clubs à 500 – Aufnahmestopp optional inklusive.',
+      '+3 % Siphon und +1 Wachstum pro CSC. Schaltet das Netz frei: Holding-Margen skalieren mit der Club-Zahl.',
     cost: 500_000,
     requires: ['holdingdach'],
     shadyPoints: 4,
     tier: 4,
     branch: 0,
+    payout: 'privat',
   },
   {
     id: 'konzernbilanz',
@@ -1058,12 +1116,13 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'b',
     name: 'KnospenDoc Telemedizin',
     description:
-      'Medizinal-Plattform: ~1,85 €/Mitglied/Monat → Privat. Rezept per Video, Verein zahlt „Infrastruktur“. Name: bewusst dämlich.',
+      'Medizinal-Plattform: Gebühr/Mitglied → Privat, aber volle Marge erst mit CSC-Netz (1 Club ≈ 20 %). Name: bewusst dämlich.',
     cost: 360_000,
     requires: ['communityapp'],
     shadyPoints: 3,
     tier: 6,
     branch: 1,
+    payout: 'privat',
   },
   {
     id: 'europa_standard',
@@ -1535,12 +1594,13 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: 'Qualitätslabor',
     description:
-      'Qualität steigt; Token-€/g +0,8; +18 % Cure-Menge. Lab-PDF für den Stammtisch, Zahlen für die GmbH.',
+      'Qualität steigt; Token-€/g +0,8; +18 % Cure-Menge. Shady-Punkte boosten zusätzlich alle €/g in die Vereinskasse (+1 %/Punkt).',
     cost: 45_000,
     requires: ['grow_nutes', 'cure_rack'],
     shadyPoints: 2,
     tier: 2,
     branch: 1,
+    payout: 'verein',
   },
   {
     id: 'kasse_lock',

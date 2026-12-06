@@ -40,6 +40,7 @@ type ForecastState = {
   shadyOwned: string[]
   claimedMilestones: string[]
   finanzhaiLevel: number
+  shadyLevel?: number
   seasonId: SeasonId
   blackboxMonthsLeft: number
   rooms: { id: string; unlocked: boolean; saveOnVent: boolean }[]
@@ -102,6 +103,7 @@ function dispenseIncomeEstimate(state: ForecastState): number {
   )
   let euro = RATES.distributeEuroPerGram
   if (hasShady(state, 'quality_lab')) euro += 0.8
+  euro *= 1 + (state.shadyLevel ?? 0) * RATES.shadyLevelEuroPerGPct
   return grams * euro
 }
 
