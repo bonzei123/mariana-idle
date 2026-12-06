@@ -238,6 +238,11 @@ export interface ScoutHistoryEntry {
   kandidat?: boolean
 }
 
+export interface MonthlyReportLine {
+  label: string
+  amount: number
+}
+
 export interface MonthlyReport {
   monthIndex: number
   fee: number
@@ -245,6 +250,12 @@ export interface MonthlyReport {
   privatSkim: number
   satireLine: string
   highlights: string[]
+  /** Aufschlüsselung Beiträge / Ausgaben / Privat */
+  feeLines: MonthlyReportLine[]
+  expenseLines: MonthlyReportLine[]
+  privatLines: MonthlyReportLine[]
+  /** z.B. Notbetrieb, Softcap */
+  calcNotes: string[]
 }
 
 export interface ActiveRivalEvent {
@@ -1650,11 +1661,50 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
   const empireMembers = totalEmpireMembers(s.cscs)
   const payingMembers = Math.floor(empireMembers * (1 - RATES.unpaidMemberFraction))
-  let fee = membershipFeeIncome(payingMembers, s, feeMult)
+  const feeBase = membershipFeeIncome(payingMembers, s, feeMult)
+  let fee = feeBase
   // Schulden: Notzuschlag auf Beiträge, damit die Kasse wieder grün wird
-  if (s.vereinKasse < 0) fee *= 1.28
+  const feeDebtBoost = s.vereinKasse < 0
+  if (feeDebtBoost) fee *= 1.28
   const privatBefore = s.privatVermoegen
   const monthHighlights: string[] = []
+  const feeLines: MonthlyReportLine[] = []
+  const expenseLines: MonthlyReportLine[] = []
+  const privatLines: MonthlyReportLine[] = []
+  const calcNotes: string[] = []
+
+  {
+    const soft = RATES.feeSoftcapMembers
+    const rate = RATES.mitgliedsbeitragMonat
+    const full = Math.min(payingMembers, soft)
+    const over = Math.max(0, payingMembers - soft)
+    const raw = full * rate + over * rate * RATES.feeOvercapMult
+    const fm = Math.max(0.05, feeMult)
+    const mult = contributionMultiplier(s)
+    if (full > 0) {
+      feeLines.push({
+        label: `Volltarif ${full} × ${rate} € (Softcap ${soft})`,
+        amount: full * rate * fm,
+      })
+    }
+    if (over > 0) {
+      feeLines.push({
+        label: `Über Softcap ${over} × ${rate} € × ${RATES.feeOvercapMult}`,
+        amount: over * rate * RATES.feeOvercapMult * fm,
+      })
+    }
+    const skillPart = raw * (mult - 1) * fm
+    if (Math.abs(skillPart) >= 0.5) {
+      feeLines.push({
+        label: `Skills/Saison/Hai ×${mult.toFixed(2)}`,
+        amount: skillPart,
+      })
+    }
+    if (feeDebtBoost) {
+      feeLines.push({ label: 'Schulden-Zuschlag ×1,28', amount: fee - feeBase })
+      calcNotes.push('Beitragszuschlag wegen negativer Kasse')
+    }
+  }
 
   s.vereinKasse += fee
   if (offlineDamp) {
@@ -1667,6 +1717,7 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     const over = stock - RATES.lagerSoftcapG
     const lager = over * RATES.lagerCostPerGramMonat * skimMult
     s.vereinKasse -= lager
+    expenseLines.push({ label: 'Lagerdruck (Überbestand)', amount: lager })
     let spoilFrac = RATES.lagerSpoilFracMonat * (offlineDamp ? Math.max(0.35, feeMult) : 1)
     if (hasShady(s, 'retail_flow')) spoilFrac *= 0.55
     const spoil = over * spoilFrac
@@ -1707,14 +1758,31 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
   // Wages & rent from club
   let expenses = 0
   for (const def of STAFF) {
-    expenses += s.staff[def.id] * def.wageMonat
+    const wage = s.staff[def.id] * def.wageMonat
+    if (wage > 0) {
+      expenses += wage
+      expenseLines.push({
+        label: `Scheinvertrag ${def.name} ×${s.staff[def.id]}`,
+        amount: wage,
+      })
+    }
   }
 
   // Nur KI-Leitung kostet (kein Mitglied). Menschliche Vorstände/NPCs = Ehrenamt, 0 €.
   let kiWage = RATES.cscKiWageMonat
   if (hasShady(s, 'lead_ki_swarm')) kiWage *= 0.75
+  let kiWageCount = 0
   for (const c of s.cscs) {
-    if (c.manager === 'ki') expenses += kiWage
+    if (c.manager === 'ki') {
+      expenses += kiWage
+      kiWageCount += 1
+    }
+  }
+  if (kiWageCount > 0) {
+    expenseLines.push({
+      label: `KI-Leitung ×${kiWageCount}`,
+      amount: kiWage * kiWageCount,
+    })
   }
 
   const cells = clusterCellCount(s.shadyOwned)
@@ -1734,22 +1802,31 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
       if (skim > 0) {
         s.privatVermoegen += skim
         s.totalPrivatEver += skim
+        privatLines.push({ label: `Immobilien-GmbH (${def.name})`, amount: skim })
         if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Immobilien-GmbH'), 'shady')
         else monthHighlights.push('Immobilien-Siphon')
       }
       expenses += inflated
+      expenseLines.push({ label: `Miete inflated ${def.name}`, amount: inflated })
     } else {
-      expenses += room.saveOnVent ? rent * 0.7 : rent
+      const paid = room.saveOnVent ? rent * 0.7 : rent
+      expenses += paid
+      expenseLines.push({
+        label: `Miete ${def.name}${room.saveOnVent ? ' (Vent-Rabatt)' : ''}`,
+        amount: paid,
+      })
     }
   }
   if (hasShady(s, 'software')) {
     const soft = Math.max(0, s.cscs.length - 1) * RATES.softwareFeePerZweig
     expenses += soft
+    if (soft > 0) expenseLines.push({ label: 'Software-Lizenz-GmbH', amount: soft })
     if (!inDebt && soft > 0) {
       const softPrivat = soft * 0.85 * skimMult
       if (softPrivat > 0) {
         s.privatVermoegen += softPrivat
         s.totalPrivatEver += softPrivat
+        privatLines.push({ label: 'Software-Lizenz → Privat', amount: softPrivat })
         if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.siphon(softPrivat, 'Software-Lizenz-GmbH'), 'shady')
         else monthHighlights.push('Software-Siphon')
       }
@@ -1762,10 +1839,12 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     if (hasShady(s, 'malta_empire')) maltaPer *= 1 + s.cscs.length * 0.015
     const malta = payingMembers * maltaPer
     expenses += malta
+    if (malta > 0) expenseLines.push({ label: 'Malta Members Holding', amount: malta })
     const maltaPrivat = malta * 0.92 * skimMult
     if (maltaPrivat > 0) {
       s.privatVermoegen += maltaPrivat
       s.totalPrivatEver += maltaPrivat
+      privatLines.push({ label: 'Malta → Privat', amount: maltaPrivat })
       if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.maltaFee(maltaPrivat), 'shady')
       else monthHighlights.push('Malta-Gebühren')
     }
@@ -1776,54 +1855,75 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     if (hasShady(s, 'knospendoc')) {
       const platFee = payingMembers * RATES.knospendocFeePerMember
       expenses += platFee
+      if (platFee > 0) expenseLines.push({ label: 'KnospenDoc', amount: platFee })
       const privatCut = platFee * 0.9 * skimMult
       if (privatCut > 0) {
         s.privatVermoegen += privatCut
         s.totalPrivatEver += privatCut
-        s.log = pushLog(
-          s,
-          LOG_TEMPLATES.siphon(privatCut, 'KnospenDoc Telemedizin'),
-          'shady',
-        )
+        privatLines.push({ label: 'KnospenDoc → Privat', amount: privatCut })
+        if (offlineDamp) {
+          s.log = pushLog(s, LOG_TEMPLATES.siphon(privatCut, 'KnospenDoc Telemedizin'), 'shady')
+        }
       }
     }
     if (hasShady(s, 'europa_standard')) {
       const platFee = payingMembers * RATES.europaStandardFeePerMember
       expenses += platFee
+      if (platFee > 0) expenseLines.push({ label: 'Europa-Standard™', amount: platFee })
       const privatCut = platFee * 0.88 * skimMult
       if (privatCut > 0) {
         s.privatVermoegen += privatCut
         s.totalPrivatEver += privatCut
-        s.log = pushLog(
-          s,
-          LOG_TEMPLATES.siphon(privatCut, 'Europa-Standard™-Siegel'),
-          'shady',
-        )
+        privatLines.push({ label: 'Europa-Standard™ → Privat', amount: privatCut })
+        if (offlineDamp) {
+          s.log = pushLog(s, LOG_TEMPLATES.siphon(privatCut, 'Europa-Standard™-Siegel'), 'shady')
+        }
       }
     }
     if (hasShady(s, 'cannabis_adac')) {
       const platFee = payingMembers * RATES.cannabisAdacFeePerMember
       expenses += platFee
+      if (platFee > 0) expenseLines.push({ label: 'ADAC für Cannabis', amount: platFee })
       const privatCut = platFee * 0.9 * skimMult
       if (privatCut > 0) {
         s.privatVermoegen += privatCut
         s.totalPrivatEver += privatCut
-        s.log = pushLog(
-          s,
-          LOG_TEMPLATES.siphon(privatCut, 'ADAC für Cannabis / GrünPannenhilfe'),
-          'shady',
-        )
+        privatLines.push({ label: 'ADAC/GrünPannenhilfe → Privat', amount: privatCut })
+        if (offlineDamp) {
+          s.log = pushLog(
+            s,
+            LOG_TEMPLATES.siphon(privatCut, 'ADAC für Cannabis / GrünPannenhilfe'),
+            'shady',
+          )
+        }
       }
     }
   }
 
+  const expensesBeforeMult = expenses
   expenses *= expenseMult
+  if (expenseMult < 0.999) {
+    calcNotes.push(`Ausgaben-Multiplikator ×${expenseMult.toFixed(2)} (Notbetrieb/Offline)`)
+    expenseLines.push({
+      label: `Anpassung ×${expenseMult.toFixed(2)}`,
+      amount: expenses - expensesBeforeMult,
+    })
+  }
   // Offline oder knappe Kasse: Ausgaben an Beiträge koppeln (kein AFK-Ruin)
   if (offlineDamp || s.vereinKasse < 5_000) {
     const cap = Math.max(0, fee) * (offlineDamp ? 0.92 : 0.85)
-    expenses = Math.min(expenses, cap)
+    if (expenses > cap) {
+      calcNotes.push(
+        offlineDamp
+          ? `Ausgaben auf ${(cap).toFixed(0)} € gedeckelt (Offline)`
+          : `Ausgaben auf ${(cap).toFixed(0)} € gedeckelt (Kasse < 5.000 €)`,
+      )
+      expenseLines.push({ label: 'Kassenschutz-Deckel', amount: cap - expenses })
+      expenses = cap
+    }
   }
   if (inDebt) {
+    calcNotes.push('Notbetrieb: Ausgaben stark gedrosselt')
     s.log = pushLog(
       s,
       'Notbetrieb: Ausgaben stark gedrosselt, kein Siphon, Beitragszuschlag – Kasse soll wieder grün werden.',
@@ -1846,8 +1946,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     s.vereinKasse -= skim
     s.privatVermoegen += skim
     s.totalPrivatEver += skim
-    if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.siphon(skim, 'Berater-/Vorstand-/Strohmann-Netz'), 'shady')
-      else monthHighlights.push('Netz-Siphon')
+    privatLines.push({ label: 'Berater-/Vorstand-/Strohmann-Netz', amount: skim })
+    monthHighlights.push('Netz-Siphon')
   }
 
   // Inkasso
@@ -1861,6 +1961,7 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
       (hasShady(s, 'loyalitytrap') ? 1.25 : 1)
     s.privatVermoegen += amount
     s.totalPrivatEver += amount
+    if (amount > 0) privatLines.push({ label: 'Inkasso-Büro', amount })
     s.vertrauen = clamp(
       s.vertrauen -
         1.5 *
@@ -1870,7 +1971,7 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
       0,
       100,
     )
-    s.log = pushLog(s, LOG_TEMPLATES.inkasso(amount), 'shady')
+    if (offlineDamp) s.log = pushLog(s, LOG_TEMPLATES.inkasso(amount), 'shady')
   }
 
   // Trust systems (Malta + leadership)
@@ -2142,6 +2243,8 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     const privatSkim = Math.max(0, s.privatVermoegen - privatBefore)
     if (privatSkim > 50) monthHighlights.unshift(`Privat +${privatSkim.toFixed(0)} €`)
     if (s.verdacht >= RATES.verdachtWarnAt) monthHighlights.push(`StA ${s.verdacht.toFixed(0)}%`)
+    const sortDesc = (lines: MonthlyReportLine[]) =>
+      [...lines].filter((l) => Math.abs(l.amount) >= 0.5).sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))
     s.monthlyReport = {
       monthIndex: s.monthsPlayed,
       fee,
@@ -2149,6 +2252,10 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
       privatSkim,
       satireLine: rollMonthlySatire(),
       highlights: monthHighlights.slice(0, 5),
+      feeLines: sortDesc(feeLines),
+      expenseLines: sortDesc(expenseLines),
+      privatLines: sortDesc(privatLines),
+      calcNotes,
     }
     s.log = pushLog(
       s,
