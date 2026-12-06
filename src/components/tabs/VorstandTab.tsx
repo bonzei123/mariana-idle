@@ -1,12 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  ACHIEVEMENTS,
-  ACHIEVEMENT_CATEGORY_LABEL,
-  type AchievementCategory,
-} from '../../data/achievements'
-import {
   CLICK_ACTIONS,
-  MAX_VEREINE,
   MILESTONES,
   RATES,
   TABS,
@@ -51,7 +45,6 @@ export function VorstandTab() {
   const vertrauen = useGameStore((s) => s.vertrauen)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
-  const unlockedAchievements = useGameStore((s) => s.unlockedAchievements)
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -108,12 +101,6 @@ export function VorstandTab() {
   const fivePct = Math.round(akquiseFiveChance(shadyOwned) * 100)
   const tokenMult = akquiseTokenMult(shadyOwned)
   const hasIllegal = shadyOwned.includes('aq_illegal')
-  const unlockedAchievementIds = unlockedAchievements ?? []
-  const unlockedCount = unlockedAchievementIds.length
-  const categories = (
-    ['lager', 'privat', 'vereine', 'mitglieder', 'pr', 'misc', 'hidden'] as AchievementCategory[]
-  ).filter((cat) => ACHIEVEMENTS.some((a) => a.category === cat))
-
   return (
     <div className="space-y-4">
       <div className="card p-4">
@@ -121,7 +108,7 @@ export function VorstandTab() {
           as="h2"
           className="text-lg text-emerald-100"
           title={`${UI_COPY.vereinName} · Zentrale`}
-          help="Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Skillpfad Akquise bufft CD/Token/5er-Krit; später feuert illegale Werbung denselben Trigger automatisch. Vertrauen: Stammtisch + PR. Achievements ganz unten."
+          help="Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Skillpfad Akquise bufft CD/Token/5er-Krit; später feuert illegale Werbung denselben Trigger automatisch. Vertrauen: Stammtisch + PR. Achievements: Tab Pokale / 🏆 oben."
         />
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
@@ -281,68 +268,6 @@ export function VorstandTab() {
         </div>
       </div>
 
-      <div className="card border-amber-800/40 p-4" id="achievements">
-        <SectionTitle
-          title={<span className="text-amber-100">Achievements</span>}
-          help="Einmal freigeschaltet bleibt markiert – auch wenn Lager/PR später wieder sinken. Staffeln für Lager, Privatvermögen und Vereine. Share-PNG nutzt den gespeicherten Stand."
-          badge={
-            <span className="rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1 text-[10px] text-amber-300">
-              {unlockedCount}/{ACHIEVEMENTS.length} freigeschaltet
-            </span>
-          }
-        />
-        <div className="mt-3 space-y-4">
-          {categories.map((cat) => {
-            const items = ACHIEVEMENTS.filter((a) => a.category === cat)
-            const catDone = items.filter((a) => unlockedAchievementIds.includes(a.id)).length
-            return (
-              <div key={cat}>
-                <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                  <h4 className="font-display text-sm font-bold text-amber-200/90">
-                    {ACHIEVEMENT_CATEGORY_LABEL[cat]}
-                  </h4>
-                  <span className="text-[10px] text-amber-500/70">
-                    {catDone}/{items.length}
-                  </span>
-                </div>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {items.map((a) => {
-                    const unlocked = unlockedAchievementIds.includes(a.id)
-                    const hiddenLocked = a.hidden && !unlocked
-                    return (
-                      <div
-                        key={a.id}
-                        className={`rounded border px-3 py-2 text-xs ${
-                          unlocked
-                            ? 'border-amber-700/50 bg-amber-950/20'
-                            : 'border-emerald-900/40 bg-[#0a1210]'
-                        }`}
-                      >
-                        <div className="font-display font-semibold">
-                          {unlocked ? '🏆 ' : '· '}
-                          {hiddenLocked ? '???' : a.title}
-                        </div>
-                        <p
-                          className={
-                            unlocked ? 'mt-1 text-amber-200/80' : 'mt-1 text-emerald-200/55'
-                          }
-                        >
-                          {hiddenLocked
-                            ? 'Geheim. Vielleicht hilft ein besonders „serviceorientierter“ Ausbau.'
-                            : a.description}
-                        </p>
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        <div className="mt-2 text-[10px] text-emerald-600">
-          Einmal erreicht = bleibt · {cscs.length}/{MAX_VEREINE} Vereine.
-        </div>
-      </div>
     </div>
   )
 }

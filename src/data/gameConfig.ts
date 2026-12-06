@@ -358,6 +358,7 @@ export type TabId =
   | 'personal'
   | 'shady'
   | 'expansion'
+  | 'achievements'
 
 export const TABS: {
   id: TabId
@@ -373,6 +374,8 @@ export const TABS: {
   { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 120 },
   /** Mehrere CSCs erst ab 500 Imperiums-Mitgliedern */
   { id: 'expansion', label: 'CSCs', short: 'CSCs', unlockAtMitglieder: 500 },
+  /** Immer offen – fest im Menü, kein Unlock-Gate */
+  { id: 'achievements', label: 'Achievements', short: 'Pokale', unlockAtMitglieder: 0 },
 ]
 
 /**

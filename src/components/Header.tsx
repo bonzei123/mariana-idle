@@ -76,6 +76,7 @@ export function Header() {
   const settings = useGameStore((s) => s.settings)
   const setSettings = useGameStore((s) => s.setSettings)
   const openShare = useGameStore((s) => s.openShare)
+  const setTab = useGameStore((s) => s.setTab)
   const [menuOpen, setMenuOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [resetStep, setResetStep] = useState(0)
@@ -191,14 +192,14 @@ export function Header() {
 
   return (
     <header className="card shrink-0 space-y-3 p-3 md:p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <CannabisLeaf size={32} />
-          <div className="min-w-0">
+      <div className="flex items-start justify-between gap-2 sm:gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+          <CannabisLeaf size={32} className="shrink-0" />
+          <div className="min-w-0 flex-1">
             <div className="font-display text-base font-extrabold leading-tight text-emerald-100 sm:text-lg md:text-xl">
               {UI_COPY.title}
             </div>
-            <div className="text-xs text-emerald-400/70">{subtitle}</div>
+            <div className="line-clamp-2 text-xs leading-snug text-emerald-400/70">{subtitle}</div>
             {victoryReached && (
               <div className="text-[10px] font-display font-bold text-amber-400">
                 1 Mrd. erreicht
@@ -207,18 +208,29 @@ export function Header() {
           </div>
         </div>
 
-        <div className="relative" ref={menuRef}>
-          <button
-            type="button"
-            className="btn btn-primary text-xs"
-            onClick={() => {
-              setMenuOpen((v) => !v)
-              setResetStep(0)
-            }}
-            aria-expanded={menuOpen}
-          >
-            Menü {menuOpen ? '▴' : '▾'}
-          </button>
+        <div className="relative shrink-0 self-start" ref={menuRef}>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              className="btn btn-ghost px-2 py-1.5 text-xs text-amber-200"
+              onClick={() => setTab('achievements')}
+              title="Achievements"
+              aria-label="Achievements"
+            >
+              🏆
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary text-xs"
+              onClick={() => {
+                setMenuOpen((v) => !v)
+                setResetStep(0)
+              }}
+              aria-expanded={menuOpen}
+            >
+              Menü {menuOpen ? '▴' : '▾'}
+            </button>
+          </div>
           {menuOpen && (
             <div className="absolute right-0 z-50 mt-1 w-56 overflow-hidden rounded-lg border border-emerald-800/70 bg-[#0a1210] shadow-xl">
               <button
@@ -265,6 +277,16 @@ export function Header() {
                 }}
               >
                 Share-Seite…
+              </button>
+              <button
+                type="button"
+                className="block w-full px-3 py-2 text-left text-xs text-amber-200 hover:bg-emerald-950/80"
+                onClick={() => {
+                  setTab('achievements')
+                  setMenuOpen(false)
+                }}
+              >
+                Achievements…
               </button>
               <button
                 type="button"

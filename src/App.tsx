@@ -14,6 +14,7 @@ import { ErnteTab } from './components/tabs/ErnteTab'
 import { PersonalTab } from './components/tabs/PersonalTab'
 import { ShadyTab } from './components/tabs/ShadyTab'
 import { ExpansionTab } from './components/tabs/ExpansionTab'
+import { AchievementsTab } from './components/tabs/AchievementsTab'
 import { TICK_MS } from './data/gameConfig'
 import { useGameStore } from './store/gameStore'
 
@@ -68,6 +69,7 @@ export default function App() {
           {activeTab === 'personal' && <PersonalTab />}
           {activeTab === 'shady' && <ShadyTab />}
           {activeTab === 'expansion' && <ExpansionTab />}
+          {activeTab === 'achievements' && <AchievementsTab />}
         </main>
         <div className="hidden min-h-0 shrink-0 lg:flex lg:w-72 xl:w-80">
           <LiveTicker />

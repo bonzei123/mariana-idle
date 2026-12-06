@@ -1,4 +1,7 @@
-import { GOAL_PRIVAT, MAX_VEREINE } from './gameConfig'
+import { GOAL_PRIVAT, MAX_MEMBERS_PER_CSC, MAX_VEREINE } from './gameConfig'
+
+/** Hardcap Imperium: 180 × 500 */
+const MAX_EMPIRE_MEMBERS = MAX_VEREINE * MAX_MEMBERS_PER_CSC
 
 export interface AchievementSnapshot {
   mitglieder: number
@@ -63,8 +66,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'lager_100kg',
-    title: 'Hundert Kilo Compliance',
-    description: '100 kg im Bestand. Die Excel sagt „kein Verkauf“.',
+    title: 'Nils’ Kilokeller',
+    description: '100 kg im Bestand – Max-Staffel Lager. Die Excel sagt „kein Verkauf“.',
     category: 'lager',
     check: (s) => s.lagerGram >= 100_000,
   },
@@ -114,8 +117,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'privat_goal',
-    title: '1 Mrd Privat',
-    description: `${(GOAL_PRIVAT / 1_000_000_000).toFixed(0)} Mrd € Privatvermögen – Hauptziel.`,
+    title: 'Nils’ Milliardenfolie',
+    description: `${(GOAL_PRIVAT / 1_000_000_000).toFixed(0)} Mrd € Privatvermögen – Max-Staffel Privat / Hauptziel.`,
     category: 'privat',
     check: (s) => s.privatVermoegen >= GOAL_PRIVAT,
   },
@@ -151,8 +154,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'csc_180',
-    title: `Vollausbau ${MAX_VEREINE}/${MAX_VEREINE}`,
-    description: `Alle ${MAX_VEREINE} CSCs – Hardcap erreicht.`,
+    title: `Nils’ ${MAX_VEREINE}-Clubs-Plan`,
+    description: `Alle ${MAX_VEREINE} CSCs – Max-Staffel Vereine / Hardcap.`,
     category: 'vereine',
     check: (s) => s.cscCount >= MAX_VEREINE,
   },
@@ -193,6 +196,13 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     category: 'mitglieder',
     check: (s) => s.mitglieder >= 25_000,
   },
+  {
+    id: 'm90000',
+    title: 'Nils’ feuchter Traum',
+    description: `${MAX_EMPIRE_MEMBERS.toLocaleString('de-DE')} Mitglieder (${MAX_VEREINE}×${MAX_MEMBERS_PER_CSC}) – Max-Staffel Imperium.`,
+    category: 'mitglieder',
+    check: (s) => s.mitglieder >= MAX_EMPIRE_MEMBERS,
+  },
 
   // —— PR / Image ——
   {
@@ -211,8 +221,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'pr_100',
-    title: 'Volles Barometer',
-    description: 'PR-Barometer auf 100.',
+    title: 'Nils’ Presseschutz',
+    description: 'PR-Barometer auf 100 – Max-Staffel PR.',
     category: 'pr',
     check: (s) => s.prBarometer >= 100,
   },
@@ -234,10 +244,17 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'shady_50',
-    title: 'Schatten-Orgachart',
-    description: 'Shady-Level 50.',
+    title: 'Nils’ Schatten-Orgachart',
+    description: 'Shady-Level 50 – Max-Staffel Shady.',
     category: 'misc',
     check: (s) => s.shadyLevel >= 50,
+  },
+  {
+    id: 'eiskalt_nils',
+    title: 'Nils’ eiskalte Folie',
+    description: 'Vertrauen 100 und Verdacht 0 gleichzeitig – Image-Max.',
+    category: 'misc',
+    check: (s) => s.vertrauen >= 100 && s.verdacht <= 0,
   },
   {
     id: 'erste_halle',
@@ -302,7 +319,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'adac_180',
-    title: 'GrünPannenhilfe 180/180',
+    title: 'Nils’ GrünPannenhilfe 180',
     description: `Kaufe „ADAC für Cannabis“ und erreiche ${MAX_VEREINE}/${MAX_VEREINE} Vereine.`,
     category: 'hidden',
     hidden: true,
@@ -310,7 +327,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'ever_10m',
-    title: 'Lifetime Siphon',
+    title: 'Nils’ Lifetime-Siphon',
     description: 'Insgesamt jemals 10 Mio € Privatvermögen angesammelt (auch nach Prestige).',
     category: 'hidden',
     hidden: true,

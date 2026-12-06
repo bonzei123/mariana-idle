@@ -8,6 +8,7 @@ import {
   Leaf,
   Network,
   Package,
+  Trophy,
   Users,
 } from 'lucide-react'
 
@@ -18,6 +19,7 @@ const ICONS: Record<TabId, typeof Leaf> = {
   personal: Users,
   shady: Network,
   expansion: Building2,
+  achievements: Trophy,
 }
 
 function useTabAlerts() {
@@ -92,7 +94,7 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
 
   if (variant === 'bottom') {
     return (
-      <nav className="grid grid-cols-6 gap-1">
+      <nav className="grid grid-cols-7 gap-0.5">
         {TABS.map((tab) => {
           const locked = mitglieder < tab.unlockAtMitglieder
           const Icon = ICONS[tab.id]
@@ -104,7 +106,7 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
               type="button"
               disabled={locked}
               onClick={() => setTab(tab.id)}
-              className={`relative flex flex-col items-center gap-0.5 rounded-lg px-1 py-2 text-[9px] ${
+              className={`relative flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-0.5 py-2 text-[8px] ${
                 active
                   ? 'bg-emerald-900/60 text-emerald-100'
                   : locked
@@ -120,10 +122,10 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
               }
             >
               <span className="relative">
-                <Icon size={16} />
+                <Icon size={15} />
                 <AlertDot show={alert} />
               </span>
-              <span className="font-display font-semibold max-w-full truncate leading-tight">
+              <span className="font-display max-w-full truncate font-semibold leading-tight">
                 {tab.short}
               </span>
             </button>
