@@ -1,66 +1,279 @@
-import { MAX_VEREINE } from './gameConfig'
+import { GOAL_PRIVAT, MAX_VEREINE } from './gameConfig'
 
 export interface AchievementSnapshot {
   mitglieder: number
   privatVermoegen: number
+  totalPrivatEver: number
   verdacht: number
   vertrauen: number
   shadyLevel: number
   cscCount: number
+  /** Roh + getrimmt */
+  lagerGram: number
   cannabisVorrat: number
+  trimmedBuffer: number
   prBarometer: number
   shadyOwned: string[]
+  staffCount: number
+  roomsUnlocked: number
+  hasLoyalVorstand: boolean
+  hasKiLeitung: boolean
 }
+
+export type AchievementCategory =
+  | 'lager'
+  | 'privat'
+  | 'vereine'
+  | 'mitglieder'
+  | 'pr'
+  | 'misc'
+  | 'hidden'
 
 export interface AchievementDef {
   id: string
   title: string
   description: string
+  category: AchievementCategory
   hidden?: boolean
   check: (s: AchievementSnapshot) => boolean
 }
 
 export const ACHIEVEMENTS: AchievementDef[] = [
-  {
-    id: 'm1000',
-    title: '1000 Mitglieder ohne Reue',
-    description: 'Erreiche 1.000 Mitglieder im Imperium.',
-    check: (s) => s.mitglieder >= 1000,
-  },
-  {
-    id: 'pr_shield',
-    title: 'Presseprofi mit Beißhemmung',
-    description: 'Erreiche ein PR-Barometer von mindestens 40.',
-    check: (s) => s.prBarometer >= 40,
-  },
+  // —— Lager ——
   {
     id: 'kilo_lager',
     title: 'Kilokeller Deluxe',
-    description: 'Halte mindestens 1 kg Cannabis-Vorrat im Lager.',
-    check: (s) => s.cannabisVorrat >= 1000,
+    description: 'Mindestens 1 kg Gesamtbestand (Roh + getrimmt).',
+    category: 'lager',
+    check: (s) => s.lagerGram >= 1_000,
+  },
+  {
+    id: 'lager_5kg',
+    title: 'Fünf Kilo Realismus',
+    description: '5 kg auf Lager – Softcap ruft schon.',
+    category: 'lager',
+    check: (s) => s.lagerGram >= 5_000,
+  },
+  {
+    id: 'lager_25kg',
+    title: 'Lagerhallen-Folie',
+    description: '25 kg Bestand. Verderb ist „Prozessoptimierung“.',
+    category: 'lager',
+    check: (s) => s.lagerGram >= 25_000,
+  },
+  {
+    id: 'lager_100kg',
+    title: 'Hundert Kilo Compliance',
+    description: '100 kg im Bestand. Die Excel sagt „kein Verkauf“.',
+    category: 'lager',
+    check: (s) => s.lagerGram >= 100_000,
+  },
+
+  // —— Privatvermögen ——
+  {
+    id: 'privat_10k',
+    title: 'Erster Offshore-Schein',
+    description: '10.000 € Privatvermögen.',
+    category: 'privat',
+    check: (s) => s.privatVermoegen >= 10_000,
+  },
+  {
+    id: 'privat_100k',
+    title: 'Sechstelliger Stammtisch',
+    description: '100.000 € Privatvermögen.',
+    category: 'privat',
+    check: (s) => s.privatVermoegen >= 100_000,
+  },
+  {
+    id: 'privat_1m',
+    title: 'Millionär mit Beitritt',
+    description: '1 Mio € Privatvermögen.',
+    category: 'privat',
+    check: (s) => s.privatVermoegen >= 1_000_000,
   },
   {
     id: 'hai_level',
     title: 'Finanzhai im Flachwasser',
-    description: 'Horte mindestens 5 Mio € Privatvermögen.',
+    description: '5 Mio € Privatvermögen.',
+    category: 'privat',
     check: (s) => s.privatVermoegen >= 5_000_000,
   },
   {
+    id: 'privat_50m',
+    title: 'Holding-Folien-König',
+    description: '50 Mio € Privatvermögen.',
+    category: 'privat',
+    check: (s) => s.privatVermoegen >= 50_000_000,
+  },
+  {
+    id: 'privat_goal',
+    title: 'Abgesetzt & zufrieden',
+    description: `${(GOAL_PRIVAT / 1_000_000_000).toFixed(0)} Mrd € Privatvermögen – Hauptziel.`,
+    category: 'privat',
+    check: (s) => s.privatVermoegen >= GOAL_PRIVAT,
+  },
+
+  // —— Vereine ——
+  {
+    id: 'csc_2',
+    title: 'Zweiter Verein!',
+    description: 'Gründe den 2. CSC.',
+    category: 'vereine',
+    check: (s) => s.cscCount >= 2,
+  },
+  {
+    id: 'csc_10',
+    title: 'Zehn Zellen Plan',
+    description: '10 CSCs im Imperium.',
+    category: 'vereine',
+    check: (s) => s.cscCount >= 10,
+  },
+  {
+    id: 'csc_50',
+    title: 'Fünfzig Folien-Vereine',
+    description: '50 CSCs – die Folie braucht mehr Folie.',
+    category: 'vereine',
+    check: (s) => s.cscCount >= 50,
+  },
+  {
+    id: 'csc_100',
+    title: 'Hundert Clubs, ein Excel',
+    description: '100 CSCs.',
+    category: 'vereine',
+    check: (s) => s.cscCount >= 100,
+  },
+  {
+    id: 'csc_180',
+    title: `Vollausbau ${MAX_VEREINE}/${MAX_VEREINE}`,
+    description: `Alle ${MAX_VEREINE} CSCs – Hardcap erreicht.`,
+    category: 'vereine',
+    check: (s) => s.cscCount >= MAX_VEREINE,
+  },
+
+  // —— Mitglieder ——
+  {
+    id: 'm100',
+    title: 'Hundert ohne Reue',
+    description: '100 Mitglieder im Imperium.',
+    category: 'mitglieder',
+    check: (s) => s.mitglieder >= 100,
+  },
+  {
+    id: 'm500',
+    title: 'Expansion freigeschaltet',
+    description: '500 Mitglieder – CSC-Tab öffnet sich.',
+    category: 'mitglieder',
+    check: (s) => s.mitglieder >= 500,
+  },
+  {
+    id: 'm1000',
+    title: '1000 Mitglieder ohne Reue',
+    description: '1.000 Mitglieder im Imperium.',
+    category: 'mitglieder',
+    check: (s) => s.mitglieder >= 1000,
+  },
+  {
+    id: 'm5000',
+    title: 'Fünftausend Wartende',
+    description: '5.000 Imperiums-Mitglieder.',
+    category: 'mitglieder',
+    check: (s) => s.mitglieder >= 5_000,
+  },
+  {
+    id: 'm25000',
+    title: 'Landesverband-Light',
+    description: '25.000 Mitglieder – rein zufällig.',
+    category: 'mitglieder',
+    check: (s) => s.mitglieder >= 25_000,
+  },
+
+  // —— PR / Image ——
+  {
+    id: 'pr_shield',
+    title: 'Presseprofi mit Beißhemmung',
+    description: 'PR-Barometer mindestens 40 (Schild).',
+    category: 'pr',
+    check: (s) => s.prBarometer >= 40,
+  },
+  {
+    id: 'pr_80',
+    title: 'Dauerhafte Pressemap',
+    description: 'PR-Barometer mindestens 80.',
+    category: 'pr',
+    check: (s) => s.prBarometer >= 80,
+  },
+  {
+    id: 'pr_100',
+    title: 'Volles Barometer',
+    description: 'PR-Barometer auf 100.',
+    category: 'pr',
+    check: (s) => s.prBarometer >= 100,
+  },
+
+  // —— Misc ——
+  {
     id: 'eiskalt',
     title: 'Eiskalt seriös',
-    description: 'Halte Vertrauen ≥ 85 und Verdacht ≤ 20 gleichzeitig.',
+    description: 'Vertrauen ≥ 85 und Verdacht ≤ 20 gleichzeitig.',
+    category: 'misc',
     check: (s) => s.vertrauen >= 85 && s.verdacht <= 20,
   },
   {
     id: 'boardroom_smoke',
     title: 'Vorstandsnebel Stufe Rot',
-    description: 'Erreiche Shady-Level 30.',
+    description: 'Shady-Level 30.',
+    category: 'misc',
     check: (s) => s.shadyLevel >= 30,
   },
+  {
+    id: 'shady_50',
+    title: 'Schatten-Orgachart',
+    description: 'Shady-Level 50.',
+    category: 'misc',
+    check: (s) => s.shadyLevel >= 50,
+  },
+  {
+    id: 'erste_halle',
+    title: 'Raus aus dem Keller',
+    description: 'Mindestens zwei Grow-Räume freigeschaltet.',
+    category: 'misc',
+    check: (s) => s.roomsUnlocked >= 2,
+  },
+  {
+    id: 'scheinvertrag_1',
+    title: 'Erster Scheinvertrag',
+    description: 'Stelle mindestens einen Scheinvertrag ein.',
+    category: 'misc',
+    check: (s) => s.staffCount >= 1,
+  },
+  {
+    id: 'loyal_vorstand',
+    title: 'Delegation mit Linientreue',
+    description: 'Setze einen menschlichen Vorstand ein.',
+    category: 'misc',
+    check: (s) => s.hasLoyalVorstand,
+  },
+  {
+    id: 'ki_leitung',
+    title: 'Mute-Button als Organ',
+    description: 'Lass einen CSC von KI leiten.',
+    category: 'misc',
+    check: (s) => s.hasKiLeitung,
+  },
+  {
+    id: 'trimmed_ready',
+    title: 'Cure-Puffer voll',
+    description: 'Mindestens 2 kg getrimmt bereit zur Ausgabe.',
+    category: 'misc',
+    check: (s) => s.trimmedBuffer >= 2_000,
+  },
+
+  // —— Hidden ——
   {
     id: 'warteliste_satire',
     title: 'Aufnahmestopp-Premium',
     description: 'Kaufe „Warteliste“ und erreiche 2.500 Mitglieder.',
+    category: 'hidden',
     hidden: true,
     check: (s) => s.shadyOwned.includes('warteliste') && s.mitglieder >= 2500,
   },
@@ -68,6 +281,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'token_sermon',
     title: 'Token-Predigt Any%',
     description: 'Kaufe „Tokens sind kein Geld ×2“ und erreiche PR-Barometer 60.',
+    category: 'hidden',
     hidden: true,
     check: (s) => s.shadyOwned.includes('tokenupsell') && s.prBarometer >= 60,
   },
@@ -75,6 +289,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'mute_meta',
     title: 'Mute-Button Governance',
     description: 'Erreiche KI-Ops und Shady-Level 40.',
+    category: 'hidden',
     hidden: true,
     check: (s) => s.shadyOwned.includes('lead_ki_ops') && s.shadyLevel >= 40,
   },
@@ -82,12 +297,46 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'adac_180',
     title: 'GrünPannenhilfe 180/180',
     description: `Kaufe „ADAC für Cannabis“ und erreiche ${MAX_VEREINE}/${MAX_VEREINE} Vereine.`,
+    category: 'hidden',
     hidden: true,
     check: (s) => s.shadyOwned.includes('cannabis_adac') && s.cscCount >= MAX_VEREINE,
   },
+  {
+    id: 'ever_10m',
+    title: 'Lifetime Siphon',
+    description: 'Insgesamt jemals 10 Mio € Privatvermögen angesammelt (auch nach Prestige).',
+    category: 'hidden',
+    hidden: true,
+    check: (s) => s.totalPrivatEver >= 10_000_000,
+  },
 ]
 
+export const ACHIEVEMENT_CATEGORY_LABEL: Record<AchievementCategory, string> = {
+  lager: 'Lager',
+  privat: 'Privatvermögen',
+  vereine: 'Vereine',
+  mitglieder: 'Mitglieder',
+  pr: 'PR',
+  misc: 'Sonstiges',
+  hidden: 'Geheim',
+}
+
+/** Aktuell erfüllte Achievements (Live-Check, ohne Persistenz). */
 export function getUnlockedAchievements(snapshot: AchievementSnapshot): AchievementDef[] {
   return ACHIEVEMENTS.filter((a) => a.check(snapshot))
 }
 
+/** Neu freigeschaltet seit dem gespeicherten Satz. */
+export function newlyUnlockedAchievements(
+  snapshot: AchievementSnapshot,
+  already: string[],
+): AchievementDef[] {
+  const have = new Set(already)
+  return ACHIEVEMENTS.filter((a) => a.check(snapshot) && !have.has(a.id))
+}
+
+export function mergeAchievementIds(already: string[], add: string[]): string[] {
+  const set = new Set(already)
+  for (const id of add) set.add(id)
+  return ACHIEVEMENTS.map((a) => a.id).filter((id) => set.has(id))
+}

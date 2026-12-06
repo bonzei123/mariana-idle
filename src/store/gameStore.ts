@@ -74,6 +74,11 @@ import {
   saveWeekly,
 } from '../data/systemsConfig'
 import {
+  mergeAchievementIds,
+  newlyUnlockedAchievements,
+  type AchievementSnapshot,
+} from '../data/achievements'
+import {
   computeDistBatch,
   computeManualDispenseGrams,
   computeManualTrimGrams,
@@ -235,6 +240,8 @@ export interface GameState {
   cscs: CscClub[]
   npcs: MemberNpc[]
   claimedMilestones: string[]
+  /** Einmal freigeschaltet = bleibt (auch wenn Bedingung später wegfällt) */
+  unlockedAchievements: string[]
   activeTab: TabId
   log: LogEntry[]
   lastTick: number
@@ -482,6 +489,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     cscs: [starter],
     npcs: [],
     claimedMilestones: [],
+    unlockedAchievements: [],
     activeTab: 'vorstand',
     log: [
       {
@@ -790,7 +798,7 @@ function migrateSave(raw: unknown): GameState | null {
   if (!raw || typeof raw !== 'object') return null
   const data = raw as Partial<GameState>
   const base = createInitialState()
-  const merged: GameState = {
+  let merged: GameState = {
     ...base,
     ...data,
     version: SAVE_VERSION,
@@ -854,6 +862,9 @@ function migrateSave(raw: unknown): GameState | null {
       vorstandKandidat: !!(n as MemberNpc).vorstandKandidat,
     })),
     claimedMilestones: data.claimedMilestones ?? [],
+    unlockedAchievements: Array.isArray((data as Partial<GameState>).unlockedAchievements)
+      ? ((data as Partial<GameState>).unlockedAchievements as string[])
+      : [],
     log: data.log?.length ? data.log : base.log,
     cooldowns: data.cooldowns ?? {},
     floating: [],
@@ -966,6 +977,8 @@ function migrateSave(raw: unknown): GameState | null {
       'warn',
     )
   }
+  // v19: aktuell erfüllte Achievements einmalig in Persistenz übernehmen
+  merged = syncUnlockedAchievements(merged, { silent: true })
   if (typeof data.lastTick === 'number' && data.lastTick > 0) {
     const elapsed = Math.min(MAX_OFFLINE_MS, Math.max(0, Date.now() - data.lastTick))
     if (elapsed > 15_000) {
@@ -1442,6 +1455,58 @@ function applyDelta(
     }
   }
 
+  s = syncUnlockedAchievements(s)
+  return s
+}
+
+export function buildAchievementSnapshot(s: GameState): AchievementSnapshot {
+  const staffCount = (Object.values(s.staff) as number[]).reduce((a, n) => a + n, 0)
+  return {
+    mitglieder: syncMitgliederFromClubs(s.cscs),
+    privatVermoegen: s.privatVermoegen,
+    totalPrivatEver: s.totalPrivatEver,
+    verdacht: s.verdacht,
+    vertrauen: s.vertrauen,
+    shadyLevel: s.shadyLevel,
+    cscCount: s.cscs.length,
+    cannabisVorrat: s.cannabisVorrat,
+    trimmedBuffer: s.trimmedBuffer,
+    lagerGram: s.cannabisVorrat + s.trimmedBuffer,
+    prBarometer: s.prBarometer,
+    shadyOwned: s.shadyOwned,
+    staffCount,
+    roomsUnlocked: s.rooms.filter((r) => r.unlocked).length,
+    hasLoyalVorstand: s.cscs.some((c) => c.manager === 'loyal'),
+    hasKiLeitung: s.cscs.some((c) => c.manager === 'ki'),
+  }
+}
+
+/** Persistente Freischaltung: einmal drin, bleibt markiert. */
+function syncUnlockedAchievements(state: GameState, opts?: { silent?: boolean }): GameState {
+  const snap = buildAchievementSnapshot(state)
+  const newly = newlyUnlockedAchievements(snap, state.unlockedAchievements ?? [])
+  if (newly.length === 0) {
+    // Reihenfolge/Filter gegen tote IDs bereinigen
+    const cleaned = mergeAchievementIds(state.unlockedAchievements ?? [], [])
+    if (cleaned.length === (state.unlockedAchievements ?? []).length) return state
+    return { ...state, unlockedAchievements: cleaned }
+  }
+  const unlockedAchievements = mergeAchievementIds(
+    state.unlockedAchievements ?? [],
+    newly.map((a) => a.id),
+  )
+  let s: GameState = { ...state, unlockedAchievements }
+  if (opts?.silent) return s
+  for (const a of newly) {
+    s.log = pushLog(s, `Achievement: ${a.title}`, 'info')
+  }
+  const first = newly[0]
+  s.uiToast = makeToast(
+    newly.length === 1
+      ? `🏆 ${first.title}`
+      : `🏆 ${newly.length} Achievements · zuerst: ${first.title}`,
+    'info',
+  )
   return s
 }
 
@@ -3451,6 +3516,7 @@ export const useGameStore = create<Store>((set, get) => ({
       finanzhaiLevel: level,
       privatVermoegen: kept,
       totalPrivatEver: s.totalPrivatEver,
+      unlockedAchievements: s.unlockedAchievements ?? [],
       runId: s.runId + 1,
       log: [
         {

@@ -5,7 +5,7 @@ import {
   formatEuro,
   formatGrams,
 } from '../data/gameConfig'
-import { ACHIEVEMENTS, getUnlockedAchievements, type AchievementSnapshot } from '../data/achievements'
+import { ACHIEVEMENTS } from '../data/achievements'
 import { useGameStore } from '../store/gameStore'
 
 function formatDuration(ms: number): string {
@@ -142,27 +142,15 @@ export function ShareModal() {
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
-  const verdacht = useGameStore((s) => s.verdacht)
-  const vertrauen = useGameStore((s) => s.vertrauen)
-  const prBarometer = useGameStore((s) => s.prBarometer)
+  const unlockedAchievements = useGameStore((s) => s.unlockedAchievements)
 
   const [imageUrl, setImageUrl] = useState('')
 
-  const snapshot: AchievementSnapshot = useMemo(
-    () => ({
-      mitglieder,
-      privatVermoegen,
-      verdacht,
-      vertrauen,
-      shadyLevel,
-      cscCount: cscs.length,
-      cannabisVorrat,
-      prBarometer,
-      shadyOwned,
-    }),
-    [mitglieder, privatVermoegen, verdacht, vertrauen, shadyLevel, cscs.length, cannabisVorrat, prBarometer, shadyOwned],
+  const unlocked = useMemo(
+    () =>
+      ACHIEVEMENTS.filter((a) => (unlockedAchievements ?? []).includes(a.id)),
+    [unlockedAchievements],
   )
-  const unlocked = useMemo(() => getUnlockedAchievements(snapshot), [snapshot])
 
   if (!shareOpen) return null
 

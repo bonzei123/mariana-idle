@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ACHIEVEMENTS, type AchievementSnapshot } from '../../data/achievements'
+import {
+  ACHIEVEMENTS,
+  ACHIEVEMENT_CATEGORY_LABEL,
+  type AchievementCategory,
+} from '../../data/achievements'
 import {
   CLICK_ACTIONS,
   MAX_VEREINE,
@@ -45,10 +49,9 @@ export function VorstandTab() {
   const prBarometer = useGameStore((s) => s.prBarometer)
   const verdacht = useGameStore((s) => s.verdacht)
   const vertrauen = useGameStore((s) => s.vertrauen)
-  const shadyLevel = useGameStore((s) => s.shadyLevel)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
-  const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
+  const unlockedAchievements = useGameStore((s) => s.unlockedAchievements)
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -105,19 +108,11 @@ export function VorstandTab() {
   const fivePct = Math.round(akquiseFiveChance(shadyOwned) * 100)
   const tokenMult = akquiseTokenMult(shadyOwned)
   const hasIllegal = shadyOwned.includes('aq_illegal')
-  const achievementState: AchievementSnapshot = {
-    mitglieder,
-    privatVermoegen,
-    verdacht,
-    vertrauen,
-    shadyLevel,
-    cscCount: cscs.length,
-    cannabisVorrat,
-    prBarometer,
-    shadyOwned,
-  }
-  const unlockedAchievementIds = ACHIEVEMENTS.filter((a) => a.check(achievementState)).map((a) => a.id)
+  const unlockedAchievementIds = unlockedAchievements ?? []
   const unlockedCount = unlockedAchievementIds.length
+  const categories = (
+    ['lager', 'privat', 'vereine', 'mitglieder', 'pr', 'misc', 'hidden'] as AchievementCategory[]
+  ).filter((cat) => ACHIEVEMENTS.some((a) => a.category === cat))
 
   return (
     <div className="space-y-4">
@@ -289,59 +284,63 @@ export function VorstandTab() {
       <div className="card border-amber-800/40 p-4" id="achievements">
         <SectionTitle
           title={<span className="text-amber-100">Achievements</span>}
-          help="Sichtbare und versteckte Insider-Ziele. Freigeschaltete erscheinen auch auf dem Share-PNG."
+          help="Einmal freigeschaltet bleibt markiert – auch wenn Lager/PR später wieder sinken. Staffeln für Lager, Privatvermögen und Vereine. Share-PNG nutzt den gespeicherten Stand."
           badge={
             <span className="rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1 text-[10px] text-amber-300">
               {unlockedCount}/{ACHIEVEMENTS.length} freigeschaltet
             </span>
           }
         />
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {ACHIEVEMENTS.map((a) => {
-            const unlocked = unlockedAchievementIds.includes(a.id)
-            const hiddenLocked = a.hidden && !unlocked
+        <div className="mt-3 space-y-4">
+          {categories.map((cat) => {
+            const items = ACHIEVEMENTS.filter((a) => a.category === cat)
+            const catDone = items.filter((a) => unlockedAchievementIds.includes(a.id)).length
             return (
-              <div
-                key={a.id}
-                className={`rounded border px-3 py-2 text-xs ${
-                  unlocked
-                    ? 'border-amber-700/50 bg-amber-950/20'
-                    : 'border-emerald-900/40 bg-[#0a1210]'
-                }`}
-              >
-                <div className="font-display font-semibold">
-                  {unlocked ? '🏆 ' : '· '}
-                  {hiddenLocked ? '???' : a.title}
+              <div key={cat}>
+                <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                  <h4 className="font-display text-sm font-bold text-amber-200/90">
+                    {ACHIEVEMENT_CATEGORY_LABEL[cat]}
+                  </h4>
+                  <span className="text-[10px] text-amber-500/70">
+                    {catDone}/{items.length}
+                  </span>
                 </div>
-                <p className={unlocked ? 'mt-1 text-amber-200/80' : 'mt-1 text-emerald-200/55'}>
-                  {hiddenLocked ? 'Geheim. Vielleicht hilft ein besonders „serviceorientierter“ Ausbau.' : a.description}
-                </p>
-                {unlocked && a.id === 'warteliste_satire' && (
-                  <p className="mt-1 text-[10px] text-amber-300/80">
-                    Reveal: Aufnahmestopp-Premium — kassieren und trotzdem „keine Plätze“.
-                  </p>
-                )}
-                {unlocked && a.id === 'token_sermon' && (
-                  <p className="mt-1 text-[10px] text-amber-300/80">
-                    Reveal: Token-Predigt Any% — viel PR, null Auszahlbarkeit.
-                  </p>
-                )}
-                {unlocked && a.id === 'mute_meta' && (
-                  <p className="mt-1 text-[10px] text-amber-300/80">
-                    Reveal: Mute-Button Governance — KI redet, Anwalt schweigt.
-                  </p>
-                )}
-                {unlocked && a.id === 'adac_180' && (
-                  <p className="mt-1 text-[10px] text-amber-300/80">
-                    Reveal: GrünPannenhilfe 180/180 — ADAC für Cannabis im Vollausbau.
-                  </p>
-                )}
-            </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {items.map((a) => {
+                    const unlocked = unlockedAchievementIds.includes(a.id)
+                    const hiddenLocked = a.hidden && !unlocked
+                    return (
+                      <div
+                        key={a.id}
+                        className={`rounded border px-3 py-2 text-xs ${
+                          unlocked
+                            ? 'border-amber-700/50 bg-amber-950/20'
+                            : 'border-emerald-900/40 bg-[#0a1210]'
+                        }`}
+                      >
+                        <div className="font-display font-semibold">
+                          {unlocked ? '🏆 ' : '· '}
+                          {hiddenLocked ? '???' : a.title}
+                        </div>
+                        <p
+                          className={
+                            unlocked ? 'mt-1 text-amber-200/80' : 'mt-1 text-emerald-200/55'
+                          }
+                        >
+                          {hiddenLocked
+                            ? 'Geheim. Vielleicht hilft ein besonders „serviceorientierter“ Ausbau.'
+                            : a.description}
+                        </p>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
             )
           })}
         </div>
         <div className="mt-2 text-[10px] text-emerald-600">
-          Insider-Status: {cscs.length}/{MAX_VEREINE} Vereine.
+          Einmal erreicht = bleibt · {cscs.length}/{MAX_VEREINE} Vereine.
         </div>
       </div>
     </div>
