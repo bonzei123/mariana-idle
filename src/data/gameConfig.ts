@@ -236,14 +236,10 @@ export const RATES = {
   staffSlotsPerMembers: 28,
   staffSlotsMaxPerCsc: 10,
   /**
-   * Wegschicken: keine −5 %-Keule mehr.
-   * Abfindung (Kasse→Privat), kleiner Gerede-Verdacht, leichter Trust-Tick.
+   * Wegschicken: kein Geld (Ehrenamt) – nur Gerede (StA) und Trust-Tick.
    */
   scoutDismissTrustHit: 1.5,
   scoutDismissVerdachtHit: 1.5,
-  scoutDismissSeveranceBase: 220,
-  scoutDismissSeveranceKandidat: 380,
-  scoutDismissSeveranceVorstand: 520,
   vorstandMinLinientreue: 40,
   vorstandMaxGeistigIdeal: 55,
   /** Manuelle Frühspiel-Pipeline */
@@ -2551,13 +2547,8 @@ export const LOG_TEMPLATES = {
   scoutMiss: () => `Passiv-Scout: diesmal niemand Brauchbares in der Mitgliedschaft.`,
   manualScout: (names: string) => `Manuell-Scout: entdeckt ${names}.`,
   manualScoutMiss: () => `Manuell-Scout: diesmal niemand – Klemmbrett bleibt leer.`,
-  scoutDismiss: (
-    name: string,
-    severance: number,
-    trust: number,
-    verdacht: number,
-  ) =>
-    `${name} weggeschickt: Abfindung −${severance.toFixed(0)} €, Vertrauen −${trust} %, StA +${verdacht}.`,
+  scoutDismiss: (_name: string, flavor: string, trust: number, verdacht: number) =>
+    `${flavor} (Vertrauen −${trust} %, StA +${verdacht}).`,
   assignNpc: (name: string, role: string) => `${name} positioniert als ${role}.`,
   maltaFee: (amount: number) => `Malta Members Holding: +${amount.toFixed(0)} € Servicegebühren → Privat.`,
   victory: () => `Ziel erreicht: 1 Mrd. Privatvermögen. Das Geflecht spannt über das Land.`,
@@ -2575,6 +2566,40 @@ export const LOG_TEMPLATES = {
   offline: (hours: number) => `Offline-Fortschritt: ${hours.toFixed(1)} Stunden nachgezogen.`,
   inkasso: (amount: number) => `Inkasso: +${amount.toFixed(0)} € Privatvermögen aus „Bearbeitungsgebühren“.`,
 } as const
+
+/** Was mit dem Mitglied „passiert“ ist – Zufall, volle Satire (≥20). */
+export const DISMISS_FLAVOR: ((name: string) => string)[] = [
+  (n) => `${n} hat sich mit dem Vorstand verkracht und ist im Discord stummgeschaltet.`,
+  (n) => `${n} wurde „freundlich“ ausgeladen – Mitgliedschaft „pausiert aus organisatorischen Gründen“.`,
+  (n) => `${n} ist nach der 3-Stunden-Folienrunde freiwillig gegangen. Offiziell.`,
+  (n) => `${n} schreibt jetzt bei einem Rivalen-CSC – „nur zum Vergleichen“.`,
+  (n) => `${n} wurde auf die Warteliste gesetzt, obwohl schon drin war. Klassiker.`,
+  (n) => `${n} hat die Satzung laut vorgelesen und durfte danach nicht mehr kommen.`,
+  (n) => `${n} ist „zu kritischen Fragen“ in die passive Mitgliederverwaltung gerutscht.`,
+  (n) => `${n} wurde als „nicht linientreu genug“ markiert und aus dem Voice geschmissen.`,
+  (n) => `${n} macht jetzt nur noch „Ehrenamt“ bei einem anderen Verein – laut Stammtisch.`,
+  (n) => `${n} hat eine Abmahnung ohne Vertrag bekommen. Kreativ.`,
+  (n) => `${n} ist nach dem Token-Workshop nie wieder aufgetaucht.`,
+  (n) => `${n} wurde in die „Pause bis auf Weiteres“-Excel-Spalte geschoben.`,
+  (n) => `${n} hat sich mit dem Anwalt angelegt und flog schneller als die Gebührenrechnung.`,
+  (n) => `${n} ging nach dem Satz „Tokens sind kein Geld“ – weinend, aber leise.`,
+  (n) => `${n} ist jetzt „externer Berater ohne Mandat“. Bedeutet: weg.`,
+  (n) => `${n} wurde nach Hause geschickt, „bis die Struktur klarer ist“. Spoiler: nie.`,
+  (n) => `${n} hat die Halle-Tour abgebrochen und blockiert jetzt die Vereinsnummer.`,
+  (n) => `${n} sitzt seit dem Rauswurf nur noch in der Kneipe und erzählt StA-Gerüchte.`,
+  (n) => `${n} trinkt sich durch die „Ehrenamtsvergütung“, die nie kam – Alkoholismus light.`,
+  (n) => `${n} wurde in den Alkoholismus getrieben: erst Folien, dann Korn, dann „nie wieder CSC“.`,
+  (n) => `${n} hängt am Automaten neben dem Vereinsheim und wettert über „die Clique“.`,
+  (n) => `${n} hat den Ausweis zerrissen und ruft jetzt jeden Freitag betrunken die Hotline an.`,
+  (n) => `${n} ist „freiwillig“ gegangen, nachdem jemand „Mute“ und „Disziplin“ in einen Satz packte.`,
+  (n) => `${n} wurde als „Risiko für die Folie“ abgestempelt und aus der Mitgliederakte gelöscht.`,
+  (n) => `${n} schreibt bitterböse Reviews: „Verein ok, Führung wie Sekte mit SEPA.“`,
+]
+
+export function randomDismissFlavor(name: string): string {
+  const fn = DISMISS_FLAVOR[Math.floor(Math.random() * DISMISS_FLAVOR.length)]
+  return (fn ?? DISMISS_FLAVOR[0])(name)
+}
 
 export function formatEuro(n: number): string {
   const abs = Math.abs(n)

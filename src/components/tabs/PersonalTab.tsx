@@ -23,12 +23,6 @@ import {
 } from '../../store/gameStore'
 import { SectionTitle } from '../SectionTitle'
 
-function dismissSeveranceFor(npc: { role: NpcRole; vorstandKandidat?: boolean }): number {
-  if (npc.role === 'vorstand') return RATES.scoutDismissSeveranceVorstand
-  if (npc.vorstandKandidat) return RATES.scoutDismissSeveranceKandidat
-  return RATES.scoutDismissSeveranceBase
-}
-
 export function PersonalTab() {
   const staff = useGameStore((s) => s.staff)
   const npcs = useGameStore((s) => s.npcs)
@@ -380,9 +374,9 @@ export function PersonalTab() {
                 {confirmDismissId === n.id ? (
                   <div className="flex w-full flex-col gap-1 rounded border border-rose-900/50 bg-rose-950/40 px-2 py-1.5 sm:w-auto">
                     <p className="text-[10px] text-rose-100/85">
-                      {n.name} wirklich raus? Abfindung{' '}
-                      {formatEuro(dismissSeveranceFor(n))} (Kasse→sonst Privat), StA +
+                      {n.name} wirklich raus? Kein Geld (Ehrenamt) – nur StA +
                       {RATES.scoutDismissVerdachtHit}, Vertrauen −{RATES.scoutDismissTrustHit}.
+                      Stammtisch erfährt eine Zufallsgeschichte.
                     </p>
                     <div className="flex flex-wrap gap-1">
                       <button
@@ -408,7 +402,7 @@ export function PersonalTab() {
                   <button
                     type="button"
                     className="btn btn-danger text-[10px] px-2 py-1"
-                    title={`Abfindung ${formatEuro(dismissSeveranceFor(n))} · StA +${RATES.scoutDismissVerdachtHit} · Vertr. −${RATES.scoutDismissTrustHit}`}
+                    title={`StA +${RATES.scoutDismissVerdachtHit} · Vertr. −${RATES.scoutDismissTrustHit} · keine Abfindung`}
                     onClick={() => setConfirmDismissId(n.id)}
                   >
                     Wegschicken…
