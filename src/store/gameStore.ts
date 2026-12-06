@@ -18,6 +18,7 @@ import {
   MAX_OFFLINE_MS,
   MAX_VEREINE,
   MILESTONES,
+  MILESTONE_ACTIONS,
   MONTH_MS,
   PRIVAT_SANITY_CAP,
   RATES,
@@ -43,6 +44,7 @@ import {
   getBranchSlot,
   illegalAdIntervalMs,
   privatAuditSink,
+  progressMitglieder,
   randomDismissFlavor,
   skillTierUnlockAt,
   staffCost,
@@ -291,6 +293,8 @@ export interface GameState {
   vereinKasse: number
   privatVermoegen: number
   mitglieder: number
+  /** Höchststand Imperiums-Mitglieder – Tabs/Skills/Meilensteine bleiben frei */
+  peakMitglieder: number
   cannabisVorrat: number
   vertrauen: number
   verdacht: number
@@ -406,6 +410,11 @@ interface GameActions {
   openShare: () => void
   closeShare: () => void
   doPrPress: () => void
+  /** Meilenstein-Aktionen (bleiben nach Claim freigeschaltet) */
+  runVereinsabend: () => void
+  runMitgliederversammlung: () => void
+  runBehoerdentermin: () => void
+  runNetzwerktreffen: () => void
   streetSell: (grams: number) => void
   donationScam: (amount: number) => void
   paySilence: () => void
@@ -558,6 +567,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     vereinKasse: START.vereinKasse,
     privatVermoegen: START.privatVermoegen,
     mitglieder: START.mitglieder,
+    peakMitglieder: START.mitglieder,
     cannabisVorrat: START.cannabisVorrat,
     vertrauen: START.vertrauen,
     verdacht: START.verdacht,
@@ -1072,6 +1082,13 @@ function migrateSave(raw: unknown): GameState | null {
       : { ...n, assignedCscId: n.role === 'vorstand' ? n.assignedCscId : homeId },
   )
   merged.mitglieder = syncMitgliederFromClubs(merged.cscs)
+  {
+    let peak = Math.max(merged.peakMitglieder ?? 0, merged.mitglieder)
+    for (const m of MILESTONES) {
+      if (merged.claimedMilestones.includes(m.id)) peak = Math.max(peak, m.atMitglieder)
+    }
+    merged.peakMitglieder = peak
+  }
   // ensure all room defs exist
   const roomMap = new Map(merged.rooms.map((r) => [r.id, r]))
   merged.rooms = GROW_ROOMS.map((def) => {
@@ -1507,6 +1524,7 @@ function applyDelta(
   s.totalSimulatedMs += dtMs
   s.monthAcc += dtMs
   s.mitglieder = syncMitgliederFromClubs(s.cscs)
+  s.peakMitglieder = Math.max(s.peakMitglieder ?? 0, s.mitglieder)
 
   // Grow ist Gesamtverein-global (Einstellungen für alle CSCs)
   const canGrow = s.cscs.some((c) => clubCanOperate(c))
@@ -1705,16 +1723,19 @@ function applyDelta(
     s.mitglieder = syncMitgliederFromClubs(s.cscs)
   }
 
-  // Milestone rewards (idempotent)
+  // Peak nie senken – Tabs/Skills bleiben nach einmaligem Erreichen frei
+  s.peakMitglieder = Math.max(s.peakMitglieder ?? 0, s.mitglieder)
+
+  // Milestone rewards (idempotent, Peak zählt)
+  const progress = progressMitglieder(s)
   for (const m of MILESTONES) {
-    if (s.mitglieder < m.atMitglieder || s.claimedMilestones.includes(m.id)) continue
+    if (progress < m.atMitglieder || s.claimedMilestones.includes(m.id)) continue
     s.claimedMilestones = [...s.claimedMilestones, m.id]
     if (m.reward === 'grow') {
       s.rooms = s.rooms.map((r) => (r.id === 'keller' ? { ...r, unlocked: true } : r))
-      s.log = pushLog(s, `Meilenstein: ${m.label}`, 'info')
-    } else {
-      s.log = pushLog(s, `Meilenstein: ${m.label}`, 'info')
     }
+    s.log = pushLog(s, `Meilenstein: ${m.label} (bleibt freigeschaltet)`, 'info')
+    Object.assign(s, withToast(s, `Meilenstein · ${m.label}`, 'info'))
   }
 
   // Achievements: nicht jeden Tick – settleMonth / Offline / Spieleraktionen
@@ -2799,7 +2820,10 @@ export const useGameStore = create<Store>((set, get) => ({
       })
       return
     }
-    const membersForGate = syncMitgliederFromClubs(s.cscs)
+    const membersForGate = progressMitglieder({
+      mitglieder: syncMitgliederFromClubs(s.cscs),
+      peakMitglieder: s.peakMitglieder,
+    })
     let cost = def.unlockCost
     if (hasShady(s, 'hall_rebate')) cost = Math.floor(cost * 0.75)
     if (hasShady(s, 'parkplatz')) cost = Math.floor(cost * 0.9)
@@ -3170,20 +3194,21 @@ export const useGameStore = create<Store>((set, get) => ({
     if (!def || hasShady(s, id)) return
     if (def.requires?.some((r) => !hasShady(s, r))) return
     const members = syncMitgliederFromClubs(s.cscs)
+    const progress = Math.max(s.peakMitglieder ?? 0, members)
     const tierNeed = skillTierUnlockAt(def.tier)
-    if (members < tierNeed) {
+    if (progress < tierNeed) {
       set({
         uiToast: makeToast(
-          `Tier ${def.tier} erst ab ${tierNeed.toLocaleString('de-DE')} Mitgliedern.`,
+          `Tier ${def.tier} erst ab ${tierNeed.toLocaleString('de-DE')} Mitgliedern (Peak zählt).`,
           'warn',
         ),
       })
       return
     }
-    if (def.unlockAtMitglieder && members < def.unlockAtMitglieder) {
+    if (def.unlockAtMitglieder && progress < def.unlockAtMitglieder) {
       set({
         uiToast: makeToast(
-          `${def.name} erst ab ${def.unlockAtMitglieder.toLocaleString('de-DE')} Mitgliedern.`,
+          `${def.name} erst ab ${def.unlockAtMitglieder.toLocaleString('de-DE')} Mitgliedern (Peak zählt).`,
           'warn',
         ),
       })
@@ -3253,10 +3278,14 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     const expansionAt =
       TABS.find((t) => t.id === 'expansion')?.unlockAtMitglieder ?? 500
-    if (syncMitgliederFromClubs(s.cscs) < expansionAt) {
+    const progress = progressMitglieder({
+      mitglieder: syncMitgliederFromClubs(s.cscs),
+      peakMitglieder: s.peakMitglieder,
+    })
+    if (progress < expansionAt) {
       set({
         uiToast: makeToast(
-          `CSC-Expansion erst ab ${expansionAt.toLocaleString('de-DE')} Mitgliedern.`,
+          `CSC-Expansion erst ab ${expansionAt.toLocaleString('de-DE')} Mitgliedern (Peak zählt).`,
           'warn',
         ),
       })
@@ -3536,6 +3565,239 @@ export const useGameStore = create<Store>((set, get) => ({
           : `PR: Verdacht −${cut}, Barometer ${nextBaro.toFixed(0)}/${PR_RATES.shieldAt}`,
         'info',
       ),
+    })
+  },
+
+  runVereinsabend: () => {
+    const s = get()
+    const def = MILESTONE_ACTIONS.vereinsabend
+    if (!s.claimedMilestones.includes(def.milestoneId)) {
+      set({ uiToast: makeToast('Erst Meilenstein „Vereinsabend“ freischalten.', 'warn') })
+      return
+    }
+    const now = Date.now()
+    if ((s.cooldowns.vereinsabend ?? 0) > now) {
+      set({
+        uiToast: makeToast(
+          `Vereinsabend noch ${(((s.cooldowns.vereinsabend ?? 0) - now) / 1000).toFixed(0)}s Buffet-Pause.`,
+          'warn',
+        ),
+      })
+      return
+    }
+    if (s.vereinKasse < def.costKasse) {
+      set({
+        uiToast: makeToast(`Buffet kostet ${formatEuro(def.costKasse)} Vereinskasse.`, 'warn'),
+      })
+      return
+    }
+    const add = 1 + Math.floor(Math.random() * 3)
+    const open = s.cscs.filter((c) => clubCanOperate(c) && c.members < MAX_MEMBERS_PER_CSC)
+    const club = open.length
+      ? open[Math.floor(Math.random() * open.length)]
+      : pickRandomOperableClub(s.cscs)
+    let cscs = s.cscs
+    if (club) {
+      cscs = s.cscs.map((c) =>
+        c.id === club.id ? { ...c, members: clampCscMembers(c.members + add) } : c,
+      )
+    }
+    const mitglieder = syncMitgliederFromClubs(cscs)
+    set({
+      vereinKasse: s.vereinKasse - def.costKasse,
+      vertrauen: clamp(s.vertrauen + 3.5, 0, 100),
+      verdacht: clamp(s.verdacht + (Math.random() < 0.18 ? 1.2 : 0), 0, 100),
+      cscs,
+      mitglieder,
+      peakMitglieder: Math.max(s.peakMitglieder ?? 0, mitglieder),
+      cooldowns: { ...s.cooldowns, vereinsabend: now + def.cooldownMs },
+      log: pushLog(
+        s,
+        `Vereinsabend (−${formatEuro(def.costKasse)}): Vertrauen +3,5${club ? `, +${add} bei ${club.name}` : ''}.`,
+        'info',
+      ),
+      uiToast: makeToast(
+        club ? `Vereinsabend · +${add} ${club.name}` : 'Vereinsabend · Vertrauen +',
+        'info',
+      ),
+    })
+  },
+
+  runMitgliederversammlung: () => {
+    const s = get()
+    const def = MILESTONE_ACTIONS.mitgliederversammlung
+    if (!s.claimedMilestones.includes(def.milestoneId)) {
+      set({ uiToast: makeToast('Erst Meilenstein „Mitgliederversammlung“.', 'warn') })
+      return
+    }
+    const now = Date.now()
+    if ((s.cooldowns.mv ?? 0) > now) {
+      set({
+        uiToast: makeToast(
+          `MV noch ${(((s.cooldowns.mv ?? 0) - now) / 1000).toFixed(0)}s in der Pause.`,
+          'warn',
+        ),
+      })
+      return
+    }
+    if (s.vereinKasse < def.costKasse) {
+      set({
+        uiToast: makeToast(`MV kostet ${formatEuro(def.costKasse)} (Raum + Beamer).`, 'warn'),
+      })
+      return
+    }
+    const roll = Math.random()
+    let vertrauen = s.vertrauen
+    let verdacht = s.verdacht
+    let privat = s.privatVermoegen
+    let totalPrivatEver = s.totalPrivatEver
+    let note = ''
+    let tone: 'info' | 'shady' | 'warn' = 'info'
+    if (roll < 0.4) {
+      const add = 2 + Math.floor(Math.random() * 4)
+      vertrauen = clamp(vertrauen + 5, 0, 100)
+      const open = s.cscs.filter((c) => clubCanOperate(c) && c.members < MAX_MEMBERS_PER_CSC)
+      const club = open.length
+        ? open[Math.floor(Math.random() * open.length)]
+        : pickRandomOperableClub(s.cscs)
+      let cscs = s.cscs
+      if (club) {
+        cscs = s.cscs.map((c) =>
+          c.id === club.id ? { ...c, members: clampCscMembers(c.members + add) } : c,
+        )
+      }
+      const mitglieder = syncMitgliederFromClubs(cscs)
+      set({
+        vereinKasse: s.vereinKasse - def.costKasse,
+        vertrauen,
+        cscs,
+        mitglieder,
+        peakMitglieder: Math.max(s.peakMitglieder ?? 0, mitglieder),
+        cooldowns: { ...s.cooldowns, mv: now + def.cooldownMs },
+        log: pushLog(
+          s,
+          `MV: Applaus. Vertrauen +5${club ? `, +${add} ${club.name}` : ''}.`,
+          'info',
+        ),
+        uiToast: makeToast('MV · Applaus & Zulauf', 'info'),
+      })
+      return
+    }
+    if (roll < 0.7) {
+      const skim = 400 + Math.floor(Math.random() * 900)
+      privat += skim
+      totalPrivatEver += skim
+      verdacht = clamp(verdacht + 2.5, 0, 100)
+      note = `Stille Abschöpfung +${formatEuro(skim)} Privat, Verdacht +2,5`
+      tone = 'shady'
+    } else {
+      vertrauen = clamp(vertrauen - 6, 0, 100)
+      verdacht = clamp(verdacht + 4, 0, 100)
+      note = 'Skandal-Livestream: Vertrauen −6, Verdacht +4'
+      tone = 'warn'
+    }
+    set({
+      vereinKasse: s.vereinKasse - def.costKasse,
+      vertrauen,
+      verdacht,
+      privatVermoegen: privat,
+      totalPrivatEver,
+      cooldowns: { ...s.cooldowns, mv: now + def.cooldownMs },
+      log: pushLog(s, `MV (−${formatEuro(def.costKasse)}): ${note}`, tone),
+      uiToast: makeToast(`MV · ${note}`, tone),
+    })
+  },
+
+  runBehoerdentermin: () => {
+    const s = get()
+    const def = MILESTONE_ACTIONS.behoerdentermin
+    if (!s.claimedMilestones.includes(def.milestoneId)) {
+      set({ uiToast: makeToast('Erst Meilenstein „Behördengang“.', 'warn') })
+      return
+    }
+    const now = Date.now()
+    if ((s.cooldowns.behoerde ?? 0) > now) {
+      set({
+        uiToast: makeToast(
+          `Behörde noch ${(((s.cooldowns.behoerde ?? 0) - now) / 1000).toFixed(0)}s Wartenummer.`,
+          'warn',
+        ),
+      })
+      return
+    }
+    if (s.privatVermoegen < def.costPrivat) {
+      set({
+        uiToast: makeToast(
+          `Anwalts-Espresso kostet ${formatEuro(def.costPrivat)} Privat.`,
+          'warn',
+        ),
+      })
+      return
+    }
+    set({
+      privatVermoegen: s.privatVermoegen - def.costPrivat,
+      verdacht: clamp(s.verdacht - def.verdachtCut, 0, 100),
+      vertrauen: clamp(s.vertrauen + 1.5, 0, 100),
+      cooldowns: { ...s.cooldowns, behoerde: now + def.cooldownMs },
+      log: pushLog(
+        s,
+        `Behördengang (−${formatEuro(def.costPrivat)} Privat): Verdacht −${def.verdachtCut}.`,
+        'info',
+      ),
+      uiToast: makeToast(`Behördengang · Verdacht −${def.verdachtCut}`, 'info'),
+    })
+  },
+
+  runNetzwerktreffen: () => {
+    const s = get()
+    const def = MILESTONE_ACTIONS.netzwerktreffen
+    if (!s.claimedMilestones.includes(def.milestoneId)) {
+      set({ uiToast: makeToast('Erst Meilenstein „Netzwerktreffen“.', 'warn') })
+      return
+    }
+    if (s.cscs.length < def.minCscs) {
+      set({
+        uiToast: makeToast(`Netzwerktreffen braucht mind. ${def.minCscs} CSCs.`, 'warn'),
+      })
+      return
+    }
+    const now = Date.now()
+    if ((s.cooldowns.netzwerk ?? 0) > now) {
+      set({
+        uiToast: makeToast(
+          `Netzwerk noch ${(((s.cooldowns.netzwerk ?? 0) - now) / 1000).toFixed(0)}s Namensschilder sortieren.`,
+          'warn',
+        ),
+      })
+      return
+    }
+    if (s.vereinKasse < def.costKasse) {
+      set({
+        uiToast: makeToast(`Messe kostet ${formatEuro(def.costKasse)} Vereinskasse.`, 'warn'),
+      })
+      return
+    }
+    const per = 1 + Math.floor(Math.random() * 2)
+    const cscs = s.cscs.map((c) =>
+      clubCanOperate(c) ? { ...c, members: clampCscMembers(c.members + per) } : c,
+    )
+    const mitglieder = syncMitgliederFromClubs(cscs)
+    const privatCut = hasShady(s, 'csc_franchise') ? 180 + s.cscs.length * 40 : 0
+    set({
+      vereinKasse: s.vereinKasse - def.costKasse,
+      privatVermoegen: s.privatVermoegen + privatCut,
+      totalPrivatEver: s.totalPrivatEver + privatCut,
+      cscs,
+      mitglieder,
+      peakMitglieder: Math.max(s.peakMitglieder ?? 0, mitglieder),
+      vertrauen: clamp(s.vertrauen + 2, 0, 100),
+      cooldowns: { ...s.cooldowns, netzwerk: now + def.cooldownMs },
+      log: pushLog(
+        s,
+        `Netzwerktreffen (−${formatEuro(def.costKasse)}): +${per} Mitgl./CSC${privatCut ? `, +${formatEuro(privatCut)} Privat (Franchise)` : ''}.`,
+        privatCut ? 'shady' : 'info',
+      ),
+      uiToast: makeToast(`Netzwerk · +${per}/CSC`, privatCut ? 'shady' : 'info'),
     })
   },
 
@@ -4159,6 +4421,7 @@ export const useGameStore = create<Store>((set, get) => ({
       )
       boostOverrides.cannabisVorrat = 80
       boostOverrides.claimedMilestones = ['m25']
+      boostOverrides.peakMitglieder = 25
     } else {
       boostOverrides.prBarometer = 55
       boostOverrides.vertrauen = 82

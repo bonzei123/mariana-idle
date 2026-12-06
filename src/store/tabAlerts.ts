@@ -10,6 +10,7 @@ import {
 
 type AlertState = {
   mitglieder: number
+  peakMitglieder?: number
   vereinKasse: number
   privatVermoegen: number
   cannabisVorrat: number
@@ -28,19 +29,20 @@ type AlertState = {
   now?: number
 }
 
-function tabUnlocked(id: TabId, mitglieder: number): boolean {
+function tabUnlocked(id: TabId, progress: number): boolean {
   const tab = TABS.find((t) => t.id === id)
-  return mitglieder >= (tab?.unlockAtMitglieder ?? 0)
+  return progress >= (tab?.unlockAtMitglieder ?? 0)
 }
 
 export function computeTabAlerts(s: AlertState): Partial<Record<TabId, true>> {
   const now = s.now ?? Date.now()
   const out: Partial<Record<TabId, true>> = {}
+  const progress = Math.max(s.mitglieder, s.peakMitglieder ?? 0)
 
   // Zentrale: kein Punkt – dort ist praktisch immer etwas klickbar.
 
   // Anbau: nur wenn mindestens ein Raum erntereif ist (kein Unlock-Hinweis)
-  if (tabUnlocked('anbau', s.mitglieder)) {
+  if (tabUnlocked('anbau', progress)) {
     const harvestReady = s.rooms.some(
       (r) => r.unlocked && r.progress >= RATES.manualHarvestMinProgress,
     )
@@ -48,14 +50,14 @@ export function computeTabAlerts(s: AlertState): Partial<Record<TabId, true>> {
   }
 
   // Veredeln: Cure oder Ausgabe bereit
-  if (tabUnlocked('ernte', s.mitglieder)) {
+  if (tabUnlocked('ernte', progress)) {
     const busy = !!s.pipelineJob
     if ((s.cannabisVorrat >= 1 && !busy) || (s.trimmedBuffer >= 1 && !busy)) {
       out.ernte = true
     }
   }
 
-  if (tabUnlocked('personal', s.mitglieder)) {
+  if (tabUnlocked('personal', progress)) {
     const scoutOk =
       s.shadyOwned.includes('manual_scout') || s.shadyOwned.includes('auto_scout')
     if (scoutOk) {
@@ -73,7 +75,7 @@ export function computeTabAlerts(s: AlertState): Partial<Record<TabId, true>> {
     }
   }
 
-  if (tabUnlocked('expansion', s.mitglieder)) {
+  if (tabUnlocked('expansion', progress)) {
     const hasKandidat = s.npcs.some((n) => n.vorstandKandidat && n.role === 'idle')
     if (
       hasKandidat &&

@@ -20,6 +20,7 @@ export function AnbauTab() {
   const unlockedStrains = useGameStore((s) => s.unlockedStrains)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const mitglieder = useGameStore((s) => s.mitglieder)
+  const peakMitglieder = useGameStore((s) => s.peakMitglieder)
   const npcs = useGameStore((s) => s.npcs)
   const staff = useGameStore((s) => s.staff)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
@@ -136,7 +137,7 @@ export function AnbauTab() {
           const canUnlock =
             !room.unlocked &&
             !leaseBlocked &&
-            mitglieder >= def.unlockMitglieder &&
+            Math.max(mitglieder, peakMitglieder ?? 0) >= def.unlockMitglieder &&
             vereinKasse >= cost
           const ready = room.unlocked && room.progress >= RATES.manualHarvestMinProgress
           const hallCells = def.id === 'keller' ? 1 : cells

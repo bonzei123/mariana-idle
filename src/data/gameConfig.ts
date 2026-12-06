@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 22
+export const SAVE_VERSION = 23
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -470,6 +470,14 @@ export const MILESTONES: MilestoneDef[] = [
     incomeBonus: 0.02,
   },
   {
+    id: 'm60',
+    atMitglieder: 60,
+    label: 'Vereinsabend (Aktion)',
+    reward: 'vereinsabend',
+    buffLabel: '+1 % Beiträge · Aktion Vereinsabend',
+    incomeBonus: 0.01,
+  },
+  {
     id: 'm80',
     atMitglieder: 80,
     label: 'Team & Schein-Verträge',
@@ -486,6 +494,14 @@ export const MILESTONES: MilestoneDef[] = [
     siphonBonus: 0.01,
   },
   {
+    id: 'm200',
+    atMitglieder: 200,
+    label: 'Mitgliederversammlung (Aktion)',
+    reward: 'mv',
+    buffLabel: '+1 % Beiträge · Aktion MV',
+    incomeBonus: 0.01,
+  },
+  {
     id: 'm500',
     atMitglieder: 500,
     label: 'CSC-Expansion freigeschaltet',
@@ -494,12 +510,28 @@ export const MILESTONES: MilestoneDef[] = [
     incomeBonus: 0.02,
   },
   {
+    id: 'm750',
+    atMitglieder: 750,
+    label: 'Behördengang (Aktion)',
+    reward: 'behoerde',
+    buffLabel: 'Verdacht-Idle ×0.95 · Aktion Behördengang',
+    verdachtMult: 0.95,
+  },
+  {
     id: 'm1000',
     atMitglieder: 1_000,
     label: 'Passiv-Scout & Skill-Tier I',
     reward: 'scout_era',
     buffLabel: '+3 % Beiträge · +2 % Grow',
     incomeBonus: 0.03,
+    growBonus: 0.02,
+  },
+  {
+    id: 'm1500',
+    atMitglieder: 1_500,
+    label: 'Netzwerktreffen (Aktion)',
+    reward: 'netzwerk',
+    buffLabel: '+2 % Grow · Aktion Netzwerktreffen (ab 2 CSCs)',
     growBonus: 0.02,
   },
   {
@@ -521,6 +553,15 @@ export const MILESTONES: MilestoneDef[] = [
     siphonBonus: 0.02,
   },
   {
+    id: 'm4000',
+    atMitglieder: 4_000,
+    label: 'EU-Lobby-Wochenende',
+    reward: 'eu_lobby',
+    buffLabel: '+3 % Beiträge · +2 % Siphon',
+    incomeBonus: 0.03,
+    siphonBonus: 0.02,
+  },
+  {
     id: 'm5000',
     atMitglieder: 5_000,
     label: 'Imperiums-Skalierung',
@@ -529,7 +570,62 @@ export const MILESTONES: MilestoneDef[] = [
     incomeBonus: 0.04,
     growBonus: 0.03,
   },
+  {
+    id: 'm8000',
+    atMitglieder: 8_000,
+    label: 'Schattenimperium',
+    reward: 'shadow',
+    buffLabel: '+5 % Beiträge · Verdacht-Idle ×1.1',
+    incomeBonus: 0.05,
+    verdachtMult: 1.1,
+  },
 ]
+
+/** Meilenstein-Aktionen in der Zentrale (bleiben nach Claim freigeschaltet). */
+export const MILESTONE_ACTIONS = {
+  vereinsabend: {
+    id: 'vereinsabend',
+    milestoneId: 'm60',
+    label: 'Vereinsabend',
+    blurb: 'Kasse zahlt Buffet, Vertrauen steigt, 1–3 Mitgl. – Mikrofon bleibt aus.',
+    cooldownMs: 48_000,
+    costKasse: 220,
+  },
+  mitgliederversammlung: {
+    id: 'mitgliederversammlung',
+    milestoneId: 'm200',
+    label: 'Mitgliederversammlung',
+    blurb: 'Zufalls-Ausgang: Applaus, Skandal oder stille Abschöpfung. Satzung sagt „demokratisch“.',
+    cooldownMs: 95_000,
+    costKasse: 650,
+  },
+  behoerdentermin: {
+    id: 'behoerdentermin',
+    milestoneId: 'm750',
+    label: 'Behördengang',
+    blurb: 'Privat zahlt den Anwalts-Espresso – Verdacht sinkt. Unverzichtbar, sagt der Berater.',
+    cooldownMs: 125_000,
+    costPrivat: 2_800,
+    verdachtCut: 7,
+  },
+  netzwerktreffen: {
+    id: 'netzwerktreffen',
+    milestoneId: 'm1500',
+    label: 'Netzwerktreffen',
+    blurb: 'Ab 2 CSCs: Filialen werben sich gegenseitig Mitglieder zu. Namensschilder inklusive.',
+    cooldownMs: 160_000,
+    costKasse: 3_500,
+    minCscs: 2,
+  },
+} as const
+
+/** Peak-Mitglieder für dauerhafte Freischaltungen (Tabs, Skill-Tiers, Meilensteine). */
+export function progressMitglieder(s: {
+  mitglieder: number
+  peakMitglieder?: number
+}): number {
+  return Math.max(s.mitglieder, s.peakMitglieder ?? 0)
+}
 
 export type StrainId = 'hecke' | 'goettinger' | 'terptrain' | 'omega'
 

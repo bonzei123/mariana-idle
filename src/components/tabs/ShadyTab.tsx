@@ -76,6 +76,8 @@ export function ShadyTab() {
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const mitglieder = useGameStore((s) => s.mitglieder)
+  const peakMitglieder = useGameStore((s) => s.peakMitglieder)
+  const progress = Math.max(mitglieder, peakMitglieder ?? 0)
   const blackboxMonthsLeft = useGameStore((s) => s.blackboxMonthsLeft)
   const skillPaySource = useGameStore((s) => s.skillPaySource)
   const buyShady = useGameStore((s) => s.buyShady)
@@ -97,7 +99,7 @@ export function ShadyTab() {
   const focus = focusId ? upgrades.find((u) => u.id === focusId) : null
 
   const ownedInPath = upgrades.filter((u) => shadyOwned.includes(u.id)).length
-  const openTier = SKILL_TIER_UNLOCK_AT.filter((need) => mitglieder >= need).length
+  const openTier = SKILL_TIER_UNLOCK_AT.filter((need) => progress >= need).length
 
   return (
     <div className="space-y-4">
@@ -276,7 +278,7 @@ export function ShadyTab() {
               shadyOwned={shadyOwned}
               vereinKasse={vereinKasse}
               privatVermoegen={privatVermoegen}
-              mitglieder={mitglieder}
+              mitglieder={progress}
               skillPaySource={skillPaySource}
               buyShady={buyShady}
             />
@@ -336,7 +338,7 @@ export function ShadyTab() {
               const reqOk = !up.requires || up.requires.every((r) => shadyOwned.includes(r))
               const tierNeed = skillTierUnlockAt(up.tier)
               const memberNeed = Math.max(tierNeed, up.unlockAtMitglieder ?? 0)
-              const membersOk = mitglieder >= memberNeed
+              const membersOk = progress >= memberNeed
               const price = skillPayCost(up.cost, skillPaySource)
               const canPay = payPrivat
                 ? privatVermoegen >= price
@@ -419,7 +421,7 @@ export function ShadyTab() {
               shadyOwned={shadyOwned}
               vereinKasse={vereinKasse}
               privatVermoegen={privatVermoegen}
-              mitglieder={mitglieder}
+              mitglieder={progress}
               skillPaySource={skillPaySource}
               buyShady={buyShady}
             />

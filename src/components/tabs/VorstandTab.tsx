@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   CLICK_ACTIONS,
   MILESTONES,
+  MILESTONE_ACTIONS,
   RATES,
   TABS,
   UI_COPY,
@@ -9,6 +10,7 @@ import {
   akquiseFiveChance,
   akquiseTokenMult,
   formatEuro,
+  progressMitglieder,
 } from '../../data/gameConfig'
 import { DONATION_SCAM, FAKE_AUDIT, PR_RATES, SILENCE_MONEY } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
@@ -30,6 +32,8 @@ let particleSeq = 1
 export function VorstandTab() {
   const clickWerbung = useGameStore((s) => s.clickWerbung)
   const mitglieder = useGameStore((s) => s.mitglieder)
+  const peakMitglieder = useGameStore((s) => s.peakMitglieder)
+  const claimedMilestones = useGameStore((s) => s.claimedMilestones)
   const strukturPunkte = useGameStore((s) => s.strukturPunkte)
   const floating = useGameStore((s) => s.floating)
   const clearFloating = useGameStore((s) => s.clearFloating)
@@ -39,6 +43,10 @@ export function VorstandTab() {
   const shadyOwned = useGameStore((s) => s.shadyOwned)
   const log = useGameStore((s) => s.log)
   const doPrPress = useGameStore((s) => s.doPrPress)
+  const runVereinsabend = useGameStore((s) => s.runVereinsabend)
+  const runMitgliederversammlung = useGameStore((s) => s.runMitgliederversammlung)
+  const runBehoerdentermin = useGameStore((s) => s.runBehoerdentermin)
+  const runNetzwerktreffen = useGameStore((s) => s.runNetzwerktreffen)
   const clickStammtisch = useGameStore((s) => s.clickStammtisch)
   const shredAkten = useGameStore((s) => s.shredAkten)
   const paySilence = useGameStore((s) => s.paySilence)
@@ -50,6 +58,7 @@ export function VorstandTab() {
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const [scamAmt, setScamAmt] = useState(10_000)
+  const progress = progressMitglieder({ mitglieder, peakMitglieder })
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -357,27 +366,122 @@ export function VorstandTab() {
       <div className="card p-4">
         <SectionTitle
           title="Meilensteine"
-          help="Permanente Buffs ab bestimmten Mitgliedszahlen. Freischaltungen für Tabs stehen darunter."
+          help="Einmal erreicht = dauerhaft frei (Peak-Mitglieder). Tabs, Skills und Aktionen bleiben auch bei Mitgliederverlust."
         />
+        <p className="mt-1 text-[10px] text-emerald-600">
+          Aktuell {mitglieder.toLocaleString('de-DE')} · Peak{' '}
+          {progress.toLocaleString('de-DE')}
+        </p>
         <div className="mt-2 space-y-1 text-xs">
-          {MILESTONES.map((m) => (
-            <div key={m.id} className="flex justify-between gap-2 text-emerald-200/60">
-              <span>
-                {mitglieder >= m.atMitglieder ? '✓' : '·'} {m.label}
-              </span>
-              <span className="shrink-0 text-emerald-600">{m.atMitglieder}+</span>
-            </div>
-          ))}
+          {MILESTONES.map((m) => {
+            const done = claimedMilestones.includes(m.id)
+            return (
+              <div
+                key={m.id}
+                className={`flex justify-between gap-2 ${done ? 'text-emerald-300' : 'text-emerald-200/60'}`}
+              >
+                <span>
+                  {done ? '✓' : '·'} {m.label}
+                  {done && m.buffLabel ? (
+                    <span className="text-emerald-600"> · {m.buffLabel}</span>
+                  ) : null}
+                </span>
+                <span className="shrink-0 text-emerald-600">{m.atMitglieder}+</span>
+              </div>
+            )
+          })}
         </div>
         <div className="mt-3 text-[10px] text-emerald-600">
           Freischaltungen:{' '}
-          {TABS.filter((t) => mitglieder >= t.unlockAtMitglieder)
+          {TABS.filter((t) => progress >= t.unlockAtMitglieder)
             .map((t) => t.label)
             .join(' · ')}
         </div>
       </div>
 
+      {(claimedMilestones.includes('m60') ||
+        claimedMilestones.includes('m200') ||
+        claimedMilestones.includes('m750') ||
+        claimedMilestones.includes('m1500')) && (
+        <div className="card p-4">
+          <SectionTitle
+            title="Imperiums-Termine"
+            help="Neue Gameplay-Aktionen aus Meilensteinen. Bleiben nach Freischaltung verfügbar."
+          />
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {claimedMilestones.includes(MILESTONE_ACTIONS.vereinsabend.milestoneId) && (
+              <MilestoneActionButton
+                label={MILESTONE_ACTIONS.vereinsabend.label}
+                blurb={MILESTONE_ACTIONS.vereinsabend.blurb}
+                cost={`−${formatEuro(MILESTONE_ACTIONS.vereinsabend.costKasse)} Kasse`}
+                cdLeft={Math.max(0, (cooldowns.vereinsabend ?? 0) - now)}
+                onClick={runVereinsabend}
+              />
+            )}
+            {claimedMilestones.includes(
+              MILESTONE_ACTIONS.mitgliederversammlung.milestoneId,
+            ) && (
+              <MilestoneActionButton
+                label={MILESTONE_ACTIONS.mitgliederversammlung.label}
+                blurb={MILESTONE_ACTIONS.mitgliederversammlung.blurb}
+                cost={`−${formatEuro(MILESTONE_ACTIONS.mitgliederversammlung.costKasse)} Kasse`}
+                cdLeft={Math.max(0, (cooldowns.mv ?? 0) - now)}
+                onClick={runMitgliederversammlung}
+              />
+            )}
+            {claimedMilestones.includes(MILESTONE_ACTIONS.behoerdentermin.milestoneId) && (
+              <MilestoneActionButton
+                label={MILESTONE_ACTIONS.behoerdentermin.label}
+                blurb={MILESTONE_ACTIONS.behoerdentermin.blurb}
+                cost={`−${formatEuro(MILESTONE_ACTIONS.behoerdentermin.costPrivat)} Privat`}
+                cdLeft={Math.max(0, (cooldowns.behoerde ?? 0) - now)}
+                onClick={runBehoerdentermin}
+              />
+            )}
+            {claimedMilestones.includes(MILESTONE_ACTIONS.netzwerktreffen.milestoneId) && (
+              <MilestoneActionButton
+                label={MILESTONE_ACTIONS.netzwerktreffen.label}
+                blurb={MILESTONE_ACTIONS.netzwerktreffen.blurb}
+                cost={`−${formatEuro(MILESTONE_ACTIONS.netzwerktreffen.costKasse)} Kasse · ≥${MILESTONE_ACTIONS.netzwerktreffen.minCscs} CSCs`}
+                cdLeft={Math.max(0, (cooldowns.netzwerk ?? 0) - now)}
+                onClick={runNetzwerktreffen}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
     </div>
+  )
+}
+
+function MilestoneActionButton({
+  label,
+  blurb,
+  cost,
+  cdLeft,
+  onClick,
+}: {
+  label: string
+  blurb: string
+  cost: string
+  cdLeft: number
+  onClick: () => void
+}) {
+  const busy = cdLeft > 0
+  return (
+    <button
+      type="button"
+      className="btn w-full flex-col items-start gap-1 px-3 py-2 text-left"
+      disabled={busy}
+      onClick={onClick}
+    >
+      <span className="font-display text-sm font-bold text-emerald-100">
+        {busy ? `${(cdLeft / 1000).toFixed(0)}s` : label}
+      </span>
+      <span className="text-[10px] leading-snug text-emerald-200/65">{blurb}</span>
+      <span className="text-[10px] text-amber-400/80">{cost}</span>
+    </button>
   )
 }
 

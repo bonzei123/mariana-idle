@@ -24,6 +24,7 @@ const ICONS: Record<TabId, typeof Leaf> = {
 
 function useTabAlerts() {
   const mitglieder = useGameStore((s) => s.mitglieder)
+  const peakMitglieder = useGameStore((s) => s.peakMitglieder)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
@@ -46,6 +47,7 @@ function useTabAlerts() {
     () =>
       computeTabAlerts({
         mitglieder,
+        peakMitglieder,
         vereinKasse,
         privatVermoegen,
         cannabisVorrat,
@@ -61,6 +63,7 @@ function useTabAlerts() {
       }),
     [
       mitglieder,
+      peakMitglieder,
       vereinKasse,
       privatVermoegen,
       cannabisVorrat,
@@ -90,16 +93,18 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
   const activeTab = useGameStore((s) => s.activeTab)
   const setTab = useGameStore((s) => s.setTab)
   const mitglieder = useGameStore((s) => s.mitglieder)
+  const peakMitglieder = useGameStore((s) => s.peakMitglieder)
+  const progress = Math.max(mitglieder, peakMitglieder ?? 0)
   const alerts = useTabAlerts()
 
   if (variant === 'bottom') {
     return (
       <nav className="grid grid-cols-7 gap-0.5">
         {TABS.map((tab) => {
-          const locked = mitglieder < tab.unlockAtMitglieder
+          const locked = progress < tab.unlockAtMitglieder
           const Icon = ICONS[tab.id]
           const active = activeTab === tab.id
-          const missing = tab.unlockAtMitglieder - mitglieder
+          const missing = tab.unlockAtMitglieder - progress
           const alert = !locked && !active && !!alerts[tab.id]
           return (
             <button
@@ -147,10 +152,10 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
         Abteilungen
       </div>
       {TABS.map((tab) => {
-        const locked = mitglieder < tab.unlockAtMitglieder
+        const locked = progress < tab.unlockAtMitglieder
         const Icon = ICONS[tab.id]
         const active = activeTab === tab.id
-        const missing = tab.unlockAtMitglieder - mitglieder
+        const missing = tab.unlockAtMitglieder - progress
         const alert = !locked && !active && !!alerts[tab.id]
         return (
           <button
@@ -167,7 +172,7 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
             }`}
             title={
               locked
-                ? `Gesperrt · ab ${tab.unlockAtMitglieder} Mitglieder (aktuell ${mitglieder})`
+                ? `Gesperrt · ab ${tab.unlockAtMitglieder} Mitglieder (Peak ${progress})`
                 : alert
                   ? `${tab.label} · Aktion bereit`
                   : tab.label
