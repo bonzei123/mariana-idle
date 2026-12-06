@@ -225,7 +225,7 @@ export function computeMonthlyForecast(state: ForecastState): MonthlyForecast {
   if (staOut > 0) {
     note = note
       ? `${note} · StA-Strafe aktiv – PR/Schreddern/Anwalt`
-      : 'StA-Strafe aktiv – PR, Akten schreddern oder Anwalt'
+      : 'StA-Strafe aktiv – Zentrale: PR / Schreddern / Schweigegeld / Audit'
   }
   const expenses = opsExpenses + staOut
 

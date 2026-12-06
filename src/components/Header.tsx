@@ -461,8 +461,8 @@ export function Header() {
         <Meter label="Ziel 1 Mrd" value={goalPct} kind="goal" />
       </div>
       <p className="hidden text-[10px] leading-snug text-emerald-600 sm:block">
-        StA senken: PR (Zentrale), Anwalt, Akten schreddern, Schweigegeld, Schein-Audit. Ab 70+
-        mehr Krisen · ab 85 Strafen · bei 100 Razzia.
+        StA senken: Zentrale → PR + StA/Büro-Tricks; Anwalt unter Team. Ab 70+ mehr Krisen · ab
+        85 Strafen · bei 100 Razzia.
       </p>
     </header>
   )

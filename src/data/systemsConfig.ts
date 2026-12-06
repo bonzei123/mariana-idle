@@ -110,7 +110,7 @@ export const BLACKBOX_RATES = {
   reactivationCost: 25_000,
 } as const
 
-/** Manuelle Shady-Aktionen (Ernte-Tab / Schwarzmarkt). */
+/** Schwarzmarkt (Veredeln): Ware. Compliance/Quittung sitzen in der Zentrale. */
 export const STREET_SALE = {
   /** € Privat pro Gramm */
   euroPerGram: 11,

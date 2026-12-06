@@ -10,7 +10,7 @@ import {
   akquiseTokenMult,
   formatEuro,
 } from '../../data/gameConfig'
-import { PR_RATES } from '../../data/systemsConfig'
+import { DONATION_SCAM, FAKE_AUDIT, PR_RATES, SILENCE_MONEY } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
 import { totalEmpireMembers } from '../../store/vereinLogic'
 import { ActionPad, PrIcon, StammtischIcon } from '../ActionPad'
@@ -40,11 +40,16 @@ export function VorstandTab() {
   const log = useGameStore((s) => s.log)
   const doPrPress = useGameStore((s) => s.doPrPress)
   const clickStammtisch = useGameStore((s) => s.clickStammtisch)
+  const shredAkten = useGameStore((s) => s.shredAkten)
+  const paySilence = useGameStore((s) => s.paySilence)
+  const fakeAudit = useGameStore((s) => s.fakeAudit)
+  const donationScam = useGameStore((s) => s.donationScam)
   const prBarometer = useGameStore((s) => s.prBarometer)
   const verdacht = useGameStore((s) => s.verdacht)
   const vertrauen = useGameStore((s) => s.vertrauen)
   const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
+  const [scamAmt, setScamAmt] = useState(10_000)
 
   const [pressed, setPressed] = useState(false)
   const [particles, setParticles] = useState<Particle[]>([])
@@ -108,7 +113,7 @@ export function VorstandTab() {
           as="h2"
           className="text-lg text-emerald-100"
           title={`${UI_COPY.vereinName} · Zentrale`}
-          help="Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Skillpfad Akquise bufft CD/Token/5er-Krit; später feuert illegale Werbung denselben Trigger automatisch. Vertrauen: Stammtisch + PR. Achievements: Tab Pokale / 🏆 oben."
+          help="Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Vertrauen: Stammtisch. StA: PR + Compliance darunter. Schwarzmarkt-Ware bleibt unter Veredeln."
         />
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
@@ -194,7 +199,7 @@ export function VorstandTab() {
       <div className="card border-violet-900/40 p-4">
         <SectionTitle
           title={<span className="text-violet-100">Büro-Aktionen</span>}
-          help={`Stammtisch: +${RATES.clickVertrauenGain} Vertrauen. PR: senkt StA, füllt Barometer (Schild ab ${PR_RATES.shieldAt}). Barometer sinkt langsam; Vertrauen, Anwalt und Skills (Hotline/Schild) füllen passiv nach.`}
+          help={`Stammtisch: +${RATES.clickVertrauenGain} Vertrauen. PR: senkt StA, füllt Barometer (Schild ab ${PR_RATES.shieldAt}). Darunter: Compliance & Buchhaltungs-Tricks.`}
         />
         <div className="mt-3 flex flex-wrap gap-3 sm:flex-nowrap">
           <ActionPad
@@ -222,6 +227,110 @@ export function VorstandTab() {
           />
         </div>
         <PrBarometerStrip prBarometer={prBarometer} />
+      </div>
+
+      <div className="card border-sky-900/40 p-4">
+        <SectionTitle
+          title={<span className="text-sky-100">StA & Büro-Tricks</span>}
+          help="Compliance und Buchhaltung – nicht Veredeln. Anwalt/Verteidiger bleiben Scheinverträge unter Team."
+        />
+        <p className="mt-1 text-xs text-emerald-200/60">
+          StA aktuell {verdacht.toFixed(0)} %. Ware-Deals (Illegal verkaufen / Vernichten) bleiben unter
+          Veredeln.
+        </p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <div className="rounded-lg border border-emerald-800/50 bg-[#0a1210] p-3">
+            <div className="font-display text-xs font-bold text-emerald-100">Akten schreddern</div>
+            <p className="mt-1 text-[10px] text-emerald-200/50">
+              −{formatEuro(RATES.shredCostKasse)} · StA −{RATES.shredVerdachtReduce}
+            </p>
+            <button
+              type="button"
+              className="btn btn-primary mt-2 w-full text-[10px]"
+              disabled={
+                vereinKasse < RATES.shredCostKasse ||
+                Math.max(0, (cooldowns.shred ?? 0) - now) > 0
+              }
+              onClick={() => shredAkten()}
+            >
+              {Math.max(0, (cooldowns.shred ?? 0) - now) > 0
+                ? `CD ${(Math.max(0, (cooldowns.shred ?? 0) - now) / 1000).toFixed(0)}s`
+                : 'Schreddern'}
+            </button>
+          </div>
+          <div className="rounded-lg border border-sky-900/40 bg-[#0a1210] p-3">
+            <div className="font-display text-xs font-bold text-sky-100">Schweigegeld</div>
+            <p className="mt-1 text-[10px] text-emerald-200/50">
+              −{formatEuro(SILENCE_MONEY.costPrivat)} privat · StA −{SILENCE_MONEY.verdachtReduce}
+            </p>
+            <button
+              type="button"
+              className="btn btn-ghost mt-2 w-full text-[10px]"
+              disabled={
+                privatVermoegen < SILENCE_MONEY.costPrivat ||
+                Math.max(0, (cooldowns.silence ?? 0) - now) > 0
+              }
+              onClick={() => paySilence()}
+            >
+              {Math.max(0, (cooldowns.silence ?? 0) - now) > 0
+                ? `CD ${(Math.max(0, (cooldowns.silence ?? 0) - now) / 1000).toFixed(0)}s`
+                : 'Zahlen'}
+            </button>
+          </div>
+          <div className="rounded-lg border border-purple-900/40 bg-[#0a1210] p-3">
+            <div className="font-display text-xs font-bold text-purple-100">Schein-Audit</div>
+            <p className="mt-1 text-[10px] text-emerald-200/50">
+              −{formatEuro(FAKE_AUDIT.costKasse)} · StA −{FAKE_AUDIT.verdachtReduce} · +
+              {FAKE_AUDIT.strukturGain} SP
+            </p>
+            <button
+              type="button"
+              className="btn btn-haze mt-2 w-full text-[10px]"
+              disabled={
+                vereinKasse < FAKE_AUDIT.costKasse ||
+                Math.max(0, (cooldowns.audit ?? 0) - now) > 0
+              }
+              onClick={() => fakeAudit()}
+            >
+              {Math.max(0, (cooldowns.audit ?? 0) - now) > 0
+                ? `CD ${(Math.max(0, (cooldowns.audit ?? 0) - now) / 1000).toFixed(0)}s`
+                : 'Audit kaufen'}
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-3 rounded-lg border border-amber-900/40 bg-[#120f0a] p-3">
+          <div className="font-display text-sm font-bold text-amber-100">Spendenquittung-Trick</div>
+          <p className="mt-1 text-[10px] text-emerald-200/50">
+            Vereinskasse → Privat ({Math.round(DONATION_SCAM.privatRatio * 100)} %), StA +
+            {DONATION_SCAM.verdachtFlat}
+          </p>
+          <input
+            type="range"
+            min={DONATION_SCAM.minTake}
+            max={DONATION_SCAM.maxTake}
+            step={1000}
+            value={scamAmt}
+            onChange={(e) => setScamAmt(Number(e.target.value))}
+            className="mt-2 w-full"
+          />
+          <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-amber-200/70">
+            <span>{formatEuro(scamAmt)}</span>
+            <button
+              type="button"
+              className="btn btn-gold text-[10px]"
+              disabled={
+                vereinKasse < DONATION_SCAM.minTake ||
+                Math.max(0, (cooldowns.donation ?? 0) - now) > 0
+              }
+              onClick={() => donationScam(scamAmt)}
+            >
+              {Math.max(0, (cooldowns.donation ?? 0) - now) > 0
+                ? `CD ${(Math.max(0, (cooldowns.donation ?? 0) - now) / 1000).toFixed(0)}s`
+                : 'Quittung fälschen'}
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="card p-4">

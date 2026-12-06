@@ -1,12 +1,6 @@
 import { useEffect, useState } from 'react'
 import { RATES, formatEuro, formatGrams } from '../../data/gameConfig'
-import {
-  BURN_STOCK,
-  DONATION_SCAM,
-  FAKE_AUDIT,
-  SILENCE_MONEY,
-  STREET_SALE,
-} from '../../data/systemsConfig'
+import { BURN_STOCK, STREET_SALE } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
 import { computeDistBatch, computeTrimBatch } from '../../store/pipelineCapacity'
 import { totalEmpireMembers } from '../../store/vereinLogic'
@@ -19,24 +13,18 @@ export function ErnteTab() {
   const cscs = useGameStore((s) => s.cscs)
   const npcs = useGameStore((s) => s.npcs)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
-  const privatVermoegen = useGameStore((s) => s.privatVermoegen)
   const verdacht = useGameStore((s) => s.verdacht)
   const cooldowns = useGameStore((s) => s.cooldowns)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
   const pipelineJob = useGameStore((s) => s.pipelineJob)
   const streetSell = useGameStore((s) => s.streetSell)
-  const donationScam = useGameStore((s) => s.donationScam)
-  const paySilence = useGameStore((s) => s.paySilence)
   const burnStock = useGameStore((s) => s.burnStock)
-  const fakeAudit = useGameStore((s) => s.fakeAudit)
-  const shredAkten = useGameStore((s) => s.shredAkten)
   const manualTrim = useGameStore((s) => s.manualTrim)
   const manualDispense = useGameStore((s) => s.manualDispense)
   const staff = useGameStore((s) => s.staff)
 
   const [sellG, setSellG] = useState(500)
   const [burnG, setBurnG] = useState(500)
-  const [scamAmt, setScamAmt] = useState(10_000)
   const [now, setNow] = useState(Date.now())
 
   useEffect(() => {
@@ -91,7 +79,7 @@ export function ErnteTab() {
         <SectionTitle
           as="h2"
           title="Veredeln"
-          help="Pipeline: Ernte → Cure → Ausgabe. Skills (Cure-Regale, Schalter, 24/7, Flow, Labor, Schere) erhöhen die Menge spürbar. Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau."
+          help="Pipeline: Roh → Cure → Ausgabe. StA-Tools (Schreddern, Schweigegeld, Audit, Spendenquittung) liegen in der Zentrale beim PR-Büro."
         />
       </div>
 
@@ -235,14 +223,14 @@ export function ErnteTab() {
       </div>
 
       <div className="card border-rose-900/40 p-4">
-        <h3 className="font-display font-bold text-rose-200">Schwarzmarkt & Tricks</h3>
+        <h3 className="font-display font-bold text-rose-200">Schwarzmarkt (Bestand)</h3>
         <p className="mt-1 text-xs text-emerald-200/60">
-          Viel Plus, viel StA-Verdacht (aktuell {verdacht.toFixed(0)} %). Skill „Schwarzmarkt-Netz“
-          verbessert Deals.
-          {net ? ' · Netz aktiv.' : ''}
+          Ware → krumme Kanäle. StA aktuell {verdacht.toFixed(0)} %. Compliance (Schreddern,
+          Schweigegeld, Audit, Quittung) sitzt in der Zentrale beim PR-Büro.
+          {net ? ' · Schwarzmarkt-Netz aktiv.' : ''}
         </p>
 
-        <div className="mt-3 space-y-3">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <div className="rounded-lg border border-rose-900/40 bg-[#120a0a] p-3">
             <div className="font-display text-sm font-bold text-rose-100">Illegal verkaufen</div>
             <p className="mt-1 text-[10px] text-emerald-200/50">
@@ -262,9 +250,7 @@ export function ErnteTab() {
               <button
                 type="button"
                 className="btn btn-danger text-[10px]"
-                disabled={
-                  stock < STREET_SALE.minGrams || cdLeft('street') > 0
-                }
+                disabled={stock < STREET_SALE.minGrams || cdLeft('street') > 0}
                 onClick={() => streetSell(sellG)}
               >
                 {cdLeft('street') > 0
@@ -274,118 +260,30 @@ export function ErnteTab() {
             </div>
           </div>
 
-          <div className="rounded-lg border border-amber-900/40 bg-[#120f0a] p-3">
-            <div className="font-display text-sm font-bold text-amber-100">Spendenquittung-Trick</div>
+          <div className="rounded-lg border border-emerald-900/40 bg-[#0a1210] p-3">
+            <div className="font-display text-sm font-bold text-emerald-100">Vernichten</div>
             <p className="mt-1 text-[10px] text-emerald-200/50">
-              Vereinskasse → Privat ({Math.round(DONATION_SCAM.privatRatio * 100)} %), StA +
-              {DONATION_SCAM.verdachtFlat}
+              Bestand runter, etwas weniger StA
             </p>
             <input
               type="range"
-              min={DONATION_SCAM.minTake}
-              max={DONATION_SCAM.maxTake}
-              step={1000}
-              value={scamAmt}
-              onChange={(e) => setScamAmt(Number(e.target.value))}
+              min={BURN_STOCK.minGrams}
+              max={BURN_STOCK.maxGrams}
+              step={100}
+              value={burnG}
+              onChange={(e) => setBurnG(Number(e.target.value))}
               className="mt-2 w-full"
             />
-            <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[10px] text-amber-200/70">
-              <span>{formatEuro(scamAmt)}</span>
-              <button
-                type="button"
-                className="btn btn-gold text-[10px]"
-                disabled={
-                  vereinKasse < DONATION_SCAM.minTake || cdLeft('donation') > 0
-                }
-                onClick={() => donationScam(scamAmt)}
-              >
-                {cdLeft('donation') > 0
-                  ? `CD ${(cdLeft('donation') / 1000).toFixed(0)}s`
-                  : 'Quittung fälschen'}
-              </button>
-            </div>
-          </div>
-
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-emerald-800/50 bg-[#0a1210] p-3">
-              <div className="font-display text-xs font-bold text-emerald-100">Akten schreddern</div>
-              <p className="mt-1 text-[10px] text-emerald-200/50">
-                −{formatEuro(RATES.shredCostKasse)} · Verdacht −{RATES.shredVerdachtReduce}
-              </p>
-              <button
-                type="button"
-                className="btn btn-primary mt-2 w-full text-[10px]"
-                disabled={
-                  vereinKasse < RATES.shredCostKasse || cdLeft('shred') > 0
-                }
-                onClick={() => shredAkten()}
-              >
-                {cdLeft('shred') > 0
-                  ? `CD ${(cdLeft('shred') / 1000).toFixed(0)}s`
-                  : 'Schreddern'}
-              </button>
-            </div>
-            <div className="rounded-lg border border-sky-900/40 bg-[#0a1210] p-3">
-              <div className="font-display text-xs font-bold text-sky-100">Schweigegeld</div>
-              <p className="mt-1 text-[10px] text-emerald-200/50">
-                −{formatEuro(SILENCE_MONEY.costPrivat)} privat · Verdacht −
-                {SILENCE_MONEY.verdachtReduce}
-              </p>
-              <button
-                type="button"
-                className="btn btn-ghost mt-2 w-full text-[10px]"
-                disabled={
-                  privatVermoegen < SILENCE_MONEY.costPrivat || cdLeft('silence') > 0
-                }
-                onClick={() => paySilence()}
-              >
-                {cdLeft('silence') > 0
-                  ? `CD ${(cdLeft('silence') / 1000).toFixed(0)}s`
-                  : 'Zahlen'}
-              </button>
-            </div>
-            <div className="rounded-lg border border-emerald-900/40 bg-[#0a1210] p-3">
-              <div className="font-display text-xs font-bold text-emerald-100">Vernichten</div>
-              <p className="mt-1 text-[10px] text-emerald-200/50">
-                Bestand runter, etwas weniger StA
-              </p>
-              <input
-                type="range"
-                min={BURN_STOCK.minGrams}
-                max={BURN_STOCK.maxGrams}
-                step={100}
-                value={burnG}
-                onChange={(e) => setBurnG(Number(e.target.value))}
-                className="mt-2 w-full"
-              />
-              <button
-                type="button"
-                className="btn btn-ghost mt-2 w-full text-[10px]"
-                disabled={stock < BURN_STOCK.minGrams || cdLeft('burn') > 0}
-                onClick={() => burnStock(burnG)}
-              >
-                {cdLeft('burn') > 0
-                  ? `CD ${(cdLeft('burn') / 1000).toFixed(0)}s`
-                  : `${burnG} g weg`}
-              </button>
-            </div>
-            <div className="rounded-lg border border-purple-900/40 bg-[#0a1210] p-3">
-              <div className="font-display text-xs font-bold text-purple-100">Schein-Audit</div>
-              <p className="mt-1 text-[10px] text-emerald-200/50">
-                −{formatEuro(FAKE_AUDIT.costKasse)} · Verdacht −{FAKE_AUDIT.verdachtReduce} · +
-                {FAKE_AUDIT.strukturGain} SP
-              </p>
-              <button
-                type="button"
-                className="btn btn-haze mt-2 w-full text-[10px]"
-                disabled={vereinKasse < FAKE_AUDIT.costKasse || cdLeft('audit') > 0}
-                onClick={() => fakeAudit()}
-              >
-                {cdLeft('audit') > 0
-                  ? `CD ${(cdLeft('audit') / 1000).toFixed(0)}s`
-                  : 'Audit kaufen'}
-              </button>
-            </div>
+            <button
+              type="button"
+              className="btn btn-ghost mt-2 w-full text-[10px]"
+              disabled={stock < BURN_STOCK.minGrams || cdLeft('burn') > 0}
+              onClick={() => burnStock(burnG)}
+            >
+              {cdLeft('burn') > 0
+                ? `CD ${(cdLeft('burn') / 1000).toFixed(0)}s`
+                : `${burnG} g weg`}
+            </button>
           </div>
         </div>
       </div>
