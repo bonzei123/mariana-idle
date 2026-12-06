@@ -16,9 +16,11 @@ export function CrisisModal() {
   if (!activeCrisis) return null
   const def = CRISES.find((c) => c.id === activeCrisis.id)
   if (!def) return null
+  // Flavor läuft nur noch als Toast – Modal nur Krise / gute Nachricht
+  if ((def.kind ?? 'crisis') === 'flavor') return null
 
   const left = Math.max(0, Math.ceil((activeCrisis.endsAt - now) / 1000))
-  const total = def.countdownSec
+  const total = Math.max(1, activeCrisis.countdownSec || def.countdownSec)
   const pct = (left / total) * 100
 
   const kind = def.kind ?? 'crisis'
@@ -32,23 +34,14 @@ export function CrisisModal() {
           label: 'Gute Nachricht',
           bar: '',
         }
-      : kind === 'flavor'
-        ? {
-            card: 'border-amber-800/50',
-            eyebrow: 'text-amber-400',
-            title: 'text-amber-100',
-            badge: 'border-amber-800 bg-amber-950/45 text-amber-300',
-            label: 'Stammtisch-Moment',
-            bar: 'danger',
-          }
-        : {
-            card: 'border-rose-900/50',
-            eyebrow: 'text-rose-400',
-            title: 'text-rose-100',
-            badge: 'border-rose-800 bg-rose-950/50 text-rose-300',
-            label: 'Krisen-Event',
-            bar: 'danger',
-          }
+      : {
+          card: 'border-rose-900/50',
+          eyebrow: 'text-rose-400',
+          title: 'text-rose-100',
+          badge: 'border-rose-800 bg-rose-950/50 text-rose-300',
+          label: 'Krisen-Event',
+          bar: 'danger',
+        }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
@@ -74,9 +67,7 @@ export function CrisisModal() {
               width: `${pct}%`,
               ...(kind === 'good'
                 ? { background: 'linear-gradient(90deg, #059669, #34d399)' }
-                : kind === 'flavor'
-                  ? { background: 'linear-gradient(90deg, #b45309, #fbbf24)' }
-                  : undefined),
+                : undefined),
             }}
           />
         </div>

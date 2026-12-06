@@ -3,6 +3,7 @@ import { useGameStore } from '../store/gameStore'
 
 export function Toast() {
   const toast = useGameStore((s) => s.uiToast)
+  const queueLen = useGameStore((s) => s.toastQueue.length)
   const clearToast = useGameStore((s) => s.clearToast)
   const reduced = useGameStore((s) => s.settings.reducedMotion)
 
@@ -34,7 +35,10 @@ export function Toast() {
       onClick={() => clearToast()}
     >
       <span className="block leading-snug">{toast.text}</span>
-      <span className="mt-1 block text-[9px] opacity-55">Tippen zum Wegklicken</span>
+      <span className="mt-1 flex items-center justify-between gap-2 text-[9px] opacity-55">
+        <span>Tippen zum Wegklicken</span>
+        {queueLen > 0 && <span>+{queueLen} wartend</span>}
+      </span>
     </button>
   )
 }

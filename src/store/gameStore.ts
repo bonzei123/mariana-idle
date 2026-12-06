@@ -173,6 +173,8 @@ export interface ActiveCrisis {
   id: CrisisId
   startedAt: number
   endsAt: number
+  /** Effektive Countdown-Sekunden (inkl. Blackbox) – für den Fortschrittsbalken */
+  countdownSec: number
 }
 
 export interface FloatingNumber {
@@ -283,6 +285,8 @@ export interface GameState {
   /** Skilltree-Kauf: Vereinskasse (1×) oder Privat (×SKILL_PRIVAT_PAY_MULT) */
   skillPaySource: SkillPaySource
   uiToast: UiToast | null
+  /** Warteschlange, wenn schon ein Toast sichtbar ist */
+  toastQueue: UiToast[]
   settings: UiSettings
   shareOpen: boolean
 }
@@ -322,6 +326,7 @@ interface GameActions {
   bulkAssignIdle: (role: NpcRole) => void
   unassignNpc: (npcId: string) => void
   clearToast: () => void
+  /** Nächsten Toast aus der Queue anzeigen (intern) */
   setSettings: (patch: Partial<UiSettings>) => void
   openShare: () => void
   closeShare: () => void
@@ -532,6 +537,7 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     lastIllegalAdAt: now,
     skillPaySource: 'kasse',
     uiToast: null,
+    toastQueue: [],
     settings: { reducedMotion: false, tickSpeed: 1 },
     shareOpen: false,
     ...overrides,
@@ -896,6 +902,7 @@ function migrateSave(raw: unknown): GameState | null {
       (data as Partial<GameState>).skillPaySource === 'privat' ? 'privat' : 'kasse',
     pipelineJob: (data as Partial<GameState>).pipelineJob ?? null,
     uiToast: null,
+    toastQueue: [],
     shareOpen: false,
     settings: {
       reducedMotion: !!(data as Partial<GameState>).settings?.reducedMotion,
@@ -967,14 +974,25 @@ function migrateSave(raw: unknown): GameState | null {
       'warn',
     )
   }
-  // v12: absurde Privat-Explosion (alter Compound-Bug) kappen
+  // Abgelaufene Krise beim Laden verwerfen
+  if (merged.activeCrisis && merged.activeCrisis.endsAt <= Date.now()) {
+    merged.activeCrisis = null
+  } else if (merged.activeCrisis && !merged.activeCrisis.countdownSec) {
+    const def = CRISES.find((c) => c.id === merged.activeCrisis!.id)
+    merged.activeCrisis = {
+      ...merged.activeCrisis,
+      countdownSec: def?.countdownSec ?? 20,
+    }
+  }
+  // v12+: nur absurd hohe Privat-Explosion (Compound-Bug) kappen – nicht das Endziel
   if (merged.privatVermoegen > PRIVAT_SANITY_CAP) {
     const before = merged.privatVermoegen
     merged.privatVermoegen = PRIVAT_SANITY_CAP
-    merged.victoryReached = PRIVAT_SANITY_CAP >= GOAL_PRIVAT
+    merged.victoryReached =
+      merged.victoryReached || merged.privatVermoegen >= GOAL_PRIVAT
     merged.log = pushLog(
       merged,
-      `Save-Sanierung v12: Privatvermögen ${before.toExponential(2)} → ${formatEuro(PRIVAT_SANITY_CAP)} (Compound-Bug).`,
+      `Save-Sanierung: Privatvermögen ${before.toExponential(2)} → ${formatEuro(PRIVAT_SANITY_CAP)} (Compound-Bug).`,
       'warn',
     )
   }
@@ -1171,7 +1189,7 @@ function completePipelineJob(s: GameState, now: number): GameState {
       trimmedBuffer: s.trimmedBuffer + job.grams,
       pipelineJob: null,
       log: pushLog(s, `Cure fertig: ${job.grams.toFixed(0)} g getrimmt.`, 'info'),
-      uiToast: makeToast(`Cure fertig · ${job.grams.toFixed(0)} g`, 'info'),
+      ...withToast(s, `Cure fertig · ${job.grams.toFixed(0)} g`, 'info'),
     }
   }
   let euroPerG = RATES.distributeEuroPerGram
@@ -1186,16 +1204,16 @@ function completePipelineJob(s: GameState, now: number): GameState {
       `Ausgabe-Schicht: ${job.grams.toFixed(0)} g → +${sale.toFixed(0)} € Kasse.`,
       'money',
     ),
-    uiToast: makeToast(`+${sale.toFixed(0)} € aus Ausgabe`, 'info'),
+    ...withToast(s, `+${sale.toFixed(0)} € aus Ausgabe`, 'info'),
   }
 }
 
 function autoHarvestCooldownMs(s: GameState): number {
-  const ernteNpcs = s.npcs.filter((n) => n.role === 'ernte')
+  const anbauNpcs = s.npcs.filter((n) => n.role === 'anbau')
   const fit =
-    ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.7 + n.geistig * 0.3), 0) /
-    Math.max(1, ernteNpcs.length)
-  let factor = 1 - s.staff.ernter * 0.04 - ernteNpcs.length * 0.035 - fit / 900
+    anbauNpcs.reduce((a, n) => a + (n.koerperlich * 0.7 + n.geistig * 0.3), 0) /
+    Math.max(1, anbauNpcs.length)
+  let factor = 1 - s.staff.grower * 0.04 - anbauNpcs.length * 0.035 - fit / 900
   if (hasShady(s, 'schere_waage')) factor *= 0.9
   return Math.max(9_000, Math.floor(RATES.autoHarvestCooldownMs * Math.max(0.42, factor)))
 }
@@ -1274,8 +1292,8 @@ function applyDelta(
     StrainId,
     (typeof STRAINS)[0]
   >
-  // Auto-Ernte läuft über Ernte-Crew (Cooldown), nicht über Anbau.
-  const harvestCrew = ernteNpcs.length > 0 || s.staff.ernter > 0
+  // Auto-Ernte: Anbau-NPCs + Grower-Scheinvertrag (wie Anbau-Tab)
+  const harvestCrew = anbauNpcs.length > 0 || s.staff.grower > 0
   const autoHarvest = harvestCrew
   const rawBlocked =
     !hasTrimCrew && s.cannabisVorrat >= RATES.rawStockAutoHarvestSoftcapG
@@ -1323,11 +1341,15 @@ function applyDelta(
       }
         s.cannabisVorrat += yieldG
         if (yieldG > 0) {
-          s.log = pushLog(
-            s,
-            `${LOG_TEMPLATES.harvest(yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
-            'info',
-          )
+          const lastHarvestLog = s.cooldowns.harvestLogAt ?? 0
+          if (now - lastHarvestLog > 30_000) {
+            s.log = pushLog(
+              s,
+              `${LOG_TEMPLATES.harvest(yieldG, def.name)} Qualität ${s.chargeQuality.toFixed(0)}%`,
+              'info',
+            )
+            s.cooldowns.harvestLogAt = now
+          }
         }
       }
       s.cooldowns.autoHarvest = now + autoHarvestCooldownMs(s)
@@ -1456,7 +1478,7 @@ function applyDelta(
     }
   }
 
-  s = syncUnlockedAchievements(s)
+  // Achievements: nicht jeden Tick – settleMonth / Offline / Spieleraktionen
   return s
 }
 
@@ -1502,12 +1524,15 @@ function syncUnlockedAchievements(state: GameState, opts?: { silent?: boolean })
     s.log = pushLog(s, `Achievement: ${a.title}`, 'info')
   }
   const first = newly[0]
-  s.uiToast = makeToast(
+  const toast = withToast(
+    s,
     newly.length === 1
       ? `🏆 ${first.title}`
       : `🏆 ${newly.length} Achievements · zuerst: ${first.title}`,
     'info',
   )
+  s.uiToast = toast.uiToast
+  s.toastQueue = toast.toastQueue
   return s
 }
 
@@ -1984,17 +2009,19 @@ function settleMonth(state: GameState, feeMult = 1): GameState {
     s.log = pushLog(s, LOG_TEMPLATES.victory(), 'shady')
   }
 
+  s = syncUnlockedAchievements(s)
   return s
 }
 
 function persist(state: GameState) {
   try {
-    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, shareOpen, ...rest } = state
+    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, toastQueue, shareOpen, ...rest } = state
     void floating
     void offlineReport
     void prestigeOpen
     void clickPulse
     void uiToast
+    void toastQueue
     void shareOpen
     // Wichtig: lastTick = letzte SIMULIERTE Zeit, nicht Date.now()
     // (sonst frisst Hintergrund-Autosave die Offline-Zeit auf Android/Chrome)
@@ -2007,6 +2034,17 @@ function persist(state: GameState) {
 let toastSeq = 1
 function makeToast(text: string, tone: UiToast['tone'] = 'info'): UiToast {
   return { id: toastSeq++, text, tone }
+}
+
+/** Queue instead of overwrite when a toast is already visible. */
+function withToast(
+  s: { uiToast: UiToast | null; toastQueue: UiToast[] },
+  text: string,
+  tone: UiToast['tone'] = 'info',
+): Pick<GameState, 'uiToast' | 'toastQueue'> {
+  const t = makeToast(text, tone)
+  if (!s.uiToast) return { uiToast: t, toastQueue: s.toastQueue }
+  return { uiToast: s.uiToast, toastQueue: [...s.toastQueue, t].slice(-5) }
 }
 
 export const useGameStore = create<Store>((set, get) => ({
@@ -2067,7 +2105,7 @@ export const useGameStore = create<Store>((set, get) => ({
           if ((FASCISM_FLAVOR_IDS as readonly string[]).includes(c.id) && shadyLv < 2) return false
           return true
         })
-        // Gewichtung: Verdacht → Krisen; Shady-Wellen → Flavor (Insider-Biss)
+        // Gewichtung: Verdacht → Krisen; Flavor gedämpft (nicht blockierend)
         const weighted: (typeof pool)[number][] = []
         for (const c of pool) {
           let w = 2
@@ -2076,28 +2114,32 @@ export const useGameStore = create<Store>((set, get) => ({
           } else if (c.kind === 'good') {
             w = shadyLv >= 4 ? 1 : 2
           } else {
-            // flavor: Basis 2, +1 je ~2 Shady-Stufen (bis +4)
-            w = 2 + Math.min(4, Math.floor(shadyLv / 2))
-            // autoritäre Flavor-Events etwas häufiger, sobald freigeschaltet
+            // flavor: max Gewicht 3 – Rest als Toast, nicht Modal-Spam
+            w = 1 + Math.min(2, Math.floor(shadyLv / 3))
             if ((FASCISM_FLAVOR_IDS as readonly string[]).includes(c.id)) {
-              w += Math.min(3, Math.floor(shadyLv / 2))
+              w += Math.min(1, Math.floor(shadyLv / 4))
             }
           }
           for (let i = 0; i < w; i++) weighted.push(c)
         }
         const crisis = weighted[Math.floor(Math.random() * weighted.length)]
         if (crisis) {
-          const secs =
-            crisis.kind === 'crisis'
-              ? effectiveCrisisCountdownSec(crisis.countdownSec, s)
-              : crisis.countdownSec
-          s.activeCrisis = {
-            id: crisis.id,
-            startedAt: now,
-            endsAt: now + secs * 1000,
-          }
-          // Flavor = nur Modal zum Wegklicken, kein Log-Spam
-          if (crisis.kind !== 'flavor') {
+          if (crisis.kind === 'flavor') {
+            // Stammtisch-Flavor: Toast (wegklickbar), kein blockierendes Modal, kein Log
+            const t = withToast(s, `Stammtisch: ${crisis.title} – ${crisis.body.slice(0, 90)}${crisis.body.length > 90 ? '…' : ''}`, 'info')
+            s.uiToast = t.uiToast
+            s.toastQueue = t.toastQueue
+          } else {
+            const secs =
+              crisis.kind === 'crisis'
+                ? effectiveCrisisCountdownSec(crisis.countdownSec, s)
+                : crisis.countdownSec
+            s.activeCrisis = {
+              id: crisis.id,
+              startedAt: now,
+              endsAt: now + secs * 1000,
+              countdownSec: secs,
+            }
             const logLine =
               crisis.kind === 'good'
                 ? LOG_TEMPLATES.eventGood(crisis.title)
@@ -2126,9 +2168,15 @@ export const useGameStore = create<Store>((set, get) => ({
           s.vertrauen = clamp(s.vertrauen - 2, 0, 100)
           s.log = pushLog(s, LOG_TEMPLATES.eventTimeout(def.title), 'warn')
         }
-        // flavor: still weg ohne Log
       }
       s.activeCrisis = null
+    }
+
+    // Achievements gedrosselt (nicht jeden Tick)
+    const lastAch = s.cooldowns.achievementSyncAt ?? 0
+    if (now - lastAch > 8_000) {
+      s = syncUnlockedAchievements(s)
+      s.cooldowns = { ...s.cooldowns, achievementSyncAt: now }
     }
 
     if (now - s.lastSave > AUTOSAVE_MS) {
@@ -2651,7 +2699,7 @@ export const useGameStore = create<Store>((set, get) => ({
       id === 'auto_scout'
         ? `${LOG_TEMPLATES.shady(def.name)}${payNote} Passiv-Scout läuft (~alle 5 Min).`
         : id === 'manual_scout'
-          ? `${LOG_TEMPLATES.shady(def.name)}${payNote} Manuell-Scout im Personal-Tab (~10 Min CD).`
+          ? `${LOG_TEMPLATES.shady(def.name)}${payNote} Manuell-Scout im Team-Tab (~10 Min CD).`
           : `${LOG_TEMPLATES.shady(def.name)}${payNote}`
     set({
       vereinKasse: kasse,
@@ -3241,7 +3289,8 @@ export const useGameStore = create<Store>((set, get) => ({
       vertrauen: clamp(s.vertrauen - trustHit, 0, 100),
       verdacht: clamp(s.verdacht + verdachtHit, 0, 100),
       // Story nur als Toast (wegklickbar), kein Log-Spam
-      uiToast: makeToast(
+      ...withToast(
+        s,
         `${flavor} · StA +${verdachtHit}, Vertr. −${trustHit}`,
         'warn',
       ),
@@ -3364,7 +3413,11 @@ export const useGameStore = create<Store>((set, get) => ({
     get().assignNpc(npcId, 'idle')
   },
 
-  clearToast: () => set({ uiToast: null }),
+  clearToast: () =>
+    set((st) => {
+      const [next, ...rest] = st.toastQueue
+      return { uiToast: next ?? null, toastQueue: rest }
+    }),
 
   setSettings: (patch) => {
     const s = get()
@@ -3406,10 +3459,6 @@ export const useGameStore = create<Store>((set, get) => ({
         break
       case 'verdacht+':
         verdacht = clamp(verdacht + choice.value, 0, 100)
-        if (choiceId === 'schreddern') {
-          privat = Math.max(0, privat - choice.value)
-          verdacht = clamp(verdacht + 15, 0, 100)
-        }
         break
       case 'kasse-':
         kasse -= choice.value
@@ -3424,6 +3473,8 @@ export const useGameStore = create<Store>((set, get) => ({
       case 'privat-':
         privat = Math.max(0, privat - choice.value)
         if (choiceId === 'anzeige') verdacht = clamp(verdacht - 6, 0, 100)
+        // „Aufräumen“: Label verspricht StA+
+        if (choiceId === 'schreddern') verdacht = clamp(verdacht + 15, 0, 100)
         break
       case 'privat+':
         privat += choice.value
@@ -3516,12 +3567,13 @@ export const useGameStore = create<Store>((set, get) => ({
 
   exportSave: () => {
     const s = get()
-    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, shareOpen, ...rest } = s
+    const { floating, offlineReport, prestigeOpen, clickPulse, uiToast, toastQueue, shareOpen, ...rest } = s
     void floating
     void offlineReport
     void prestigeOpen
     void clickPulse
     void uiToast
+    void toastQueue
     void shareOpen
     // lastTick unverändert lassen (simulierte Zeit)
     return JSON.stringify(rest, null, 2)
@@ -3530,9 +3582,14 @@ export const useGameStore = create<Store>((set, get) => ({
   importSave: (json) => {
     try {
       const parsed = JSON.parse(json)
+      // Snapshot = Jetzt: kein zweites Offline-Nachziehen beim Import
+      if (parsed && typeof parsed === 'object') {
+        ;(parsed as { lastTick?: number }).lastTick = Date.now()
+      }
       const migrated = migrateSave(parsed)
       if (!migrated) return false
       migrated.offlineReport = null
+      migrated.lastTick = Date.now()
       persist(migrated)
       set(migrated)
       return true

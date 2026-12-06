@@ -51,7 +51,7 @@ export function AnbauTab() {
       <div className="card p-4">
         <SectionTitle
           as="h2"
-          title="Anbau & Ernten · Gesamtverein"
+          title="Anbau · Gesamtverein"
           help={`Grower/Anbau-NPCs lassen Pflanzen reifen und ernten automatisch → Roh-Vorrat. Curen macht der Cure/Trimm-Posten. Hallen skalieren den Ertrag. Zu teuer? Halle abmieten — Miete stoppt, Neu-Anmieten nach ${(ROOM_RELINQUISH_COOLDOWN_MS / 60_000).toFixed(0)} Min. zum Freischalt-Preis.`}
         />
         <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-emerald-400/80">

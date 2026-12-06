@@ -8,11 +8,14 @@ export type NpcRole = 'idle' | 'vorstand' | 'anbau' | 'ausgabe' | 'ernte'
 export interface NpcRoleDef {
   id: NpcRole
   label: string
+  /** Kurzes Button-Label (kein Wort-Abschneiden) */
+  shortLabel: string
   description: string
   primary: NpcStat[]
   preferLow?: NpcStat[]
   minLinientreue?: number
   maxSlots: number
+  /** @deprecated Immer 0 – NPCs sind Ehrenamt */
   wageMult: number
 }
 
@@ -20,6 +23,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
   {
     id: 'vorstand',
     label: 'Vorstand',
+    shortLabel: 'Vorstand',
     description:
       'Ehrenamt. Neuen CSC nur mit Trait „Vorstandskandidat“; bestehende Clubs reichen hohe Linientreue. Linientreue → Privat, Geist → Wachstum.',
     primary: ['linientreue', 'geistig'],
@@ -29,6 +33,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
   {
     id: 'anbau',
     label: 'Anbau / Ernten',
+    shortLabel: 'Anbau',
     description:
       'Körperlich: Zelte, Schimmel – und Auto-Ernte der reifen Pflanzen → Roh-Vorrat.',
     primary: ['koerperlich'],
@@ -38,6 +43,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
   {
     id: 'ernte',
     label: 'Cure / Trimm',
+    shortLabel: 'Cure',
     description:
       'Körperlich + Intelligenz: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen.',
     primary: ['koerperlich', 'geistig'],
@@ -47,6 +53,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
   {
     id: 'ausgabe',
     label: 'Ausgabe',
+    shortLabel: 'Ausgabe',
     description: 'Intelligenz sehr wichtig – Gramm, Tokens, Wartelisten und „Behördenlogik“ rechnen.',
     primary: ['geistig'],
     maxSlots: 10,

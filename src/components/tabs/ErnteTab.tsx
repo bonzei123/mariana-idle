@@ -90,7 +90,7 @@ export function ErnteTab() {
       <div className="card p-4">
         <SectionTitle
           as="h2"
-          title="Veredelung & Abgabe"
+          title="Veredeln"
           help="Pipeline: Ernte → Cure → Ausgabe. Skills (Cure-Regale, Schalter, 24/7, Flow, Labor, Schere) erhöhen die Menge spürbar. Ohne Cure-Crew stoppt Auto-Ernte bei Roh-Stau."
         />
       </div>

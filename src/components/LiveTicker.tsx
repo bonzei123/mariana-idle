@@ -23,14 +23,22 @@ export function LiveTicker({ compact = false }: { compact?: boolean }) {
         <div className="text-[10px] text-emerald-500/60">Messenger-Look · Live</div>
       </div>
       <div className="scrollbar-thin min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
-        {log.map((entry) => (
-          <div key={entry.id} className="ticker-bubble">
-            <div className="mb-0.5 text-[9px] text-emerald-600">
-              {new Date(entry.ts).toLocaleTimeString('de-DE')}
-            </div>
-            <div className={`text-xs leading-snug ${TONE[entry.tone] ?? TONE.info}`}>{entry.text}</div>
+        {log.length === 0 ? (
+          <div className="flex h-full min-h-[6rem] items-center justify-center px-2 text-center text-xs text-emerald-600/70">
+            Noch still im Channel. Beiträge, Ernten und Krisen erscheinen hier.
           </div>
-        ))}
+        ) : (
+          log.map((entry) => (
+            <div key={entry.id} className="ticker-bubble">
+              <div className="mb-0.5 text-[9px] text-emerald-600">
+                {new Date(entry.ts).toLocaleTimeString('de-DE')}
+              </div>
+              <div className={`text-xs leading-snug ${TONE[entry.tone] ?? TONE.info}`}>
+                {entry.text}
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </aside>
   )

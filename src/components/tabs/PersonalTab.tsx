@@ -252,7 +252,7 @@ export function PersonalTab() {
                 className="btn btn-primary text-[10px] px-2 py-1"
                 onClick={() => bulkAssignIdle(r.id as NpcRole)}
               >
-                Idle → {r.label.split(' ')[0]}
+                Idle → {r.shortLabel}
               </button>
             ))}
           </div>
@@ -319,7 +319,7 @@ export function PersonalTab() {
                     disabled={n.role === r.id || isVorstand}
                     onClick={() => assignNpc(n.id, r.id as NpcRole)}
                   >
-                    → {r.label.split(' ')[0]}
+                    → {r.shortLabel}
                   </button>
                 ))}
                 {n.role !== 'idle' && n.role !== 'vorstand' && (

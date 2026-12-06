@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 19
+export const SAVE_VERSION = 20
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -22,8 +22,11 @@ export const MAX_MITGLIEDER = MAX_VEREINE * MAX_MEMBERS_PER_CSC
 export const GOAL_PRIVAT = 1_000_000_000
 /** Ultra-Endgame-Marke mit vollem 180er-Imperium. */
 export const GOAL_PRIVAT_ULTRA = 100_000_000_000
-/** Save-Sanierung: absurde Privat-Explosion (Compound-Bug) kappen */
-export const PRIVAT_SANITY_CAP = 5_000_000
+/**
+ * Save-Sanierung: nur klar kaputte Compound-Explosionen kappen.
+ * Muss weit über GOAL_PRIVAT / GOAL_PRIVAT_ULTRA liegen, sonst Soft-Lock.
+ */
+export const PRIVAT_SANITY_CAP = 1e15
 
 export const START = {
   vereinKasse: 1_200,
@@ -184,9 +187,11 @@ export const RATES = {
   /** Chance beim Scout auf Trait „Vorstandskandidat“ */
   /** Seltenes Trait nur für neuen CSC – nicht dasselbe wie „Vorstand einsetzen“. */
   vorstandKandidatChance: 0.09,
-  /** Legacy / ungenutzt – Gründung läuft über branchFoundCost */
+  /** @deprecated Nur Historie – Live-Gründung nutzt branchFoundCost */
   cscUnlockPrivat: 250_000,
+  /** @deprecated Siehe branchFoundCost */
   cscBaseFoundCost: 120_000,
+  /** @deprecated */
   cscFoundCostScale: 1.12,
   cscStrukturCost: 12,
   cscBaseMembers: 25,
@@ -194,6 +199,7 @@ export const RATES = {
   networkPassiveBonus: 1,
   cscLoyalCost: 12_000,
   cscKiCost: 55_000,
+  /** @deprecated Ehrenamt – Löhne nur über STAFF/KI in settleMonth */
   cscLoyalWageMonat: 1_800,
   cscKiWageMonat: 3_200,
   cscLoyalSiphon: 0.03,
@@ -230,6 +236,7 @@ export const RATES = {
   scoutBatchMax: 1,
   /** Soft-Cap Fallback; echte Cap = Summe der CSC-Slots */
   npcMaxRoster: 80,
+  /** @deprecated NPCs sind Ehrenamt (wageMult 0) – nur Scheinverträge zahlen */
   npcWageBase: 220,
   /** Mitarbeiter-Slots pro CSC: Basis + je X Mitglieder ein Slot */
   staffSlotsBase: 1,
@@ -362,16 +369,16 @@ export const TABS: {
   short: string
   unlockAtMitglieder: number
 }[] = [
-  { id: 'vorstand', label: 'Gesamtverein', short: 'Zentrale', unlockAtMitglieder: 0 },
-  { id: 'anbau', label: 'Anbau & Ernten', short: 'Anbau', unlockAtMitglieder: 25 },
-  { id: 'ernte', label: 'Veredelung & Abgabe', short: 'Veredeln', unlockAtMitglieder: 40 },
-  { id: 'personal', label: 'Personal', short: 'Team', unlockAtMitglieder: 80 },
+  { id: 'vorstand', label: 'Zentrale', short: 'Zentrale', unlockAtMitglieder: 0 },
+  { id: 'anbau', label: 'Anbau', short: 'Anbau', unlockAtMitglieder: 25 },
+  { id: 'ernte', label: 'Veredeln', short: 'Veredeln', unlockAtMitglieder: 40 },
+  { id: 'personal', label: 'Team', short: 'Team', unlockAtMitglieder: 80 },
   /** Scouting erst später per Skill; Tab öffnet den Tree */
-  { id: 'shady', label: 'Firmengeflecht', short: 'Skills', unlockAtMitglieder: 120 },
+  { id: 'shady', label: 'Skills', short: 'Skills', unlockAtMitglieder: 120 },
   /** Mehrere CSCs erst ab 500 Imperiums-Mitgliedern */
   { id: 'expansion', label: 'CSCs', short: 'CSCs', unlockAtMitglieder: 500 },
   /** Immer offen – fest im Menü, kein Unlock-Gate */
-  { id: 'achievements', label: 'Achievements', short: 'Pokale', unlockAtMitglieder: 0 },
+  { id: 'achievements', label: 'Pokale', short: 'Pokale', unlockAtMitglieder: 0 },
 ]
 
 /**
@@ -444,7 +451,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm40',
     atMitglieder: 40,
-    label: 'Veredelung & Abgabe freigeschaltet',
+    label: 'Veredeln freigeschaltet',
     reward: 'harvest',
     buffLabel: '+2 % Beiträge',
     incomeBonus: 0.02,
@@ -452,7 +459,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm80',
     atMitglieder: 80,
-    label: 'Personal & Schein-Verträge',
+    label: 'Team & Schein-Verträge',
     reward: 'staff',
     buffLabel: '+2 % Beiträge',
     incomeBonus: 0.02,
@@ -460,7 +467,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm120',
     atMitglieder: 120,
-    label: 'Firmengeflecht / Skilltree',
+    label: 'Skills / Firmengeflecht',
     reward: 'shady',
     buffLabel: '+1 % Siphon',
     siphonBonus: 0.01,
@@ -476,7 +483,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm1000',
     atMitglieder: 1_000,
-    label: 'Skill-Tier I & Scouting möglich',
+    label: 'Passiv-Scout & Skill-Tier I',
     reward: 'scout_era',
     buffLabel: '+3 % Beiträge · +2 % Grow',
     incomeBonus: 0.03,
@@ -649,7 +656,7 @@ export const STAFF: StaffDef[] = [
   {
     id: 'grower',
     name: 'Werkstudent / Grower',
-    description: '+8 % Grow-Tempo und Auto-Ernte (Pflanzen → Roh).',
+    description: '+Grow-Tempo und Auto-Ernte (Pflanzen → Roh), zusammen mit Anbau-NPCs.',
     baseCost: 800,
     costScale: 1.35,
     max: 12,
@@ -875,7 +882,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'b',
     name: 'Northdata-Radar (manuell)',
     description:
-      'Personal-Tab: langer CD (~10 Min), findet NPCs/Vorstandskandidaten. Brauchst du für den 2. CSC – Stimme je 100 Mitgl.',
+      'Team-Tab: langer CD (~10 Min), findet NPCs und Vorstandskandidaten. Neuer CSC braucht den Kandidat-Trait (nicht nur „geeignet“).',
     cost: 14_000,
     shadyPoints: 1,
     tier: 0,
@@ -2103,7 +2110,7 @@ export const CRISES: CrisisDef[] = [
     choices: [
       { id: 'anwalt', label: 'Anwalt vorschicken (−Kasse)', effect: 'kasse-', value: 15_000 },
       { id: 'kooperieren', label: 'Kooperieren (Vertrauen−)', effect: 'trust-', value: 20 },
-      { id: 'schreddern', label: '„Aufräumen“ (−Privat, Verdacht+)', effect: 'privat-', value: 25_000 },
+      { id: 'schreddern', label: '„Aufräumen“ (−Privat, StA+)', effect: 'privat-', value: 25_000 },
     ],
   },
   {
@@ -2152,7 +2159,7 @@ export const CRISES: CrisisDef[] = [
     countdownSec: 22,
     choices: [
       { id: 'einloesen', label: 'Still genießen (+Kasse)', effect: 'kasse+', value: 1_200 },
-      { id: 'erinnern', label: 'Freundlich erinnern (noop)', effect: 'noop', value: 0 },
+      { id: 'erinnern', label: 'Freundlich erinnern', effect: 'noop', value: 0 },
       { id: 'gutschrift', label: 'Als „Rabatt“ verbuchen (+Privat klein)', effect: 'privat+', value: 400 },
     ],
   },
@@ -2520,7 +2527,7 @@ export const LOG_TEMPLATES = {
   clickStammtisch: (v: number) => `Video-Stammtisch: Vertrauen +${v.toFixed(0)} %. Mikrofon aus, Applaus an.`,
   clickSatzung: (p: number) => `Satzungsparagraph umformuliert: +${p} Struktur-Punkt(e).`,
   monthIncome: (fee: number, members: number) =>
-    `Monatsbeiträge: ${members} × ${RATES.mitgliedsbeitragMonat} € → +${fee.toFixed(0)} € Vereinskasse.`,
+    `Monatsbeiträge: ${members} zahlende Mitgl. → +${fee.toFixed(0)} € Kasse (nach Softcap).`,
   siphon: (amount: number, via: string) =>
     `Abschöpfung via ${via}: +${amount.toFixed(0)} € Privatvermögen (Vereinskasse −).`,
   mold: (lost: number) => `Schimmel! ${lost.toFixed(0)} g Charge unbrauchbar. Lüftung war „optimiert“.`,

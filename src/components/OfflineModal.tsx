@@ -64,15 +64,23 @@ export function OfflineModal() {
           <div className="mt-4">
             <h3 className="font-display text-sm font-bold text-emerald-200">CSCs</h3>
             <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
-              {report.clubDeltas.map((c) => (
-                <li key={c.id} className="flex justify-between">
-                  <span className="truncate pr-2">{c.name}</span>
-                  <span className={c.membersDelta >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
-                    {fmtDelta(c.membersDelta)} Mitgl.
-                  </span>
-                </li>
-              ))}
+              {[...report.clubDeltas]
+                .sort((a, b) => Math.abs(b.membersDelta) - Math.abs(a.membersDelta))
+                .slice(0, 8)
+                .map((c) => (
+                  <li key={c.id} className="flex justify-between">
+                    <span className="truncate pr-2">{c.name}</span>
+                    <span className={c.membersDelta >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                      {fmtDelta(c.membersDelta)} Mitgl.
+                    </span>
+                  </li>
+                ))}
             </ul>
+            {report.clubDeltas.length > 8 && (
+              <p className="mt-1 text-[10px] text-emerald-600">
+                …und {report.clubDeltas.length - 8} weitere CSCs
+              </p>
+            )}
           </div>
         )}
 

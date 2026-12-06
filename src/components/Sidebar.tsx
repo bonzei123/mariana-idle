@@ -99,6 +99,7 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
           const locked = mitglieder < tab.unlockAtMitglieder
           const Icon = ICONS[tab.id]
           const active = activeTab === tab.id
+          const missing = tab.unlockAtMitglieder - mitglieder
           const alert = !locked && !active && !!alerts[tab.id]
           return (
             <button
@@ -106,7 +107,7 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
               type="button"
               disabled={locked}
               onClick={() => setTab(tab.id)}
-              className={`relative flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-0.5 py-2 text-[8px] ${
+              className={`relative flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-0.5 py-1.5 text-[9px] leading-tight ${
                 active
                   ? 'bg-emerald-900/60 text-emerald-100'
                   : locked
@@ -115,19 +116,24 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
               }`}
               title={
                 locked
-                  ? `Gesperrt · ab ${tab.unlockAtMitglieder} Mitglieder (aktuell ${mitglieder})`
+                  ? `Gesperrt · ab ${tab.unlockAtMitglieder} Mitglieder (fehlt ${missing})`
                   : alert
                     ? `${tab.label} · Aktion bereit`
                     : tab.label
               }
             >
               <span className="relative">
-                <Icon size={15} />
+                <Icon size={16} />
                 <AlertDot show={alert} />
               </span>
-              <span className="font-display max-w-full truncate font-semibold leading-tight">
+              <span className="font-display max-w-full truncate font-semibold">
                 {tab.short}
               </span>
+              {locked && tab.unlockAtMitglieder > 0 && (
+                <span className="max-w-full truncate text-[7px] text-emerald-800">
+                  −{missing}
+                </span>
+              )}
             </button>
           )
         })}

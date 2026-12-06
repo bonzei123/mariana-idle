@@ -81,14 +81,16 @@ export function Header() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [resetStep, setResetStep] = useState(0)
   const [bilanzOpen, setBilanzOpen] = useState(false)
+  const [nowTick, setNowTick] = useState(() => Date.now())
   const menuRef = useRef<HTMLDivElement>(null)
   const bilanzRef = useRef<HTMLDivElement>(null)
   const subtitle = useMemo(() => randomSubtitle(), [])
   const goalPct = Math.min(100, (privatVermoegen / GOAL_PRIVAT) * 100)
   const empire = totalEmpireMembers(cscs)
   const forecast = useMemo(
-    () =>
-      computeMonthlyForecast({
+    () => {
+      if (!bilanzOpen) return null
+      return computeMonthlyForecast({
         vereinKasse,
         mitglieder,
         verdacht,
@@ -103,8 +105,10 @@ export function Header() {
         rooms,
         cscs,
         npcs,
-      }),
+      })
+    },
     [
+      bilanzOpen,
       vereinKasse,
       mitglieder,
       verdacht,
@@ -121,7 +125,7 @@ export function Header() {
       npcs,
     ],
   )
-  const saveAgeSec = Math.max(0, Math.floor((Date.now() - lastSave) / 1000))
+  const saveAgeSec = Math.max(0, Math.floor((nowTick - lastSave) / 1000))
   const saveLabel =
     saveAgeSec < 5
       ? 'gerade eben'
@@ -143,12 +147,21 @@ export function Header() {
 
   useEffect(() => {
     if (!bilanzOpen) return
-    const onDoc = (e: MouseEvent) => {
+    const onDoc = (e: MouseEvent | TouchEvent) => {
       if (!bilanzRef.current?.contains(e.target as Node)) setBilanzOpen(false)
     }
     document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
+    document.addEventListener('touchstart', onDoc)
+    return () => {
+      document.removeEventListener('mousedown', onDoc)
+      document.removeEventListener('touchstart', onDoc)
+    }
   }, [bilanzOpen])
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowTick(Date.now()), 5_000)
+    return () => clearInterval(id)
+  }, [])
 
   const onExport = () => {
     const data = exportSave()
@@ -214,8 +227,8 @@ export function Header() {
               type="button"
               className="btn btn-ghost px-2 py-1.5 text-xs text-amber-200"
               onClick={() => setTab('achievements')}
-              title="Achievements"
-              aria-label="Achievements"
+              title="Pokale"
+              aria-label="Pokale"
             >
               🏆
             </button>
@@ -277,16 +290,6 @@ export function Header() {
                 }}
               >
                 Share-Seite…
-              </button>
-              <button
-                type="button"
-                className="block w-full px-3 py-2 text-left text-xs text-amber-200 hover:bg-emerald-950/80"
-                onClick={() => {
-                  setTab('achievements')
-                  setMenuOpen(false)
-                }}
-              >
-                Achievements…
               </button>
               <button
                 type="button"
@@ -364,21 +367,16 @@ export function Header() {
           value={empire.toLocaleString('de-DE')}
           accent="emerald"
         />
-        <div
-          ref={bilanzRef}
-          className="relative min-w-0"
-          onMouseEnter={() => setBilanzOpen(true)}
-          onMouseLeave={() => setBilanzOpen(false)}
-        >
+        <div ref={bilanzRef} className="relative min-w-0">
           <button
             type="button"
             className="w-full min-w-0 rounded-lg border border-emerald-900/40 bg-[#0a1210] px-2 py-1.5 text-left transition hover:border-emerald-700/60 focus:outline-none focus:ring-1 focus:ring-emerald-600/50"
             onClick={() => setBilanzOpen((o) => !o)}
             aria-expanded={bilanzOpen}
-            title="Monatsbilanz anzeigen"
+            title="Monatsbilanz tippen"
           >
             <div className="truncate text-[9px] uppercase tracking-wider text-emerald-200/50">
-              {UI_COPY.kasseLabel} · Bilanz ↗
+              {UI_COPY.kasseLabel} · Bilanz
             </div>
             <div
               className={`font-display truncate text-sm font-bold ${
@@ -387,16 +385,11 @@ export function Header() {
             >
               {formatEuro(vereinKasse)}
             </div>
-            <div
-              className={`mt-0.5 text-[9px] ${
-                forecast.net >= 0 ? 'text-emerald-500/80' : 'text-rose-300/80'
-              }`}
-            >
-              Monat ~{forecast.net >= 0 ? '+' : ''}
-              {formatEuro(forecast.net)}
+            <div className="mt-0.5 text-[9px] text-emerald-600/80">
+              {bilanzOpen ? 'Tippen schließt' : 'Tippen öffnet Schätzung'}
             </div>
           </button>
-          {bilanzOpen && (
+          {bilanzOpen && forecast && (
             <div className="absolute left-0 top-full z-40 mt-1 w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-emerald-800/60 bg-[#07110c] p-3 shadow-xl shadow-black/50">
               <div className="font-display text-xs font-bold text-emerald-100">
                 Monatsbilanz (Schätzung)
@@ -459,9 +452,9 @@ export function Header() {
         <Meter label={UI_COPY.verdachtLabel} value={verdacht} kind="heat" />
         <Meter label="Ziel 1 Mrd" value={goalPct} kind="goal" />
       </div>
-      <p className="text-[10px] leading-snug text-emerald-600">
-        StA senken: PR (Gesamtverein-Tab), Anwalt/Verteidiger, Akten schreddern, Schweigegeld,
-        Schein-Audit. Ab 70+ mehr Krisen · ab 85 Strafen · bei 100 Razzia.
+      <p className="hidden text-[10px] leading-snug text-emerald-600 sm:block">
+        StA senken: PR (Zentrale), Anwalt, Akten schreddern, Schweigegeld, Schein-Audit. Ab 70+
+        mehr Krisen · ab 85 Strafen · bei 100 Razzia.
       </p>
     </header>
   )
