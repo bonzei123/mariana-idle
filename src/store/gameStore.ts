@@ -1734,8 +1734,16 @@ function applyDelta(
     if (m.reward === 'grow') {
       s.rooms = s.rooms.map((r) => (r.id === 'keller' ? { ...r, unlocked: true } : r))
     }
-    s.log = pushLog(s, `Meilenstein: ${m.label} (bleibt freigeschaltet)`, 'info')
-    Object.assign(s, withToast(s, `Meilenstein · ${m.label}`, 'info'))
+    s.strukturPunkte += RATES.milestoneStrukturGain
+    s.log = pushLog(
+      s,
+      `Meilenstein: ${m.label} (bleibt freigeschaltet) · +${RATES.milestoneStrukturGain} SP`,
+      'info',
+    )
+    Object.assign(
+      s,
+      withToast(s, `Meilenstein · ${m.label} · +${RATES.milestoneStrukturGain} SP`, 'info'),
+    )
   }
 
   // Achievements: nicht jeden Tick – settleMonth / Offline / Spieleraktionen
@@ -1905,13 +1913,21 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
       'info',
     )
   }
-  if (hasShady(s, 'auto_satzung')) {
-    s.strukturPunkte += AUTO_OFFICE.satzungStrukturPerMonth
-    s.log = pushLog(
-      s,
-      `Notar-Bot: +${AUTO_OFFICE.satzungStrukturPerMonth} Struktur-Punkte`,
-      'info',
-    )
+  // Struktur-Pflege: Basis immer, Notar-Bot zusätzlich
+  {
+    let spGain: number = AUTO_OFFICE.strukturPassivePerMonth
+    if (hasShady(s, 'auto_satzung')) spGain += AUTO_OFFICE.satzungStrukturPerMonth
+    if (offlineDamp) spGain = Math.max(1, Math.round(spGain * Math.max(0.35, skimMult)))
+    if (spGain > 0) {
+      s.strukturPunkte += spGain
+      s.log = pushLog(
+        s,
+        hasShady(s, 'auto_satzung')
+          ? `Struktur-Pflege + Notar-Bot: +${spGain} SP`
+          : `Organigramm-Pflege: +${spGain} SP`,
+        'info',
+      )
+    }
   }
 
   // Wages & rent from club
@@ -2798,7 +2814,20 @@ export const useGameStore = create<Store>((set, get) => ({
   },
 
   clickSatzung: () => {
-    // Nur noch via Automation – manueller Klick deaktiviert
+    const s = get()
+    const now = Date.now()
+    if ((s.cooldowns.satzung ?? 0) > now) {
+      const left = Math.ceil(((s.cooldowns.satzung ?? 0) - now) / 1000)
+      set({ uiToast: makeToast(`Nächste Satzungsfolie in ${left}s.`, 'warn') })
+      return
+    }
+    const gain = RATES.satzungStrukturGain
+    set({
+      strukturPunkte: s.strukturPunkte + gain,
+      cooldowns: { ...s.cooldowns, satzung: now + CLICK_ACTIONS.satzung.cooldownMs },
+      log: pushLog(s, LOG_TEMPLATES.clickSatzung(gain), 'info'),
+      uiToast: makeToast(`Satzung: +${gain} SP`, 'info'),
+    })
   },
 
   unlockRoom: (roomId) => {
@@ -3610,14 +3639,15 @@ export const useGameStore = create<Store>((set, get) => ({
       cscs,
       mitglieder,
       peakMitglieder: Math.max(s.peakMitglieder ?? 0, mitglieder),
+      strukturPunkte: s.strukturPunkte + 1,
       cooldowns: { ...s.cooldowns, vereinsabend: now + def.cooldownMs },
       log: pushLog(
         s,
-        `Vereinsabend (−${formatEuro(def.costKasse)}): Vertrauen +3,5${club ? `, +${add} bei ${club.name}` : ''}.`,
+        `Vereinsabend (−${formatEuro(def.costKasse)}): Vertrauen +3,5 · +1 SP${club ? `, +${add} bei ${club.name}` : ''}.`,
         'info',
       ),
       uiToast: makeToast(
-        club ? `Vereinsabend · +${add} ${club.name}` : 'Vereinsabend · Vertrauen +',
+        club ? `Vereinsabend · +${add} ${club.name} · +1 SP` : 'Vereinsabend · +1 SP',
         'info',
       ),
     })

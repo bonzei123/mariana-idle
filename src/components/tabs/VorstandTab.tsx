@@ -17,6 +17,7 @@ import { useGameStore } from '../../store/gameStore'
 import { totalEmpireMembers } from '../../store/vereinLogic'
 import { ActionPad, PrIcon, StammtischIcon } from '../ActionPad'
 import { ParticleLeaf, ResinousBud, VereinStamp } from '../CannabisIcons'
+import { LabelWithHelp } from '../HelpHint'
 import { SectionTitle } from '../SectionTitle'
 
 interface Particle {
@@ -48,6 +49,7 @@ export function VorstandTab() {
   const runBehoerdentermin = useGameStore((s) => s.runBehoerdentermin)
   const runNetzwerktreffen = useGameStore((s) => s.runNetzwerktreffen)
   const clickStammtisch = useGameStore((s) => s.clickStammtisch)
+  const clickSatzung = useGameStore((s) => s.clickSatzung)
   const shredAkten = useGameStore((s) => s.shredAkten)
   const paySilence = useGameStore((s) => s.paySilence)
   const fakeAudit = useGameStore((s) => s.fakeAudit)
@@ -108,6 +110,7 @@ export function VorstandTab() {
   const cdFrac = cdLeft / cdTotal
   const stammtischCd = Math.max(0, (cooldowns.stammtisch ?? 0) - now)
   const stammtischFrac = stammtischCd / CLICK_ACTIONS.stammtisch.cooldownMs
+  const satzungCd = Math.max(0, (cooldowns.satzung ?? 0) - now)
   const lastAkquise = log.find(
     (l) => l.text.startsWith('Akquise:') || l.text.startsWith('5er-Akquise'),
   )
@@ -127,7 +130,9 @@ export function VorstandTab() {
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
           <span>{cscs.length} CSC(s)</span>
-          <span>Struktur-Punkte: {strukturPunkte}</span>
+          <LabelWithHelp help={UI_COPY.strukturHelp}>
+            {UI_COPY.strukturLabel}: {strukturPunkte}
+          </LabelWithHelp>
           <span>CD ×{akquiseCooldownMult(shadyOwned).toFixed(2)}</span>
           <span>Token ×{tokenMult.toFixed(2)}</span>
           {fivePct > 0 && <span className="text-amber-300">5er {fivePct}%</span>}
@@ -208,7 +213,7 @@ export function VorstandTab() {
       <div className="card border-violet-900/40 p-4">
         <SectionTitle
           title={<span className="text-violet-100">Büro-Aktionen</span>}
-          help={`Stammtisch: +${RATES.clickVertrauenGain} Vertrauen. PR: senkt StA, füllt Barometer (Schild ab ${PR_RATES.shieldAt}). Darunter: Compliance & Buchhaltungs-Tricks.`}
+          help={`Stammtisch: +${RATES.clickVertrauenGain} Vertrauen. Satzung: +${RATES.satzungStrukturGain} SP (Struktur für neue CSCs). PR: senkt StA, Barometer-Schild ab ${PR_RATES.shieldAt}.`}
         />
         <div className="mt-3 flex flex-wrap gap-3 sm:flex-nowrap">
           <ActionPad
@@ -234,6 +239,33 @@ export function VorstandTab() {
             prCooldownUntil={cooldowns.pr ?? 0}
             onPress={() => doPrPress()}
           />
+        </div>
+        <div className="mt-3 rounded-lg border border-emerald-800/50 bg-[#0a1210] p-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <LabelWithHelp
+                help={UI_COPY.strukturHelp}
+                className="font-display text-xs font-bold text-emerald-100"
+              >
+                Satzung umformulieren
+              </LabelWithHelp>
+              <p className="mt-1 text-[10px] text-emerald-200/55">
+                +{RATES.satzungStrukturGain} SP · kostenlos · CD{' '}
+                {(CLICK_ACTIONS.satzung.cooldownMs / 1000).toFixed(0)}s. Später: Notar-Bot +
+                monatliche Pflege.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary shrink-0 text-[10px]"
+              disabled={satzungCd > 0}
+              onClick={() => clickSatzung()}
+            >
+              {satzungCd > 0
+                ? `CD ${(satzungCd / 1000).toFixed(0)}s`
+                : `+${RATES.satzungStrukturGain} SP`}
+            </button>
+          </div>
         </div>
         <PrBarometerStrip prBarometer={prBarometer} />
       </div>

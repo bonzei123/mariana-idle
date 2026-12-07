@@ -194,7 +194,12 @@ export const RATES = {
   lawyerCostPerMonth: 1_800,
   defenseLawyerCost: 15_000,
   branchFoundCost: 12_000,
+  /** SP-Kosten für neuen CSC */
   branchStrukturCost: 8,
+  /** Manuell Satzung: +SP */
+  satzungStrukturGain: 1,
+  /** Bonus-SP beim Claim eines Meilensteins */
+  milestoneStrukturGain: 1,
   strohmannCost: 3_500,
   strohmannSiphonRate: 0.02,
   /** Chance beim Scout auf Trait „Vorstandskandidat“ */
@@ -290,6 +295,9 @@ export const UI_COPY = {
   vorratLabel: 'Cannabis-Vorrat',
   vertrauenLabel: 'Mitglieder-Vertrauen',
   verdachtLabel: 'StA-Verdacht',
+  strukturLabel: 'Struktur-Punkte (SP)',
+  strukturHelp:
+    'SP = bürokratische „Reife“ des Gesamtvereins (Organigramm, Satzungsfolien, Schein-Audits). Kein Geld. Brauchst du vor allem zum Gründen neuer CSCs (aktuell 8 SP pro Filiale). Verdienen: Satzung tippen, Schein-Audit, monatliche Pflege, Notar-Bot-Skill, Meilensteine.',
   tickerTitle: 'Stammtisch & Konto-Log',
   offlineTitle: 'Offline-Abrechnung',
   offlineBody:
@@ -423,16 +431,20 @@ export const CLICK_ACTIONS = {
   },
   satzung: {
     id: 'satzung',
-    label: 'Satzungs-Trickserei (nur Automation)',
-    description: 'Nicht mehr klickbar – läuft über Notar-Bot im Skilltree.',
-    cooldownMs: 99_000,
+    label: 'Satzung umformulieren',
+    description:
+      'Manuell +1 Struktur-Punkt. Bürokratie als Idle-Klick – später übernimmt der Notar-Bot.',
+    cooldownMs: 16_000,
   },
 } as const
 
 /** Automations-Raten (pro Spielmonat), wenn Upgrades gekauft. */
 export const AUTO_OFFICE = {
   stammtischTrustPerMonth: 3.2,
+  /** Mit Skill Notar-Bot */
   satzungStrukturPerMonth: 1,
+  /** Immer: leichte Organigramm-Pflege / Monat (ohne Skill) */
+  strukturPassivePerMonth: 1,
 } as const
 
 export interface MilestoneDef {
@@ -587,7 +599,7 @@ export const MILESTONE_ACTIONS = {
     id: 'vereinsabend',
     milestoneId: 'm60',
     label: 'Vereinsabend',
-    blurb: 'Kasse zahlt Buffet, Vertrauen steigt, 1–3 Mitgl. – Mikrofon bleibt aus.',
+    blurb: 'Kasse zahlt Buffet, Vertrauen + Mitgl. + 1 SP – Mikrofon bleibt aus.',
     cooldownMs: 48_000,
     costKasse: 220,
   },
@@ -1140,12 +1152,13 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'b',
     name: 'Satzung-noch-nicht-im-Register',
     description:
-      'Auto +Struktur/Monat. Solange nichts eingetragen ist, sind wir alle im Amt. Oder keiner. Je nach Folie.',
+      'Auto +1 SP/Monat zusätzlich zur Basis-Organigramm-Pflege. Solange nichts eingetragen ist, sind wir alle im Amt. Oder keiner.',
     cost: 65_000,
     requires: ['click_desk'],
     shadyPoints: 2,
     tier: 2,
     branch: 1,
+    payout: 'verein',
   },
   {
     id: 'auto_stammtisch',

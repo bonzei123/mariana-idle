@@ -2,9 +2,11 @@ import {
   MAX_MEMBERS_PER_CSC,
   MAX_VEREINE,
   RATES,
+  UI_COPY,
   formatEuro,
   type CscManager,
 } from '../../data/gameConfig'
+import { LabelWithHelp } from '../HelpHint'
 import { isVorstandKandidat, isVorstandSuitable, npcFitness } from '../../data/npcConfig'
 import { RIVAL_RATES } from '../../data/systemsConfig'
 import {
@@ -62,7 +64,7 @@ export function ExpansionTab() {
         <SectionTitle
           as="h2"
           title={`CSCs · bis ${MAX_VEREINE}`}
-          help="Neuen CSC gründen braucht einen freien Vorstandskandidaten (seltenes Trait beim Scouten, ~9 %). „Als Vorstand einsetzen“ an einem bestehenden CSC geht schon mit hoher Linientreue – das ist etwas anderes und gründet keinen Club."
+          help={`${UI_COPY.strukturHelp} Neuen CSC gründen: freier Vorstandskandidat (~9 % Scout) + Kasse + ${RATES.branchStrukturCost} SP. „Vorstand einsetzen“ an bestehendem Club ≠ neuer CSC.`}
         />
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-200">
@@ -71,7 +73,11 @@ export function ExpansionTab() {
           <span className="rounded border border-pink-800 px-2 py-1 text-pink-300">
             Vorstandskandidaten frei: {kandidaten.length}
           </span>
-          <span className="rounded border border-emerald-800 px-2 py-1">SP: {strukturPunkte}</span>
+          <span className="inline-flex items-center gap-1 rounded border border-emerald-800 px-2 py-1">
+            <LabelWithHelp help={UI_COPY.strukturHelp}>
+              SP: {strukturPunkte}
+            </LabelWithHelp>
+          </span>
         </div>
         <button
           type="button"

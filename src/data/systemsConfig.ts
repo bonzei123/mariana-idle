@@ -152,7 +152,7 @@ export const BURN_STOCK = {
 export const FAKE_AUDIT = {
   costKasse: 2_800,
   verdachtReduce: 8,
-  strukturGain: 2,
+  strukturGain: 3,
   cooldownMs: 40_000,
 } as const
 
