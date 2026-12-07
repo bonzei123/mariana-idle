@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   LAWYER_QUIT_SHADY_LEVEL,
   MAX_MEMBERS_PER_CSC,
@@ -21,7 +21,11 @@ import {
   usedStaffSlotsOnCsc,
   useGameStore,
 } from '../../store/gameStore'
+import { HelpHint } from '../HelpHint'
 import { SectionTitle } from '../SectionTitle'
+
+type SlotSortKey = 'order' | 'name' | 'npcs' | 'kandidaten' | 'slots' | 'members'
+type SortDir = 'asc' | 'desc'
 
 export function PersonalTab() {
   const staff = useGameStore((s) => s.staff)
@@ -41,12 +45,17 @@ export function PersonalTab() {
   const assignNpc = useGameStore((s) => s.assignNpc)
   const bulkAssignIdle = useGameStore((s) => s.bulkAssignIdle)
   const setCscManager = useGameStore((s) => s.setCscManager)
+  const setActiveCsc = useGameStore((s) => s.setActiveCsc)
   const setTab = useGameStore((s) => s.setTab)
   const manualScout = useGameStore((s) => s.manualScout)
   const scoutLifetime = useGameStore((s) => s.scoutLifetime)
   const scoutHistory = useGameStore((s) => s.scoutHistory)
   const [confirmDismissId, setConfirmDismissId] = useState<string | null>(null)
   const [confirmFireId, setConfirmFireId] = useState<StaffId | null>(null)
+  const [slotSort, setSlotSort] = useState<{ key: SlotSortKey; dir: SortDir }>({
+    key: 'order',
+    dir: 'asc',
+  })
 
   const manualUnlocked = shadyOwned.includes('manual_scout') || shadyOwned.includes('auto_scout')
   const passiveUnlocked = shadyOwned.includes('auto_scout')
@@ -86,12 +95,64 @@ export function PersonalTab() {
     : 0
   const usedSlots = activeClub ? usedStaffSlotsOnCsc(npcs, activeClub.id) : 0
   const slotsFull = usedSlots >= totalSlots
+  const activeKandidaten = clubNpcs.filter((n) => isVorstandKandidat(n)).length
 
   const kandidaten = npcs.filter((n) => n.role === 'idle' && isVorstandKandidat(n))
   const idleCount = clubNpcs.filter((n) => n.role === 'idle').length
   const idleBulk = clubNpcs.filter((n) => n.role === 'idle' && !isVorstandKandidat(n)).length
 
   const contractStaff = STAFF
+
+  const slotRows = useMemo(() => {
+    const rows = cscs.map((c, order) => {
+      const clubStaff = npcs.filter((n) => n.role !== 'vorstand' && n.assignedCscId === c.id)
+      const npcCount = clubStaff.length
+      const kandidatCount = clubStaff.filter((n) => isVorstandKandidat(n)).length
+      const slots = staffSlotsForMembers(c.members, rosterExtra)
+      return {
+        id: c.id,
+        order,
+        name: c.name,
+        members: c.members,
+        npcs: npcCount,
+        kandidaten: kandidatCount,
+        slots,
+        full: npcCount >= slots,
+      }
+    })
+    const dir = slotSort.dir === 'asc' ? 1 : -1
+    rows.sort((a, b) => {
+      switch (slotSort.key) {
+        case 'name':
+          return dir * a.name.localeCompare(b.name, 'de')
+        case 'npcs':
+          return dir * (a.npcs - b.npcs)
+        case 'kandidaten':
+          return dir * (a.kandidaten - b.kandidaten)
+        case 'slots':
+          return dir * (a.slots - b.slots)
+        case 'members':
+          return dir * (a.members - b.members)
+        case 'order':
+        default:
+          return dir * (a.order - b.order)
+      }
+    })
+    return rows
+  }, [cscs, npcs, rosterExtra, slotSort])
+
+  const toggleSlotSort = (key: SlotSortKey) => {
+    setSlotSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: key === 'order' || key === 'name' ? 'asc' : 'desc' },
+    )
+  }
+
+  const sortMark = (key: SlotSortKey) => {
+    if (slotSort.key !== key) return ''
+    return slotSort.dir === 'asc' ? ' ↑' : ' ↓'
+  }
 
   return (
     <div className="space-y-4">
@@ -104,44 +165,121 @@ export function PersonalTab() {
       </div>
 
       <div className="card border-amber-900/40 p-4">
-        <h3 className="font-display font-bold text-amber-200">Slots · {activeClub?.name}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-display font-bold text-amber-200">
+            Slots · {activeClub?.name ?? '—'}
+          </h3>
+          <HelpHint help="Spalten: NPCs / Vorstandskandidaten / Max-Slots. Klick auf Zeile = Fokus-CSC. Klick auf Kopf = sortieren. Standard: Gründungsreihenfolge." />
+        </div>
         <p className="mt-1 text-xs text-emerald-200/65">
-          Roster {usedSlots}/{totalSlots}
+          Fokus {usedSlots}/{activeKandidaten}/{totalSlots}
           {idleCount > 0 ? ` · davon ${idleCount} Idle` : ''}
           {slotsFull ? ' · VOLL – Scout für diesen CSC pausiert' : ''}
           {activeClub
             ? ` · Mitglieder ${activeClub.members}/${MAX_MEMBERS_PER_CSC}`
             : ''}
         </p>
-        <ul className="mt-2 space-y-1 text-xs text-emerald-200/75">
-          {cscs.map((c) => {
-            const cap = staffSlotsForMembers(c.members, rosterExtra)
-            const used = usedStaffSlotsOnCsc(npcs, c.id)
-            const active = c.id === activeCscId
-            return (
-              <li
-                key={c.id}
-                className={`flex justify-between gap-2 rounded border px-2 py-1 ${
-                  active ? 'border-amber-700/50 bg-amber-950/20' : 'border-emerald-950'
-                }`}
-              >
-                <span className="truncate">
-                  {c.name}
-                  <span className="text-emerald-600">
-                    {' '}
-                    · {c.members}/{MAX_MEMBERS_PER_CSC}
-                  </span>
-                </span>
-                <span className={used >= cap ? 'text-rose-300' : 'text-amber-300'}>
-                  NPCs {used}/{cap}
-                </span>
-              </li>
-            )
-          })}
-        </ul>
+
+        <div className="mt-3 max-h-56 overflow-auto rounded-lg border border-emerald-950/80">
+          <table className="w-full min-w-[22rem] border-collapse text-left text-xs">
+            <thead className="sticky top-0 z-10 bg-[#0c1612]">
+              <tr className="border-b border-emerald-900/60 text-[10px] uppercase tracking-wide text-emerald-500">
+                <th className="px-2 py-1.5 font-semibold">
+                  <button
+                    type="button"
+                    className="hover:text-emerald-200"
+                    onClick={() => toggleSlotSort('order')}
+                  >
+                    # {sortMark('order')}
+                  </button>
+                </th>
+                <th className="px-2 py-1.5 font-semibold">
+                  <button
+                    type="button"
+                    className="hover:text-emerald-200"
+                    onClick={() => toggleSlotSort('name')}
+                  >
+                    CSC {sortMark('name')}
+                  </button>
+                </th>
+                <th className="px-2 py-1.5 font-semibold">
+                  <button
+                    type="button"
+                    className="hover:text-emerald-200"
+                    onClick={() => toggleSlotSort('members')}
+                  >
+                    Mitgl. {sortMark('members')}
+                  </button>
+                </th>
+                <th className="px-2 py-1.5 text-right font-semibold">
+                  <button
+                    type="button"
+                    className="hover:text-emerald-200"
+                    onClick={() => {
+                      setSlotSort((prev) => {
+                        const cycle: SlotSortKey[] = ['npcs', 'kandidaten', 'slots']
+                        if (!cycle.includes(prev.key)) {
+                          return { key: 'npcs', dir: 'desc' }
+                        }
+                        if (prev.dir === 'desc') return { key: prev.key, dir: 'asc' }
+                        const i = cycle.indexOf(prev.key)
+                        return { key: cycle[(i + 1) % cycle.length], dir: 'desc' }
+                      })
+                    }}
+                    title="NPCs / Vorstandskandidaten / Max-Slots — Klick wechselt Sortierspalte"
+                  >
+                    NPCs/Kand./Max
+                    {slotSort.key === 'npcs' ||
+                    slotSort.key === 'kandidaten' ||
+                    slotSort.key === 'slots'
+                      ? sortMark(slotSort.key)
+                      : ''}
+                  </button>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {slotRows.map((row) => {
+                const active = row.id === activeCscId
+                return (
+                  <tr
+                    key={row.id}
+                    className={`cursor-pointer border-b border-emerald-950/70 transition ${
+                      active
+                        ? 'bg-amber-950/35 text-amber-100'
+                        : 'text-emerald-200/80 hover:bg-emerald-950/40'
+                    }`}
+                    onClick={() => setActiveCsc(row.id)}
+                    aria-selected={active}
+                  >
+                    <td className="px-2 py-1.5 tabular-nums text-emerald-600">
+                      {row.order + 1}
+                    </td>
+                    <td className="max-w-[10rem] truncate px-2 py-1.5 font-display font-semibold">
+                      {row.name}
+                      {active ? (
+                        <span className="ml-1 text-[9px] font-normal text-amber-400">aktiv</span>
+                      ) : null}
+                    </td>
+                    <td className="px-2 py-1.5 tabular-nums text-emerald-500">
+                      {row.members}/{MAX_MEMBERS_PER_CSC}
+                    </td>
+                    <td
+                      className={`px-2 py-1.5 text-right tabular-nums ${
+                        row.full ? 'text-rose-300' : 'text-amber-300'
+                      }`}
+                    >
+                      {row.npcs}/{row.kandidaten}/{row.slots}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
         <p className="mt-2 text-[10px] text-emerald-600">
-          +1 Slot je {RATES.staffSlotsPerMembers} Mitglieder (max. {RATES.staffSlotsMaxPerCsc}/CSC).
-          Liste unten zeigt nur den aktiven CSC (Umschalter oben).
+          Format NPCs/Kandidaten/Max · +1 Slot je {RATES.staffSlotsPerMembers} Mitglieder (max.{' '}
+          {RATES.staffSlotsMaxPerCsc}/CSC). Zeile antippen wählt den CSC für die Liste unten.
         </p>
       </div>
 
