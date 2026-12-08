@@ -39,7 +39,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
     label: 'Anbau / Ernten',
     shortLabel: 'Anbau',
     description:
-      'Körperlich: Zelte, Schimmel – und Auto-Ernte der reifen Pflanzen → Roh-Vorrat. Cap pro CSC.',
+      'Körperlich: Zelte, Schimmel – und Auto-Ernte der reifen Pflanzen → Roh-Vorrat. Pro Club begrenzt.',
     primary: ['koerperlich'],
     maxSlots: 8,
     wageMult: 0,
@@ -49,7 +49,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
     label: 'Cure / Trimm',
     shortLabel: 'Cure',
     description:
-      'Körperlich + Intelligenz: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen. Cap pro CSC.',
+      'Körperlich + Intelligenz: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen. Pro Club begrenzt.',
     primary: ['koerperlich', 'geistig'],
     maxSlots: 8,
     wageMult: 0,
@@ -59,7 +59,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
     label: 'Ausgabe',
     shortLabel: 'Ausgabe',
     description:
-      'Intelligenz sehr wichtig – Gramm, Tokens, Wartelisten. Cap pro CSC.',
+      'Intelligenz sehr wichtig – Gramm, Tokens, Wartelisten. Pro Club begrenzt.',
     primary: ['geistig'],
     maxSlots: 8,
     wageMult: 0,

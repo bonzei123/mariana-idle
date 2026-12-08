@@ -118,16 +118,16 @@ export const RATES = {
   yieldMult: 0.85,
   growSpeedMult: 0.55,
   /**
-   * Ab diesem Roh-Vorrat stockt Auto-Ernte ohne Trimm-Crew
-   * (sonst stapelt Offline/AFK Rohkilo).
+   * Lager-/Roh-Grenzen: Basis **pro CSC**, skaliert mit Club-Anzahl.
+   * (Interne Namen – UI spricht von Kellerdruck / Regalen, nicht von Caps.)
    */
   rawStockAutoHarvestSoftcapG: 800,
-  /** Auch mit Cure-Crew: Ernte pausiert, bis Roh unter diese Marke fällt */
-  rawStockAutoHarvestHardcapG: 14_000,
-  /** Ab diesem Roh-Stau holt Auto-Cure mit mehreren Batches nach */
-  cureBacklogSoftcapG: 2_000,
+  rawStockAutoHarvestHardcapG: 12_000,
+  cureBacklogSoftcapG: 1_800,
   cureCatchupMaxBatches: 10,
-  /** Auto-Loop: Cure/Ausgabe schneller, damit Ernte nicht ewig staut */
+  dispenseBacklogFromG: 2_400,
+  dispenseCatchupMaxBatches: 8,
+  /** Auto-Loop: Cure/Ausgabe */
   autoHarvestCooldownMs: 24_000,
   autoCureCooldownMs: 11_000,
   autoDispenseCooldownMs: 16_000,
@@ -137,10 +137,9 @@ export const RATES = {
   offlineGrowEarlyMult: 0.45,
   offlineGrowMidMult: 0.22,
   offlineGrowLateMult: 0.1,
-  /** Lagerkosten €/g/Monat ab Softcap */
+  /** Komfortables Lager pro CSC; darüber Miete/Verderb */
   lagerSoftcapG: 2_800,
   lagerCostPerGramMonat: 0.22,
-  /** Verderb %/Monat oberhalb Softcap */
   lagerSpoilFracMonat: 0.12,
   /**
    * Offline: Beiträge dämpfen (kein Overnight-Mio.), Ausgaben folgen derselben Kurve.
@@ -779,6 +778,36 @@ export function roomLeaseCooldownKey(roomId: string): string {
   return `lease_${roomId}`
 }
 
+/** Club-Anzahl für Lager-/Roh-Grenzen (mind. 1). */
+export function stockScaleCscCount(cscCount: number): number {
+  return Math.max(1, Math.floor(cscCount))
+}
+
+/** Lager-Komfortgrenze (g) – skaliert mit CSCs. */
+export function lagerComfortLimitG(cscCount: number): number {
+  return Math.floor(RATES.lagerSoftcapG * stockScaleCscCount(cscCount))
+}
+
+/** Roh ohne Cure-Crew: Ernte hält inne. */
+export function rawPauseWithoutCrewG(cscCount: number): number {
+  return Math.floor(RATES.rawStockAutoHarvestSoftcapG * stockScaleCscCount(cscCount))
+}
+
+/** Roh auch mit Cure-Crew: Ernte wartet auf Veredelung. */
+export function rawPauseAlwaysG(cscCount: number): number {
+  return Math.floor(RATES.rawStockAutoHarvestHardcapG * stockScaleCscCount(cscCount))
+}
+
+/** Ab hier beschleunigt Auto-Cure (mehrere Batches). */
+export function cureCatchupFromG(cscCount: number): number {
+  return Math.floor(RATES.cureBacklogSoftcapG * stockScaleCscCount(cscCount))
+}
+
+/** Ab hier beschleunigt Auto-Ausgabe. */
+export function dispenseCatchupFromG(cscCount: number): number {
+  return Math.floor(RATES.dispenseBacklogFromG * stockScaleCscCount(cscCount))
+}
+
 /** Keller-Ertrag bricht ein, sobald das Imperium größer wird – Hallen werden Pflicht. */
 export const KELLER_SOFTCAP_MEMBERS = 200
 /** Ab wie vielen Imperiums-Mitgliedern Hallen einen Skalierungsbonus bekommen. */
@@ -1115,7 +1144,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'b',
     name: 'SEPA-Lastschrift-Zwang',
     description:
-      '+5 % Beiträge (Softcap). Wer kein Mandat erteilt, „ist noch in Klärung“ – Verdacht-Idle +0,04.',
+      '+5 % Beiträge (Volltarif-Deckel bleibt). Wer kein Mandat erteilt, „ist noch in Klärung“ – Verdacht-Idle +0,04.',
     cost: 13_500,
     shadyPoints: 1,
     tier: 0,
@@ -1224,7 +1253,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'b',
     name: 'Aufnahmestopp-Premium',
     description:
-      '+5 % Beiträge (Softcap). „Maximale Mitgliederzahl erreicht“ – Warteliste trotzdem kassiert.',
+      '+5 % Beiträge (Volltarif-Deckel bleibt). „Maximale Mitgliederzahl erreicht“ – Warteliste trotzdem kassiert.',
     cost: 150_000,
     requires: ['tokenupsell'],
     shadyPoints: 2,
@@ -1368,7 +1397,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'c',
     name: 'Offshore-Holding',
     description:
-      'Privat +0,8 %/Monat (Softcap). Kein Cent an mich persönlich – nur Kredite. Versprochen.',
+      'Privat +0,8 %/Monat (Zinsen dämpfen bei großem Vermögen). Kein Cent an mich persönlich – nur Kredite. Versprochen.',
     cost: 200_000,
     requires: ['schimmel', 'strohmann_skill'],
     shadyPoints: 4,
@@ -1501,7 +1530,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'd',
     name: 'Valletta Vault',
     description:
-      'Privat +0,5 %/Monat zusätzlich (Softcap). Community-Holding-Zwischenschritt.',
+      'Privat +0,5 %/Monat zusätzlich (Zinsen dämpfen bei großem Vermögen). Community-Holding-Zwischenschritt.',
     cost: 1_800_000,
     requires: ['malta_siphon'],
     shadyPoints: 4,
@@ -2719,7 +2748,7 @@ export const LOG_TEMPLATES = {
   clickStammtisch: (v: number) => `Video-Stammtisch: Vertrauen +${v.toFixed(0)} %. Mikrofon aus, Applaus an.`,
   clickSatzung: (p: number) => `Satzungsparagraph umformuliert: +${p} Struktur-Punkt(e).`,
   monthIncome: (fee: number, members: number) =>
-    `Monatsbeiträge: ${members} zahlende Mitgl. → +${fee.toFixed(0)} € Kasse (nach Softcap).`,
+    `Monatsbeiträge: ${members} zahlende Mitgl. → +${fee.toFixed(0)} € Kasse (Volltarif nur bis ${RATES.feeSoftcapMembers}).`,
   siphon: (amount: number, via: string) =>
     `Abschöpfung via ${via}: +${amount.toFixed(0)} € Privatvermögen (Vereinskasse −).`,
   mold: (lost: number) => `Schimmel! ${lost.toFixed(0)} g Charge unbrauchbar. Lüftung war „optimiert“.`,

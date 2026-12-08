@@ -53,7 +53,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'lager_5kg',
     title: 'Fünf Kilo Realismus',
-    description: '5 kg auf Lager – Softcap ruft schon.',
+    description: '5 kg auf Lager – die Regale ächzen schon.',
     category: 'lager',
     check: (s) => s.lagerGram >= 5_000,
   },
@@ -68,7 +68,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
     id: 'lager_100kg',
     title: 'Nils’ feuchtes Tonnenlager',
     description:
-      '100 kg „kein Verkauf“. Softcap weint, Verderb heißt Prozess. Nils ruft das Erfolg.',
+      '100 kg „kein Verkauf“. Der Keller weint, Verderb heißt Prozess. Nils ruft das Erfolg.',
     category: 'lager',
     check: (s) => s.lagerGram >= 100_000,
   },

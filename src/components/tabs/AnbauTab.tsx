@@ -7,6 +7,8 @@ import {
   STRAINS,
   clusterCellCount,
   formatEuro,
+  rawPauseAlwaysG,
+  rawPauseWithoutCrewG,
   roomLeaseCooldownKey,
   type StrainId,
 } from '../../data/gameConfig'
@@ -22,6 +24,7 @@ export function AnbauTab() {
   const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
   const mitglieder = useGameStore((s) => s.mitglieder)
   const peakMitglieder = useGameStore((s) => s.peakMitglieder)
+  const cscCount = useGameStore((s) => s.cscs.length)
   const npcs = useGameStore((s) => s.npcs)
   const staff = useGameStore((s) => s.staff)
   const shadyOwned = useGameStore((s) => s.shadyOwned)
@@ -41,7 +44,11 @@ export function AnbauTab() {
   }, [])
 
   const anbauNpcs = npcs.filter((n) => n.role === 'anbau')
+  const hasTrimCrew = npcs.some((n) => n.role === 'ernte') || staff.ernter > 0
   const autoHarvest = anbauNpcs.length > 0 || staff.grower > 0
+  const rawWaiting =
+    (!hasTrimCrew && cannabisVorrat >= rawPauseWithoutCrewG(cscCount)) ||
+    cannabisVorrat >= rawPauseAlwaysG(cscCount)
   const hallRebate = shadyOwned.includes('hall_rebate')
   const parkplatz = shadyOwned.includes('parkplatz')
   const bauGrau = shadyOwned.includes('baurecht_grau')
@@ -61,10 +68,16 @@ export function AnbauTab() {
             Anbau-NPCs: {anbauNpcs.length}
             {staff.grower > 0 ? ` · Grower ${staff.grower}` : ''}
           </span>
-          <span className={autoHarvest ? 'text-emerald-300' : 'text-amber-300'}>
+          <span
+            className={
+              autoHarvest && !rawWaiting ? 'text-emerald-300' : 'text-amber-300'
+            }
+          >
             {autoHarvest
-              ? cannabisVorrat >= RATES.rawStockAutoHarvestHardcapG
-                ? 'Auto-Ernte pausiert (Roh-Stau – erst curen)'
+              ? rawWaiting
+                ? hasTrimCrew
+                  ? 'Auto-Ernte wartet – erst curen, Regale voll'
+                  : 'Auto-Ernte wartet – Cure-Crew fehlt, Regale voll'
                 : 'Auto-Ernte aktiv'
               : 'Manuelle Ernte nötig'}
           </span>
@@ -73,8 +86,8 @@ export function AnbauTab() {
         </div>
         {kellerWeak && (
           <p className="mt-2 text-[11px] text-amber-200/85">
-            Keller-Softcap aktiv (&gt;{KELLER_SOFTCAP_MEMBERS} Mitgl.): Ertrag bricht ein – Halle
-            freischalten oder Cluster ausbauen.
+            Keller zu klein fürs Imperium (&gt;{KELLER_SOFTCAP_MEMBERS} Mitgl.): Ertrag bricht ein –
+            Halle freischalten oder Cluster ausbauen.
           </p>
         )}
       </div>

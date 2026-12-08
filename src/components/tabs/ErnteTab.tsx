@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
-import { RATES, formatEuro, formatGrams } from '../../data/gameConfig'
+import {
+  RATES,
+  formatEuro,
+  formatGrams,
+  lagerComfortLimitG,
+} from '../../data/gameConfig'
 import { BURN_STOCK, STREET_SALE } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
 import { computeDistBatch, computeTrimBatch } from '../../store/pipelineCapacity'
@@ -79,7 +84,7 @@ export function ErnteTab() {
         <SectionTitle
           as="h2"
           title="Veredeln"
-          help="Pipeline: Roh → Cure → Ausgabe. Bei großem Roh-Stau holt Auto-Cure mit Catch-up-Batches nach; Auto-Ernte pausiert ab Hardcap. StA-Tools liegen in der Zentrale."
+          help="Pipeline: Roh → Cure → Ausgabe. Volle Regale: Cure und Ausgabe ziehen mehrere Schichten nach; ohne Platz wartet die Ernte. StA-Tools liegen in der Zentrale."
         />
       </div>
 
@@ -92,7 +97,7 @@ export function ErnteTab() {
       <div className="card border-emerald-700/40 p-4">
         <SectionTitle
           title="Manuell · Stationen"
-          help="Nur eine Station gleichzeitig. Tippen startet Charge/Schicht mit Laufzeit. Personal verkürzt und vergrößert Batches."
+          help="Nur eine Station gleichzeitig. Tippen startet Charge/Schicht mit Laufzeit. Personal verkürzt und vergrößert die Schichten."
         />
         {stationBusy && (
           <p className="mt-2 text-[11px] text-lime-200/80">
@@ -151,20 +156,20 @@ export function ErnteTab() {
         </div>
       </div>
 
-      {stock > RATES.lagerSoftcapG && (
+      {stock > lagerComfortLimitG(cscs.length) && (
         <div className="rounded-lg border border-amber-800/50 bg-amber-950/20 px-3 py-2 text-xs text-amber-200/90">
-          Über Softcap ({RATES.lagerSoftcapG} g): monatlich Lagerkosten und Verderb. Gesamtbestand{' '}
-          {formatGrams(stock)}.
+          Kellerdruck: ab {lagerComfortLimitG(cscs.length).toLocaleString('de-DE')} g (
+          {cscs.length} CSC) monatlich Miete und Verderb. Gesamtbestand {formatGrams(stock)}.
         </div>
       )}
 
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">Cure-Station (Auto)</h3>
         <p className="mt-1 text-xs text-emerald-200/50">
-          Kapazität: ~{trimCap.toFixed(0)} g/Batch · {ernteNpcs.length} Cure-NPC
+          Kapazität: ~{trimCap.toFixed(0)} g/Schicht · {ernteNpcs.length} Cure-NPC
           {staff.ernter > 0 ? ` · Staff ${staff.ernter}` : ''}
           {ernteNpcs.length > 0 ? ` · Ø-Fit ${ernteStat.toFixed(0)}` : ''}
-          {!hasTrimCrew ? ' · nur Rest-Auto ohne Personal' : ''}
+          {!hasTrimCrew ? ' · ohne Personal kaum Durchsatz' : ''}
         </p>
         {ernteNpcs.length === 0 ? (
           <p className="mt-2 text-xs text-amber-300/80">
@@ -190,10 +195,10 @@ export function ErnteTab() {
       <div className="card p-4">
         <h3 className="font-display font-bold text-emerald-100">Ausgabestelle (Auto)</h3>
         <p className="mt-1 text-xs text-emerald-200/50">
-          Ausgabekapazität: ~{distCap.toFixed(0)} g/Batch · {ausgabeNpcs.length} Ausgabe-NPC
+          Ausgabekapazität: ~{distCap.toFixed(0)} g/Schicht · {ausgabeNpcs.length} Ausgabe-NPC
           {staff.ausgabe > 0 ? ` · Staff ${staff.ausgabe}` : ''} · Bedarf ~
           {demand.toFixed(0)} g/Monat
-          {!hasDistCrew ? ' · nur Rest-Auto ohne Personal' : ''}
+          {!hasDistCrew ? ' · ohne Personal kaum Durchsatz' : ''}
         </p>
         {ausgabeNpcs.length === 0 ? (
           <p className="mt-2 text-xs text-amber-300/80">

@@ -279,8 +279,8 @@ export function PersonalTab() {
           </table>
         </div>
         <p className="mt-2 text-[10px] text-emerald-600">
-          Format NPCs/Kandidaten/Max · +1 Slot je {RATES.staffSlotsPerMembers} Mitglieder (max.{' '}
-          {RATES.staffSlotsMaxPerCsc}/CSC). Zeile antippen wählt den CSC für die Liste unten.
+          Format NPCs/Kandidaten/Max · +1 Platz je {RATES.staffSlotsPerMembers} Mitglieder (max.{' '}
+          {RATES.staffSlotsMaxPerCsc} pro Club). Zeile antippen wählt den CSC für die Liste unten.
         </p>
       </div>
 

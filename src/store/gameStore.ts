@@ -40,12 +40,17 @@ import {
   clusterCellCount,
   clusterRentMult,
   cscPrivatEfficiency,
+  cureCatchupFromG,
+  dispenseCatchupFromG,
   formatEuro,
   getBranchSlot,
   illegalAdIntervalMs,
+  lagerComfortLimitG,
   privatAuditSink,
   progressMitglieder,
   randomDismissFlavor,
+  rawPauseAlwaysG,
+  rawPauseWithoutCrewG,
   skillTierUnlockAt,
   staffCost,
   type CrisisId,
@@ -1389,7 +1394,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   }
   if (cannabisDelta > 200) {
     notes.push(
-      'Ernte offline gedämpft – ohne Trimm-Crew stoppt Auto-Ernte bei Roh-Stau',
+      'Ernte offline gedämpft – ohne Cure-Crew warten die Regale auf Personal',
     )
   }
   if (clubDeltas.some((c) => c.membersDelta > 0)) notes.push('CSCs haben passiv Mitglieder gewonnen')
@@ -1555,9 +1560,11 @@ function applyDelta(
   // Auto-Ernte: Anbau-NPCs + Grower-Scheinvertrag (wie Anbau-Tab)
   const harvestCrew = anbauNpcs.length > 0 || s.staff.grower > 0
   const autoHarvest = harvestCrew
+  const cscN = Math.max(1, s.cscs.length)
+  const rawPauseCrew = rawPauseWithoutCrewG(cscN)
+  const rawPauseAll = rawPauseAlwaysG(cscN)
   const rawBlocked =
-    (!hasTrimCrew && s.cannabisVorrat >= RATES.rawStockAutoHarvestSoftcapG) ||
-    s.cannabisVorrat >= RATES.rawStockAutoHarvestHardcapG
+    (!hasTrimCrew && s.cannabisVorrat >= rawPauseCrew) || s.cannabisVorrat >= rawPauseAll
 
   for (const room of s.rooms) {
     if (!canGrow) break
@@ -1584,7 +1591,8 @@ function applyDelta(
       if (readyRooms.length > 0 && !rawBlocked) {
         const room = readyRooms.sort((a, b) => b.progress - a.progress)[0]
         const def = GROW_ROOMS.find((g) => g.id === room.id)!
-        const cycles = Math.max(1, Math.floor(room.progress))
+        // Nach langer Pause nicht alle aufgestauten Zyklen auf einmal dumpfen
+        const cycles = Math.min(3, Math.max(1, Math.floor(room.progress)))
         room.progress = Math.max(0, room.progress - cycles)
         const harvested = harvestRoomYield(s, room, def, cycles)
         s = harvested.next
@@ -1617,18 +1625,19 @@ function applyDelta(
     }
   }
 
-  // Cure/Dispense über getrennte Auto-Cooldowns (bei Roh-Stau Catch-up-Batches)
+  // Cure/Ausgabe: bei vollem Lager mehrere Batches nachziehen (skaliert mit CSCs)
   const trimBatch = computeTrimBatch({
     shadyOwned: s.shadyOwned,
     staffErnter: s.staff.ernter,
     ernteNpcs,
   })
+  const cureFrom = cureCatchupFromG(cscN)
   if (hasTrimCrew) {
     const nextAt = s.cooldowns.autoCure ?? 0
     if (now >= nextAt && s.cannabisVorrat > 0) {
       const backlog = s.cannabisVorrat
       const catchUp =
-        backlog >= RATES.cureBacklogSoftcapG
+        backlog >= cureFrom
           ? Math.min(
               RATES.cureCatchupMaxBatches,
               Math.max(2, Math.ceil(backlog / Math.max(trimBatch, 40) / 4)),
@@ -1651,15 +1660,27 @@ function applyDelta(
     ausgabeNpcs,
     demandMult: season.demandMult,
   })
+  const dispenseFrom = dispenseCatchupFromG(cscN)
   let distributed = 0
   if (hasDistCrew) {
     const nextAt = s.cooldowns.autoDispense ?? 0
     if (now >= nextAt && s.trimmedBuffer > 0) {
-      distributed = Math.min(s.trimmedBuffer, Math.max(8, distBatch))
+      const catchUp =
+        s.trimmedBuffer >= dispenseFrom
+          ? Math.min(
+              RATES.dispenseCatchupMaxBatches,
+              Math.max(2, Math.ceil(s.trimmedBuffer / Math.max(distBatch, 40) / 4)),
+            )
+          : 1
+      for (let i = 0; i < catchUp && s.trimmedBuffer > 0; i++) {
+        const batch = Math.max(8, distBatch * (1 + i * 0.1))
+        const take = Math.min(s.trimmedBuffer, batch)
+        s.trimmedBuffer -= take
+        distributed += take
+      }
       s.cooldowns.autoDispense = now + autoDispenseCooldownMs(s)
     }
   }
-  s.trimmedBuffer -= distributed
   if (distributed > 0) {
     s.vereinKasse += distributed * saleEuroPerGram(s)
   }
@@ -1863,13 +1884,13 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     const mult = contributionMultiplier(s)
     if (full > 0) {
       feeLines.push({
-        label: `Volltarif ${full} × ${rate} € (Softcap ${soft})`,
+        label: `Volltarif ${full} × ${rate} € (bis ${soft} Mitgl.)`,
         amount: full * rate * fm,
       })
     }
     if (over > 0) {
       feeLines.push({
-        label: `Über Softcap ${over} × ${rate} € × ${RATES.feeOvercapMult}`,
+        label: `Über Volltarif ${over} × ${rate} € × ${RATES.feeOvercapMult}`,
         amount: over * rate * RATES.feeOvercapMult * fm,
       })
     }
@@ -1891,10 +1912,11 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
   }
 
-  // Lagerkosten + Verderb bei Überbestand (offline mit feeMult dämpfen)
+  // Lagerdruck bei Überbestand (Grenze skaliert mit CSC-Anzahl)
   const stock = s.cannabisVorrat + s.trimmedBuffer
-  if (stock > RATES.lagerSoftcapG) {
-    const over = stock - RATES.lagerSoftcapG
+  const lagerLimit = lagerComfortLimitG(s.cscs.length)
+  if (stock > lagerLimit) {
+    const over = stock - lagerLimit
     const lager = over * RATES.lagerCostPerGramMonat * skimMult
     s.vereinKasse -= lager
     expenseLines.push({ label: 'Lagerdruck (Überbestand)', amount: lager })
@@ -1906,7 +1928,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     s.trimmedBuffer = Math.max(0, s.trimmedBuffer - (spoil - fromRaw))
     s.log = pushLog(
       s,
-      `Lagerdruck: −${lager.toFixed(0)} € Kosten, ${spoil.toFixed(0)} g Verderb (über ${RATES.lagerSoftcapG} g).`,
+      `Lagerdruck: −${lager.toFixed(0)} € Kosten, ${spoil.toFixed(0)} g Verderb (über ${lagerLimit.toLocaleString('de-DE')} g · ${s.cscs.length} CSC).`,
       'warn',
     )
   }
@@ -4164,7 +4186,7 @@ export const useGameStore = create<Store>((set, get) => ({
         if (used - already >= def.maxSlots) {
           set({
             uiToast: makeToast(
-              `${def.label} bei ${targetClub?.name ?? 'CSC'} voll (${def.maxSlots}/CSC).`,
+              `${def.label} bei ${targetClub?.name ?? 'Club'} voll (max. ${def.maxSlots}).`,
               'warn',
             ),
           })
@@ -4244,7 +4266,7 @@ export const useGameStore = create<Store>((set, get) => ({
     if (roleUsed >= def.maxSlots) {
       set({
         uiToast: makeToast(
-          `${def.label} bei ${club.name} schon voll (${def.maxSlots}/CSC). Andere Rolle oder anderen Club.`,
+          `${def.label} bei ${club.name} schon voll (max. ${def.maxSlots}). Andere Rolle oder anderen Club.`,
           'warn',
         ),
       })

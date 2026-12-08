@@ -7,6 +7,7 @@ import {
   STAFF,
   clusterCellCount,
   clusterRentMult,
+  lagerComfortLimitG,
   type StaffId,
 } from '../data/gameConfig'
 import { type NpcRole } from '../data/npcConfig'
@@ -184,8 +185,9 @@ export function computeMonthlyForecast(state: ForecastState): MonthlyForecast {
   }
 
   const stock = state.cannabisVorrat + state.trimmedBuffer
-  if (stock > RATES.lagerSoftcapG) {
-    const lager = (stock - RATES.lagerSoftcapG) * RATES.lagerCostPerGramMonat
+  const lagerLimit = lagerComfortLimitG(state.cscs.length)
+  if (stock > lagerLimit) {
+    const lager = (stock - lagerLimit) * RATES.lagerCostPerGramMonat
     lines.push({ label: 'Lagerdruck', amount: lager, side: 'out' })
   }
 
