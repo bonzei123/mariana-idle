@@ -221,9 +221,22 @@ export const RATES = {
   milestoneStrukturGain: 1,
   strohmannCost: 3_500,
   strohmannSiphonRate: 0.02,
-  /** Chance beim Scout auf Trait „Vorstandskandidat“ */
+  /** Chance beim Scout auf Trait „Vorstandskandidat“ (Basis, skaliert mit CSC-Anzahl). */
   /** Seltenes Trait nur für neuen CSC – nicht dasselbe wie „Vorstand einsetzen“. */
   vorstandKandidatChance: 0.09,
+  /** +14 % relative Chance je weiterem CSC (gedeckelt). */
+  vorstandKandidatPerExtraCsc: 0.14,
+  vorstandKandidatChanceCap: 0.48,
+  /** Akquise: je Club mehr Beitritte / mehr Hits. */
+  akquiseMembersPerExtraCsc: 0.45,
+  akquiseHitEveryNCscs: 5,
+  akquiseFivePerExtraCsc: 0.02,
+  akquiseFiveChanceCap: 0.55,
+  akquiseCooldownPerExtraCsc: 0.03,
+  /** Scout: mehr Funde und etwas schnelleres Passiv-Intervall mit Empire. */
+  scoutBatchEveryNCscs: 4,
+  scoutBatchMaxEmpire: 4,
+  scoutIntervalPerExtraCsc: 0.04,
   /** @deprecated Nur Historie – Live-Gründung nutzt branchFoundCost */
   cscUnlockPrivat: 250_000,
   /** @deprecated Siehe branchFoundCost */
@@ -2149,8 +2162,8 @@ export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string
   h: { title: 'Akquise-Funnel', short: 'Akquise', color: '#fdba74' },
 }
 
-/** Akquise-Cooldown-Multiplikator (mit älteren Büro-Skills gestapelt). */
-export function akquiseCooldownMult(shadyOwned: string[]): number {
+/** Akquise-Cooldown-Multiplikator (Skills + Empire etwas schneller). */
+export function akquiseCooldownMult(shadyOwned: string[], cscCount = 1): number {
   let m = 1
   if (shadyOwned.includes('click_desk')) m *= 0.75
   if (shadyOwned.includes('aq_whatsapp')) m *= 0.9
@@ -2158,6 +2171,8 @@ export function akquiseCooldownMult(shadyOwned: string[]): number {
   if (shadyOwned.includes('aq_schnell')) m *= 0.85
   if (shadyOwned.includes('aq_cd3')) m *= 0.82
   if (shadyOwned.includes('aq_mariana_funnel')) m *= 0.9
+  const extra = Math.max(0, Math.floor(cscCount) - 1)
+  m *= Math.max(0.65, 1 - extra * RATES.akquiseCooldownPerExtraCsc)
   return Math.max(0.28, m)
 }
 
@@ -2171,20 +2186,69 @@ export function akquiseTokenMult(shadyOwned: string[]): number {
   return m
 }
 
-/** Chance, dass ein Klick 5 Mitglieder bringt (statt 1–2). */
-export function akquiseFiveChance(shadyOwned: string[]): number {
+/** Chance auf großen Akquise-Hit (Skill + Empire). */
+export function akquiseFiveChance(shadyOwned: string[], cscCount = 1): number {
   let c = 0
   if (shadyOwned.includes('aq_fuenfer')) c += 0.12
   if (shadyOwned.includes('aq_fuenfer2')) c += 0.18
   if (shadyOwned.includes('aq_mariana_funnel')) c += 0.08
-  return Math.min(0.48, c)
+  c += Math.max(0, Math.floor(cscCount) - 1) * RATES.akquiseFivePerExtraCsc
+  return Math.min(RATES.akquiseFiveChanceCap, c)
 }
 
-export function illegalAdIntervalMs(shadyOwned: string[]): number {
+/** Mitglieder-Spanne pro Akquise-Hit (wächst mit CSCs). */
+export function akquiseMemberRange(
+  cscCount: number,
+  finanzhaiLevel: number,
+): { min: number; max: number } {
+  const extra = Math.max(0, Math.floor(cscCount) - 1)
+  const bonus = Math.floor(extra * RATES.akquiseMembersPerExtraCsc)
+  const min = RATES.clickMitgliederMin + Math.floor(bonus / 2)
+  const max =
+    RATES.clickMitgliederMax + Math.floor(Math.max(0, finanzhaiLevel) / 3) + bonus
+  return { min: Math.max(1, min), max: Math.max(min, max) }
+}
+
+/** Größe des „Kritischen“ Hits (Basis 5, wächst langsam mit Empire). */
+export function akquiseCriticalSize(cscCount: number): number {
+  return Math.min(12, 5 + Math.floor(Math.max(0, Math.floor(cscCount) - 1) / 3))
+}
+
+/** Wie viele Clubs ein Akquise-Impuls gleichzeitig füttert. */
+export function akquiseHitCount(cscCount: number): number {
+  return 1 + Math.floor(Math.max(0, Math.floor(cscCount) - 1) / RATES.akquiseHitEveryNCscs)
+}
+
+/** Vorstandskandidaten-Chance skaliert mit CSC-Anzahl. */
+export function vorstandKandidatChanceFor(cscCount: number, radar: boolean): number {
+  const extra = Math.max(0, Math.floor(cscCount) - 1)
+  let c = RATES.vorstandKandidatChance * (1 + extra * RATES.vorstandKandidatPerExtraCsc)
+  if (radar) c *= RATES.scoutRadarKandidatMult
+  return Math.min(RATES.vorstandKandidatChanceCap, c)
+}
+
+/** NPCs pro Scout-Treffer (mehr Clubs → breiteres Netz). */
+export function scoutBatchSize(cscCount: number): number {
+  const extra = Math.floor(Math.max(0, Math.floor(cscCount) - 1) / RATES.scoutBatchEveryNCscs)
+  return Math.min(
+    RATES.scoutBatchMaxEmpire,
+    Math.max(RATES.scoutBatchMin, RATES.scoutBatchMin + extra),
+  )
+}
+
+/** Passiv-Scout-Intervall etwas kürzer mit größerem Empire. */
+export function scoutIntervalEmpireMult(cscCount: number): number {
+  const extra = Math.max(0, Math.floor(cscCount) - 1)
+  return Math.max(0.55, 1 - extra * RATES.scoutIntervalPerExtraCsc)
+}
+
+export function illegalAdIntervalMs(shadyOwned: string[], cscCount = 1): number {
   let ms = RATES.illegalAdIntervalMs
   if (shadyOwned.includes('aq_spam')) ms *= RATES.illegalAdIntervalSpamMult
   if (shadyOwned.includes('aq_mariana_funnel')) ms *= RATES.illegalAdIntervalFunnelMult
-  return Math.max(6 * 60 * 1000, ms)
+  const extra = Math.max(0, Math.floor(cscCount) - 1)
+  ms *= Math.max(0.55, 1 - extra * 0.03)
+  return Math.max(5 * 60 * 1000, ms)
 }
 
 /** Parallele CSC-Zellen in Hallen (Pfad Cluster). */

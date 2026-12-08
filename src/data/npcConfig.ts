@@ -99,12 +99,15 @@ export interface MemberNpcSeed {
   vorstandKandidat: boolean
 }
 
-export function rollNpcStats(rng = Math.random): Omit<MemberNpcSeed, 'name'> {
+export function rollNpcStats(
+  rng = Math.random,
+  kandidatChance: number = RATES.vorstandKandidatChance,
+): Omit<MemberNpcSeed, 'name'> {
   const roll = () => Math.max(5, Math.min(99, Math.floor(15 + rng() * 75)))
   let koerperlich = roll()
   let geistig = roll()
   let linientreue = roll()
-  let vorstandKandidat = rng() < RATES.vorstandKandidatChance
+  let vorstandKandidat = rng() < Math.max(0, Math.min(1, kandidatChance))
 
   if (vorstandKandidat) {
     // Kandidaten sind etwas „brauchbarer“, aber nicht immer ideal

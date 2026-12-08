@@ -34,7 +34,10 @@ import {
   TABS,
   TICK_MS,
   akquiseCooldownMult,
+  akquiseCriticalSize,
   akquiseFiveChance,
+  akquiseHitCount,
+  akquiseMemberRange,
   akquiseTokenMult,
   clamp,
   clusterCellCount,
@@ -52,10 +55,13 @@ import {
   randomDismissFlavor,
   rawPauseAlwaysG,
   rawPauseWithoutCrewG,
+  scoutBatchSize,
+  scoutIntervalEmpireMult,
   skillTierUnlockAt,
   staffCost,
   trimmedPauseAlwaysG,
   trimmedPauseWithoutCrewG,
+  vorstandKandidatChanceFor,
   type CrisisId,
   type CscManager,
   type StaffId,
@@ -658,17 +664,21 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
   }
 }
 
-/** Effektives Scout-Intervall (scout_tempo verkürzt). */
+/** Effektives Scout-Intervall (scout_tempo + Empire). */
 export function effectiveScoutIntervalMs(state: GameState): number {
-  return hasShady(state, 'scout_tempo')
+  let ms = hasShady(state, 'scout_tempo')
     ? Math.floor(RATES.scoutIntervalMs * RATES.scoutTempoMult)
     : RATES.scoutIntervalMs
+  ms = Math.floor(ms * scoutIntervalEmpireMult(state.cscs.length))
+  return Math.max(90_000, ms)
 }
 
-/** Effektive Passiv-Trefferchance (scout_radar). */
+/** Effektive Passiv-Trefferchance (scout_radar + leicht Empire). */
 export function effectiveScoutChance(state: GameState): number {
   const base = RATES.scoutPassiveChance
-  return Math.min(0.92, hasShady(state, 'scout_radar') ? base * RATES.scoutRadarChanceMult : base)
+  let c = hasShady(state, 'scout_radar') ? base * RATES.scoutRadarChanceMult : base
+  c *= 1 + Math.max(0, state.cscs.length - 1) * 0.02
+  return Math.min(0.95, c)
 }
 
 function spawnScoutNpc(
@@ -681,15 +691,11 @@ function spawnScoutNpc(
     rosterSkillExtraSlots(s.shadyOwned),
   )
   const used = usedStaffSlotsOnCsc(s.npcs, target.id)
-  const kandidatChance = hasShady(s, 'scout_radar')
-    ? Math.min(0.35, RATES.vorstandKandidatChance * RATES.scoutRadarKandidatMult)
-    : RATES.vorstandKandidatChance
-  const stats = rollNpcStats()
-  if (!stats.vorstandKandidat && Math.random() < kandidatChance - RATES.vorstandKandidatChance) {
-    stats.vorstandKandidat = true
-    stats.linientreue = Math.max(stats.linientreue, 45 + Math.floor(Math.random() * 40))
-    stats.geistig = 20 + Math.floor(Math.random() * 60)
-  }
+  const kandidatChance = vorstandKandidatChanceFor(
+    s.cscs.length,
+    hasShady(s, 'scout_radar'),
+  )
+  const stats = rollNpcStats(Math.random, kandidatChance)
   const npc: MemberNpc = {
     id: `npc-${now}-${Math.floor(Math.random() * 9999)}`,
     name: randomNpcName(),
@@ -708,20 +714,19 @@ function spawnScoutNpc(
 function tryPassiveScout(s: GameState, now: number): GameState {
   // Passiv nur mit auto_scout
   if (!hasShady(s, 'auto_scout')) return s
-  const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId, s.shadyOwned)
-  if (!target) {
-    if (now - s.lastPassiveScoutAt >= effectiveScoutIntervalMs(s)) {
-      s.lastPassiveScoutAt = now
-      s.scoutLifetime = bumpScoutLifetime(s, { attempts: 1, blocked: 1 })
-      s = pushScoutHistory(s, { source: 'passive', result: 'blocked' })
-      const t = withToast(s, 'Passiv-Scout: alle Slots voll – wegschicken oder wachsen.', 'warn')
-      s.uiToast = t.uiToast
-      s.toastQueue = t.toastQueue
-    }
-    return s
-  }
   const interval = effectiveScoutIntervalMs(s)
   if (now - s.lastPassiveScoutAt < interval) return s
+
+  const firstTarget = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId, s.shadyOwned)
+  if (!firstTarget) {
+    s.lastPassiveScoutAt = now
+    s.scoutLifetime = bumpScoutLifetime(s, { attempts: 1, blocked: 1 })
+    s = pushScoutHistory(s, { source: 'passive', result: 'blocked' })
+    const t = withToast(s, 'Passiv-Scout: alle Slots voll – wegschicken oder wachsen.', 'warn')
+    s.uiToast = t.uiToast
+    s.toastQueue = t.toastQueue
+    return s
+  }
 
   s.lastPassiveScoutAt = now
   s.scoutLifetime = bumpScoutLifetime(s, { attempts: 1 })
@@ -731,54 +736,67 @@ function tryPassiveScout(s: GameState, now: number): GameState {
     return s
   }
 
-  const spawned = spawnScoutNpc(s, now, target)
-  s = spawned.s
-  s.scoutLifetime = bumpScoutLifetime(s, {
-    finds: 1,
-    kandidaten: spawned.npc.vorstandKandidat ? 1 : 0,
-  })
-  s = pushScoutHistory(s, {
-    source: 'passive',
-    result: 'hit',
-    name: spawned.npc.name,
-    kandidat: !!spawned.npc.vorstandKandidat,
-  })
-  const note = spawned.npc.vorstandKandidat ? ` · Vorstandskandidat!` : ''
-  s.log = pushLog(
-    s,
-    `${LOG_TEMPLATES.scout(spawned.npc.name)}${note} → ${target.name} · Slots ${spawned.used + 1}/${spawned.caps}`,
-    'info',
-  )
+  const batch = scoutBatchSize(s.cscs.length)
+  const found: string[] = []
+  let kandidaten = 0
+  for (let i = 0; i < batch; i++) {
+    const target = pickScoutTargetCsc(s.cscs, s.npcs, s.activeCscId, s.shadyOwned)
+    if (!target) break
+    const spawned = spawnScoutNpc(s, now + i, target)
+    s = spawned.s
+    if (spawned.npc.vorstandKandidat) kandidaten += 1
+    found.push(
+      `${spawned.npc.name}${spawned.npc.vorstandKandidat ? '★' : ''}→${target.name}`,
+    )
+    s = pushScoutHistory(s, {
+      source: 'passive',
+      result: 'hit',
+      name: spawned.npc.name,
+      kandidat: !!spawned.npc.vorstandKandidat,
+    })
+  }
+  if (found.length === 0) return s
+  s.scoutLifetime = bumpScoutLifetime(s, { finds: found.length, kandidaten })
+  s.log = pushLog(s, `${LOG_TEMPLATES.scout(found.join(', '))}`, 'info')
   return s
 }
 
-/**
- * Eine Akquise-Auflösung wie beim Knospen-Klick:
- * 1–2 Mitgl. oder kritischer 5er + Beitritts-Token.
- */
-function resolveAkquiseHit(s: GameState): {
+type AkquiseHit = {
   clubId: string
   clubName: string
   n: number
   token: number
   critical: boolean
-} | null {
+}
+
+/**
+ * Eine Akquise-Auflösung: Empire skaliert Mitgliederzahl und kritische Hits.
+ */
+function resolveAkquiseHit(
+  s: GameState,
+  preferClubId?: string | null,
+): AkquiseHit | null {
   const open = s.cscs.filter((c) => clubCanOperate(c) && c.members < MAX_MEMBERS_PER_CSC)
-  const club = open.length
-    ? open[Math.floor(Math.random() * open.length)]
-    : pickRandomOperableClub(s.cscs)
+  let club =
+    preferClubId != null ? open.find((c) => c.id === preferClubId) : undefined
+  if (!club) {
+    club = open.length
+      ? open[Math.floor(Math.random() * open.length)]
+      : pickRandomOperableClub(s.cscs) ?? undefined
+  }
   if (!club || !clubCanOperate(club) || club.members >= MAX_MEMBERS_PER_CSC) return null
 
   const room = MAX_MEMBERS_PER_CSC - club.members
-  const fiveChance = akquiseFiveChance(s.shadyOwned)
+  const cscN = s.cscs.length
+  const fiveChance = akquiseFiveChance(s.shadyOwned, cscN)
+  const critSize = akquiseCriticalSize(cscN)
   let n: number
   let critical = false
   if (fiveChance > 0 && Math.random() < fiveChance) {
-    n = Math.min(room, 5)
-    critical = n >= 5
+    n = Math.min(room, critSize)
+    critical = n >= Math.min(5, critSize)
   } else {
-    const min = RATES.clickMitgliederMin
-    const max = RATES.clickMitgliederMax + Math.floor(s.finanzhaiLevel / 3)
+    const { min, max } = akquiseMemberRange(cscN, s.finanzhaiLevel)
     n = Math.min(room, min + Math.floor(Math.random() * (max - min + 1)))
   }
   if (n <= 0) return null
@@ -786,33 +804,82 @@ function resolveAkquiseHit(s: GameState): {
   return { clubId: club.id, clubName: club.name, n, token, critical }
 }
 
+/** Mehrere Hits über offene Clubs (größeres Empire = mehr parallele Akquise). */
+function resolveAkquiseWave(s: GameState): AkquiseHit[] {
+  const want = akquiseHitCount(s.cscs.length)
+  const hits: AkquiseHit[] = []
+  const used = new Set<string>()
+  for (let i = 0; i < want; i++) {
+    const open = s.cscs.filter(
+      (c) =>
+        clubCanOperate(c) &&
+        c.members < MAX_MEMBERS_PER_CSC &&
+        !used.has(c.id),
+    )
+    const prefer = open.length
+      ? open[Math.floor(Math.random() * open.length)]?.id
+      : null
+    // Simuliere Mitgliederzuwachs lokal für Room-Berechnung weiterer Hits
+    const shadow: GameState = {
+      ...s,
+      cscs: s.cscs.map((c) => {
+        const add = hits.filter((h) => h.clubId === c.id).reduce((a, h) => a + h.n, 0)
+        return add ? { ...c, members: clampCscMembers(c.members + add) } : c
+      }),
+    }
+    const hit = resolveAkquiseHit(shadow, prefer)
+    if (!hit) break
+    hits.push(hit)
+    used.add(hit.clubId)
+  }
+  return hits
+}
+
+function applyAkquiseHits(s: GameState, hits: AkquiseHit[]): GameState {
+  if (hits.length === 0) return s
+  let cscs = s.cscs
+  let kasse = s.vereinKasse
+  for (const hit of hits) {
+    cscs = cscs.map((c) =>
+      c.id === hit.clubId ? { ...c, members: clampCscMembers(c.members + hit.n) } : c,
+    )
+    kasse += hit.token
+  }
+  return {
+    ...s,
+    cscs,
+    vereinKasse: kasse,
+    mitglieder: syncMitgliederFromClubs(cscs),
+  }
+}
+
 /** Illegale Plakatierung: seltener Auto-Trigger derselben Akquise (inkl. Token/5er). */
 function tryPassiveIllegalAd(s: GameState, now: number): GameState {
   if (!hasShady(s, 'aq_illegal')) return s
-  const interval = illegalAdIntervalMs(s.shadyOwned)
+  const interval = illegalAdIntervalMs(s.shadyOwned, s.cscs.length)
   if (now - s.lastIllegalAdAt < interval) return s
   s.lastIllegalAdAt = now
   if (Math.random() >= RATES.illegalAdChance) {
     s.log = pushLog(s, 'Auto-Akquise: Kampagne lief – diesmal kein Beitritt.', 'info')
     return s
   }
-  const hit = resolveAkquiseHit(s)
-  if (!hit) {
+  const hits = resolveAkquiseWave(s)
+  if (hits.length === 0) {
     s.log = pushLog(s, 'Auto-Akquise: alle CSCs voll – nur StA hat zugeschaut.', 'warn')
     s.verdacht = clamp(s.verdacht + RATES.illegalAdVerdacht * 0.5, 0, 100)
     return s
   }
-  s.cscs = s.cscs.map((c) =>
-    c.id === hit.clubId ? { ...c, members: clampCscMembers(c.members + hit.n) } : c,
-  )
-  s.mitglieder = syncMitgliederFromClubs(s.cscs)
-  s.vereinKasse += hit.token
-  let heat = RATES.illegalAdVerdacht
+  s = applyAkquiseHits(s, hits)
+  let heat = RATES.illegalAdVerdacht * (1 + (hits.length - 1) * 0.35)
   if (hasShady(s, 'aq_spam')) heat *= 1.35
   s.verdacht = clamp(s.verdacht + heat, 0, 100)
+  const totalN = hits.reduce((a, h) => a + h.n, 0)
+  const totalToken = hits.reduce((a, h) => a + h.token, 0)
+  const crit = hits.some((h) => h.critical)
+  const clubs = hits.map((h) => h.clubName).join(', ')
   s.log = pushLog(
     s,
-    LOG_TEMPLATES.illegalAd(hit.n, hit.clubName, hit.token, heat, hit.critical),
+    LOG_TEMPLATES.illegalAd(totalN, clubs, totalToken, heat, crit),
     'shady',
   )
   return s
@@ -1319,7 +1386,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
     let adCursor = s.lastIllegalAdAt || scoutEnd - elapsedMs
     let adGuard = 0
     while (adGuard++ < 80) {
-      const adInterval = illegalAdIntervalMs(s.shadyOwned)
+      const adInterval = illegalAdIntervalMs(s.shadyOwned, s.cscs.length)
       if (adCursor + adInterval > scoutEnd) break
       adCursor += adInterval
       s = tryPassiveIllegalAd({ ...s, lastIllegalAdAt: adCursor - adInterval }, adCursor)
@@ -2802,59 +2869,67 @@ export const useGameStore = create<Store>((set, get) => ({
     const now = Date.now()
     if ((s.cooldowns.werbung ?? 0) > now) return
     const open = s.cscs.filter((c) => clubCanOperate(c) && c.members < MAX_MEMBERS_PER_CSC)
-    const club = open.length
-      ? open[Math.floor(Math.random() * open.length)]
-      : pickRandomOperableClub(s.cscs)
-    if (!club || !clubCanOperate(club)) return
-    if (club.members >= MAX_MEMBERS_PER_CSC) {
+    if (open.length === 0) {
       set({
         uiToast: makeToast(
-          `${club.name} ist voll (${MAX_MEMBERS_PER_CSC}). Neuen CSC gründen.`,
+          `Alle CSCs voll (${MAX_MEMBERS_PER_CSC}). Neuen CSC gründen.`,
           'warn',
         ),
       })
       return
     }
 
-    const hit = resolveAkquiseHit(s)
-    if (!hit) return
-    const cscs = s.cscs.map((c) =>
-      c.id === hit.clubId ? { ...c, members: clampCscMembers(c.members + hit.n) } : c,
-    )
-    const mitglieder = syncMitgliederFromClubs(cscs)
+    const hits = resolveAkquiseWave(s)
+    if (hits.length === 0) return
+    const next = applyAkquiseHits(s, hits)
+    const totalN = hits.reduce((a, h) => a + h.n, 0)
+    const totalToken = hits.reduce((a, h) => a + h.token, 0)
+    const crit = hits.some((h) => h.critical)
+    const label =
+      hits.length === 1
+        ? crit
+          ? `Kritisch! +${hits[0].n} → ${hits[0].clubName}`
+          : `+${hits[0].n} → ${hits[0].clubName}`
+        : `+${totalN} → ${hits.length} Clubs`
     const floating: FloatingNumber[] = [
       {
         id: floatSeq++,
         x,
         y,
-        text: hit.critical ? `5er! +${hit.n} → ${hit.clubName}` : `+${hit.n} → ${hit.clubName}`,
-        color: hit.critical ? '#fbbf24' : '#10b981',
+        text: label,
+        color: crit ? '#fbbf24' : '#10b981',
       },
       {
         id: floatSeq++,
         x: x + 8,
         y: y - 12,
-        text: `+${hit.token.toFixed(0)} €`,
+        text: `+${totalToken.toFixed(0)} €`,
         color: '#34d399',
       },
     ]
 
-    const cd = CLICK_ACTIONS.werbung.cooldownMs * akquiseCooldownMult(s.shadyOwned)
+    const cd =
+      CLICK_ACTIONS.werbung.cooldownMs * akquiseCooldownMult(s.shadyOwned, s.cscs.length)
+    const clubNames = hits.map((h) => `${h.clubName} +${h.n}`).join(', ')
     set({
-      mitglieder,
-      cscs,
-      vereinKasse: s.vereinKasse + hit.token,
+      mitglieder: next.mitglieder,
+      cscs: next.cscs,
+      vereinKasse: next.vereinKasse,
       cooldowns: { ...s.cooldowns, werbung: now + cd },
       log: pushLog(
         s,
-        hit.critical
-          ? `5er-Akquise: +${hit.n} für ${hit.clubName}. Token +${hit.token.toFixed(0)} €.`
-          : LOG_TEMPLATES.clickWerbung(hit.n, hit.token, hit.clubName),
+        crit || hits.length > 1
+          ? `Akquise (${s.cscs.length} CSC): ${clubNames}. Token +${totalToken.toFixed(0)} €.`
+          : LOG_TEMPLATES.clickWerbung(hits[0].n, hits[0].token, hits[0].clubName),
         'money',
       ),
       floating: [...floating, ...s.floating].slice(0, 20),
       clickPulse: s.clickPulse + 1,
-      uiToast: hit.critical ? makeToast(`5er-Akquise → ${hit.clubName}`, 'shady') : s.uiToast,
+      uiToast: crit
+        ? makeToast(`Starke Akquise · ${totalN} Mitgl.`, 'shady')
+        : hits.length > 1
+          ? makeToast(`Akquise · ${hits.length} Clubs`, 'info')
+          : s.uiToast,
     })
   },
 
@@ -3177,7 +3252,8 @@ export const useGameStore = create<Store>((set, get) => ({
     const chance = Math.min(
       0.95,
       RATES.manualScoutChance *
-        (hasShady(s, 'scout_radar') ? RATES.scoutRadarChanceMult : 1),
+        (hasShady(s, 'scout_radar') ? RATES.scoutRadarChanceMult : 1) *
+        (1 + Math.max(0, s.cscs.length - 1) * 0.015),
     )
     if (Math.random() >= chance) {
       let next: GameState = {
@@ -3193,39 +3269,55 @@ export const useGameStore = create<Store>((set, get) => ({
       })
       return
     }
-    const spawned = spawnScoutNpc(s, now, target)
-    let next: GameState = {
-      ...spawned.s,
+    const batch = scoutBatchSize(s.cscs.length)
+    let next: GameState = { ...s }
+    const found: string[] = []
+    let kandidaten = 0
+    for (let i = 0; i < batch; i++) {
+      const t = pickScoutTargetCsc(next.cscs, next.npcs, next.activeCscId, next.shadyOwned)
+      if (!t) break
+      const spawned = spawnScoutNpc(next, now + i, t)
+      next = spawned.s
+      if (spawned.npc.vorstandKandidat) kandidaten += 1
+      found.push(
+        `${spawned.npc.name}${spawned.npc.vorstandKandidat ? '★' : ''}→${t.name}`,
+      )
+      next = pushScoutHistory(next, {
+        source: 'manual',
+        result: 'hit',
+        name: spawned.npc.name,
+        kandidat: !!spawned.npc.vorstandKandidat,
+      })
+    }
+    next = {
+      ...next,
       cooldowns: {
-        ...spawned.s.cooldowns,
+        ...next.cooldowns,
         manualScout: now + RATES.manualScoutCooldownMs,
       },
       scoutLifetime: bumpScoutLifetime(s, {
         attempts: 1,
-        finds: 1,
-        kandidaten: spawned.npc.vorstandKandidat ? 1 : 0,
+        finds: found.length,
+        kandidaten,
       }),
     }
-    next = pushScoutHistory(next, {
-      source: 'manual',
-      result: 'hit',
-      name: spawned.npc.name,
-      kandidat: !!spawned.npc.vorstandKandidat,
-    })
-    const note = spawned.npc.vorstandKandidat ? ' · Vorstandskandidat!' : ''
+    if (found.length === 0) {
+      set({
+        ...next,
+        log: pushLog(next, 'Manuell-Scout: Ziel weg – Slots voll.', 'warn'),
+        ...withToast(next, 'Scout: keine freien Slots mehr', 'warn'),
+      })
+      return
+    }
     set({
       ...next,
-      log: pushLog(
-        next,
-        `${LOG_TEMPLATES.manualScout(spawned.npc.name)}${note} → ${target.name} · Slots ${spawned.used + 1}/${spawned.caps}`,
-        'info',
-      ),
+      log: pushLog(next, `${LOG_TEMPLATES.manualScout(found.join(', '))}`, 'info'),
       ...withToast(
         next,
-        spawned.npc.vorstandKandidat
-          ? `Kandidat: ${spawned.npc.name}`
-          : `Scout: ${spawned.npc.name}`,
-        spawned.npc.vorstandKandidat ? 'shady' : 'info',
+        kandidaten > 0
+          ? `Scout: ${found.length} Funde · ${kandidaten} Kandidat(en)`
+          : `Scout: ${found.length} Fund(e)`,
+        kandidaten > 0 ? 'shady' : 'info',
       ),
     })
   },

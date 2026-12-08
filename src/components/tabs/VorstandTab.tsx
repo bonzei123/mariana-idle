@@ -106,16 +106,20 @@ export function VorstandTab() {
 
   const now = Date.now()
   const cdLeft = Math.max(0, (cooldowns.werbung ?? 0) - now)
-  const cdTotal = CLICK_ACTIONS.werbung.cooldownMs * akquiseCooldownMult(shadyOwned)
+  const cdTotal =
+    CLICK_ACTIONS.werbung.cooldownMs * akquiseCooldownMult(shadyOwned, cscs.length)
   const cdFrac = cdLeft / cdTotal
   const stammtischCd = Math.max(0, (cooldowns.stammtisch ?? 0) - now)
   const stammtischFrac = stammtischCd / CLICK_ACTIONS.stammtisch.cooldownMs
   const satzungCd = Math.max(0, (cooldowns.satzung ?? 0) - now)
   const lastAkquise = log.find(
-    (l) => l.text.startsWith('Akquise:') || l.text.startsWith('5er-Akquise'),
+    (l) =>
+      l.text.startsWith('Akquise:') ||
+      l.text.startsWith('5er-Akquise') ||
+      l.text.startsWith('Akquise ('),
   )
   const empire = totalEmpireMembers(cscs)
-  const fivePct = Math.round(akquiseFiveChance(shadyOwned) * 100)
+  const fivePct = Math.round(akquiseFiveChance(shadyOwned, cscs.length) * 100)
   const tokenMult = akquiseTokenMult(shadyOwned)
   const hasIllegal = shadyOwned.includes('aq_illegal')
   return (
@@ -125,7 +129,7 @@ export function VorstandTab() {
           as="h2"
           className="text-lg text-emerald-100"
           title={`${UI_COPY.vereinName} · Zentrale`}
-          help="Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Vertrauen: Stammtisch. StA: PR + Compliance darunter. Schwarzmarkt-Ware bleibt unter Abpacken."
+          help="Mitglieder-Akquise tippen – skaliert mit CSC-Anzahl (mehr Hits, mehr Beitritte). Scout findet mit größerem Empire häufiger Vorstandskandidaten. Vertrauen: Stammtisch. StA: PR + Compliance. Schwarzmarkt unter Abpacken."
         />
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
@@ -133,9 +137,9 @@ export function VorstandTab() {
           <LabelWithHelp help={UI_COPY.strukturHelp}>
             {UI_COPY.strukturLabel}: {strukturPunkte}
           </LabelWithHelp>
-          <span>CD ×{akquiseCooldownMult(shadyOwned).toFixed(2)}</span>
+          <span>CD ×{akquiseCooldownMult(shadyOwned, cscs.length).toFixed(2)}</span>
           <span>Token ×{tokenMult.toFixed(2)}</span>
-          {fivePct > 0 && <span className="text-amber-300">5er {fivePct}%</span>}
+          {fivePct > 0 && <span className="text-amber-300">Großer Hit {fivePct}%</span>}
           {hasIllegal && <span className="text-rose-300">Auto-Akquise an</span>}
           {shadyOwned.includes('auto_stammtisch') && <span>Auto-Stammtisch an</span>}
           {shadyOwned.includes('auto_satzung') && <span>Notar-Bot an</span>}
