@@ -396,7 +396,7 @@ export const TABS: {
 }[] = [
   { id: 'vorstand', label: 'Zentrale', short: 'Zentrale', unlockAtMitglieder: 0 },
   { id: 'anbau', label: 'Anbau', short: 'Anbau', unlockAtMitglieder: 25 },
-  { id: 'ernte', label: 'Abpacken · Ausgabe', short: 'Packen', unlockAtMitglieder: 40 },
+  { id: 'ernte', label: 'Abpacken · Ausgabe', short: 'Abgabe', unlockAtMitglieder: 40 },
   { id: 'personal', label: 'Team', short: 'Team', unlockAtMitglieder: 80 },
   /** Scouting erst später per Skill; Tab öffnet den Tree */
   { id: 'shady', label: 'Skills', short: 'Skills', unlockAtMitglieder: 120 },
