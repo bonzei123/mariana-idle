@@ -57,8 +57,9 @@ export function computeDistBatch(args: {
   staffAusgabe: number
   ausgabeNpcs: GeistNpc[]
   demandMult?: number
+  cscCount?: number
 }): number {
-  const { shadyOwned, staffAusgabe, ausgabeNpcs, demandMult = 1 } = args
+  const { shadyOwned, staffAusgabe, ausgabeNpcs, demandMult = 1, cscCount = 1 } = args
   const hasCrew = ausgabeNpcs.length > 0 || staffAusgabe > 0
   const ausgabeStat =
     ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
@@ -66,6 +67,8 @@ export function computeDistBatch(args: {
     ? RATES.distributionCapacityBase
     : RATES.distributionCapacityBase * RATES.distNoCrewMult
   base *= distSkillMult(shadyOwned)
+  const empire =
+    1 + RATES.distPerExtraCsc * Math.max(0, Math.floor(cscCount) - 1)
   return (
     (base +
       staffAusgabe * RATES.distributionCapacityBase * RATES.distStaffMult +
@@ -73,7 +76,8 @@ export function computeDistBatch(args: {
         RATES.distributionCapacityBase *
         RATES.distNpcMult *
         (0.4 + ausgabeStat / 140)) *
-    demandMult
+    demandMult *
+    empire
   )
 }
 

@@ -92,9 +92,10 @@ function dispenseIncomeEstimate(state: ForecastState): number {
     shadyOwned: state.shadyOwned,
     staffAusgabe: state.staff.ausgabe,
     ausgabeNpcs,
+    cscCount: state.cscs.length,
   })
-  /** ~Batches pro Spielmonat (Auto-CD ≈ 20s, Monat 90s) */
-  const batchesPerMonth = MONTH_MS / Math.max(12_000, RATES.autoDispenseCooldownMs * 0.7)
+  /** ~Batches pro Spielmonat (Auto-CD mit Crew oft nahe Floor) */
+  const batchesPerMonth = MONTH_MS / Math.max(4_500, RATES.autoDispenseCooldownMs * 0.4)
   const throughput = distCap * batchesPerMonth
   const stock = state.cannabisVorrat + state.trimmedBuffer
   const grams = Math.min(

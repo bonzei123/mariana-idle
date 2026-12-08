@@ -4,6 +4,8 @@ import {
   formatEuro,
   formatGrams,
   lagerComfortLimitG,
+  trimmedPauseAlwaysG,
+  trimmedPauseWithoutCrewG,
 } from '../../data/gameConfig'
 import { BURN_STOCK, STREET_SALE } from '../../data/systemsConfig'
 import { useGameStore } from '../../store/gameStore'
@@ -55,7 +57,11 @@ export function ErnteTab() {
     shadyOwned,
     staffAusgabe: staff.ausgabe,
     ausgabeNpcs,
+    cscCount: cscs.length,
   })
+  const packWaiting =
+    (!hasDistCrew && trimmedBuffer >= trimmedPauseWithoutCrewG(cscs.length)) ||
+    trimmedBuffer >= trimmedPauseAlwaysG(cscs.length)
   const demand = totalEmpireMembers(cscs) * RATES.memberDemandGramsPerMonth
   const coverage = demand > 0 ? Math.min(100, (distCap / demand) * 100) : 100
   const stock = cannabisVorrat + trimmedBuffer
@@ -172,7 +178,11 @@ export function ErnteTab() {
             ~{trimCap.toFixed(0)} g/Schicht · {packNpcs.length} NPC
             {staff.ernter > 0 ? ` · Staff ${staff.ernter}` : ''}
             {packNpcs.length > 0 ? ` · Ø-Fit ${packStat.toFixed(0)}` : ''}
-            {!hasPackCrew ? ' · ohne Personal kaum Durchsatz' : ''}
+            {!hasPackCrew
+              ? ' · ohne Personal kaum Durchsatz'
+              : packWaiting
+                ? ' · wartet – Schalter voll, erst ausgeben'
+                : ''}
           </p>
           {packNpcs.length === 0 ? (
             <p className="mt-1.5 text-[10px] text-amber-300/80">

@@ -53,6 +53,8 @@ import {
   rawPauseWithoutCrewG,
   skillTierUnlockAt,
   staffCost,
+  trimmedPauseAlwaysG,
+  trimmedPauseWithoutCrewG,
   type CrisisId,
   type CscManager,
   type StaffId,
@@ -1495,12 +1497,13 @@ function autoCureCooldownMs(s: GameState): number {
 function autoDispenseCooldownMs(s: GameState): number {
   const ausgabeNpcs = s.npcs.filter((n) => n.role === 'ausgabe')
   const fit = ausgabeNpcs.reduce((a, n) => a + n.geistig, 0) / Math.max(1, ausgabeNpcs.length)
-  let factor = 1 - s.staff.ausgabe * 0.038 - ausgabeNpcs.length * 0.036 - fit / 950
-  if (hasShady(s, 'ausgabe_desk')) factor *= 0.85
-  if (hasShady(s, 'ausgabe_247')) factor *= 0.85
-  if (hasShady(s, 'retail_flow')) factor *= 0.9
-  if (hasShady(s, 'schere_waage')) factor *= 0.92
-  return Math.max(8_000, Math.floor(RATES.autoDispenseCooldownMs * Math.max(0.38, factor)))
+  let factor = 1 - s.staff.ausgabe * 0.04 - ausgabeNpcs.length * 0.04 - fit / 900
+  if (hasShady(s, 'ausgabe_desk')) factor *= 0.82
+  if (hasShady(s, 'ausgabe_247')) factor *= 0.82
+  if (hasShady(s, 'retail_flow')) factor *= 0.88
+  if (hasShady(s, 'schere_waage')) factor *= 0.9
+  // Gleicher Floor wie Abpacken – sonst staut der Puffer trotz Max-Crew
+  return Math.max(4_200, Math.floor(RATES.autoDispenseCooldownMs * Math.max(0.32, factor)))
 }
 
 function applyDelta(
@@ -1628,14 +1631,49 @@ function applyDelta(
     }
   }
 
-  // Cure/Ausgabe: bei vollem Lager mehrere Batches nachziehen (skaliert mit CSCs)
+  // Abpacken/Ausgabe: Ausgabe zuerst priorisieren; Abpacken stoppt bei vollem Abgepackt-Puffer
+  const season = getSeason(s)
+  const distBatch = computeDistBatch({
+    shadyOwned: s.shadyOwned,
+    staffAusgabe: s.staff.ausgabe,
+    ausgabeNpcs,
+    demandMult: season.demandMult,
+    cscCount: cscN,
+  })
+  const dispenseFrom = dispenseCatchupFromG(cscN)
+  let distributed = 0
+  if (hasDistCrew) {
+    const nextAt = s.cooldowns.autoDispense ?? 0
+    if (now >= nextAt && s.trimmedBuffer > 0) {
+      const catchUp =
+        s.trimmedBuffer >= dispenseFrom
+          ? Math.min(
+              RATES.dispenseCatchupMaxBatches,
+              Math.max(2, Math.ceil(s.trimmedBuffer / Math.max(distBatch, 40) / 3)),
+            )
+          : 1
+      for (let i = 0; i < catchUp && s.trimmedBuffer > 0; i++) {
+        const batch = Math.max(8, distBatch * (1 + i * 0.12))
+        const take = Math.min(s.trimmedBuffer, batch)
+        s.trimmedBuffer -= take
+        distributed += take
+      }
+      s.cooldowns.autoDispense = now + autoDispenseCooldownMs(s)
+    }
+  }
+
   const trimBatch = computeTrimBatch({
     shadyOwned: s.shadyOwned,
     staffErnter: s.staff.ernter,
     ernteNpcs,
   })
   const cureFrom = cureCatchupFromG(cscN)
-  if (hasTrimCrew) {
+  const trimmedPauseCrew = trimmedPauseWithoutCrewG(cscN)
+  const trimmedPauseAll = trimmedPauseAlwaysG(cscN)
+  const trimBlocked =
+    (!hasDistCrew && s.trimmedBuffer >= trimmedPauseCrew) ||
+    s.trimmedBuffer >= trimmedPauseAll
+  if (hasTrimCrew && !trimBlocked) {
     const nextAt = s.cooldowns.autoCure ?? 0
     if (now >= nextAt && s.cannabisVorrat > 0) {
       const backlog = s.cannabisVorrat
@@ -1648,41 +1686,18 @@ function applyDelta(
           : 1
       for (let i = 0; i < catchUp && s.cannabisVorrat > 0; i++) {
         const batch = Math.max(8, trimBatch * (1 + i * 0.12))
-        const canTrim = Math.min(s.cannabisVorrat, batch)
+        const roomLeft = Math.max(0, trimmedPauseAll - s.trimmedBuffer)
+        if (roomLeft < 1) break
+        const canTrim = Math.min(s.cannabisVorrat, batch, roomLeft)
         s.cannabisVorrat -= canTrim
         s.trimmedBuffer += canTrim
       }
       s.cooldowns.autoCure = now + autoCureCooldownMs(s)
     }
-  }
-
-  const season = getSeason(s)
-  const distBatch = computeDistBatch({
-    shadyOwned: s.shadyOwned,
-    staffAusgabe: s.staff.ausgabe,
-    ausgabeNpcs,
-    demandMult: season.demandMult,
-  })
-  const dispenseFrom = dispenseCatchupFromG(cscN)
-  let distributed = 0
-  if (hasDistCrew) {
-    const nextAt = s.cooldowns.autoDispense ?? 0
-    if (now >= nextAt && s.trimmedBuffer > 0) {
-      const catchUp =
-        s.trimmedBuffer >= dispenseFrom
-          ? Math.min(
-              RATES.dispenseCatchupMaxBatches,
-              Math.max(2, Math.ceil(s.trimmedBuffer / Math.max(distBatch, 40) / 4)),
-            )
-          : 1
-      for (let i = 0; i < catchUp && s.trimmedBuffer > 0; i++) {
-        const batch = Math.max(8, distBatch * (1 + i * 0.1))
-        const take = Math.min(s.trimmedBuffer, batch)
-        s.trimmedBuffer -= take
-        distributed += take
-      }
-      s.cooldowns.autoDispense = now + autoDispenseCooldownMs(s)
-    }
+  } else if (hasTrimCrew && trimBlocked) {
+    // CD weiterschieben, damit nach Ausgabe sofort wieder gepackt wird
+    const nextAt = s.cooldowns.autoCure ?? 0
+    if (now >= nextAt) s.cooldowns.autoCure = now + autoCureCooldownMs(s)
   }
   if (distributed > 0) {
     s.vereinKasse += distributed * saleEuroPerGram(s)

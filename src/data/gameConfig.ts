@@ -96,23 +96,26 @@ export const RATES = {
    * Auto-Trimm/Ausgabe: Basen so, dass Crew+Skills mit Ernte mithalten können.
    * Ohne Personal bleibt Frühspiel klein → manuell tippen.
    */
-  distributionCapacityBase: 85,
+  distributionCapacityBase: 100,
   trimCapacityBase: 110,
   /** Ohne Crew: Anteil der Basis (manuell bleibt Hauptweg) */
   trimNoCrewMult: 0.12,
   distNoCrewMult: 0.12,
   trimStaffMult: 0.48,
   trimNpcMult: 0.72,
-  distStaffMult: 0.45,
-  distNpcMult: 0.58,
-  /** Skill-Multis Cure/Ausgabe (gestapelt) */
+  /** Ausgabe muss mit Abpacken mithalten können (viele NPCs/Staff) */
+  distStaffMult: 0.72,
+  distNpcMult: 0.92,
+  /** Skill-Multis Abpacken/Ausgabe (gestapelt) */
   trimSkillCureRack: 1.55,
   trimSkillSchere: 1.28,
   trimSkillLab: 1.18,
   distSkillDesk: 1.55,
-  distSkill247: 1.35,
-  distSkillRetail: 1.4,
-  distSkillSchere: 1.15,
+  distSkill247: 1.4,
+  distSkillRetail: 1.45,
+  distSkillSchere: 1.2,
+  /** Extra Ausgabe-Durchsatz je weiterem CSC (Empire-Schalter) */
+  distPerExtraCsc: 0.08,
   unpaidMemberFraction: 0.18,
   /** Basis-Ernte: Keller zweistellig, Hallen skalieren weiter nach oben */
   yieldMult: 0.85,
@@ -123,14 +126,17 @@ export const RATES = {
    */
   rawStockAutoHarvestSoftcapG: 2_500,
   rawStockAutoHarvestHardcapG: 22_000,
+  /** Abgepackt-Puffer: Abpacken wartet, bis Ausgabe nachzieht (pro CSC) */
+  trimmedPauseSoftcapG: 8_000,
+  trimmedPauseHardcapG: 18_000,
   cureBacklogSoftcapG: 4_000,
   cureCatchupMaxBatches: 10,
-  dispenseBacklogFromG: 5_000,
-  dispenseCatchupMaxBatches: 8,
-  /** Auto-Loop: Cure/Ausgabe */
+  dispenseBacklogFromG: 4_000,
+  dispenseCatchupMaxBatches: 16,
+  /** Auto-Loop: Abpacken/Ausgabe (Ausgabe nicht langsamer hardcappen) */
   autoHarvestCooldownMs: 24_000,
   autoCureCooldownMs: 11_000,
-  autoDispenseCooldownMs: 16_000,
+  autoDispenseCooldownMs: 12_000,
   /** Offline: Ernte-Ertrag zusätzlich dämpfen (Monate = elapsed/MONTH_MS) */
   offlineGrowFullMonths: 1,
   offlineGrowMidMonths: 6,
@@ -139,8 +145,8 @@ export const RATES = {
   offlineGrowLateMult: 0.1,
   /** Komfortables Lager pro CSC (10 kg); darüber Miete/Verderb */
   lagerSoftcapG: 10_000,
-  lagerCostPerGramMonat: 0.22,
-  lagerSpoilFracMonat: 0.12,
+  lagerCostPerGramMonat: 0.12,
+  lagerSpoilFracMonat: 0.07,
   /**
    * Offline: Beiträge dämpfen (kein Overnight-Mio.), Ausgaben folgen derselben Kurve.
    * Sonst: Löhne/Miete voll × gedämpfte Fees = AFK-Insolvenz.
@@ -806,6 +812,21 @@ export function cureCatchupFromG(cscCount: number): number {
 /** Ab hier beschleunigt Auto-Ausgabe. */
 export function dispenseCatchupFromG(cscCount: number): number {
   return Math.floor(RATES.dispenseBacklogFromG * stockScaleCscCount(cscCount))
+}
+
+/** Abgepackt ohne starken Ausgabe-Druck: Abpacken hält inne. */
+export function trimmedPauseWithoutCrewG(cscCount: number): number {
+  return Math.floor(RATES.trimmedPauseSoftcapG * stockScaleCscCount(cscCount))
+}
+
+/** Abgepackt auch mit Ausgabe-Crew: Abpacken wartet auf den Schalter. */
+export function trimmedPauseAlwaysG(cscCount: number): number {
+  return Math.floor(RATES.trimmedPauseHardcapG * stockScaleCscCount(cscCount))
+}
+
+/** Ausgabe-Batch skaliert leicht mit Club-Anzahl. */
+export function distEmpireMult(cscCount: number): number {
+  return 1 + RATES.distPerExtraCsc * Math.max(0, stockScaleCscCount(cscCount) - 1)
 }
 
 /** Keller-Ertrag bricht ein, sobald das Imperium größer wird – Hallen werden Pflicht. */
