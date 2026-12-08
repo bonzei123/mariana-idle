@@ -121,6 +121,15 @@ export const RATES = {
   yieldMult: 0.85,
   growSpeedMult: 0.55,
   /**
+   * Cluster-Zellen: nicht linear ×Zellen (sonst Bunker×5 = 100kg+).
+   * Effektive Fläche = 1 + (Zellen−1) × Faktor.
+   */
+  clusterYieldPerExtraCell: 0.22,
+  /** Max. Empire-Zuschlag für Hallen (additiv auf 1.0). */
+  hallEmpireYieldCap: 0.55,
+  /** Harte Deckelung pro Ernte-Event (g) – Pipeline muss mithalten können. */
+  maxHarvestPerRoomCycleG: 28_000,
+  /**
    * Lager-/Roh-Grenzen: Basis **pro CSC**, skaliert mit Club-Anzahl.
    * (Interne Namen – UI spricht von Kellerdruck / Regalen, nicht von Caps.)
    */
@@ -753,27 +762,27 @@ export const GROW_ROOMS: GrowRoomDef[] = [
     name: 'Industrie-Bunker',
     unlockMitglieder: 5_500,
     unlockCost: 190_000,
-    tents: 16,
+    tents: 10,
     baseRentMonat: 11_000,
-    tentYield: 1.05,
+    tentYield: 0.92,
   },
   {
     id: 'logistik',
     name: 'Logistik-Hub Rhein-Main',
     unlockMitglieder: 7_500,
     unlockCost: 420_000,
-    tents: 24,
+    tents: 14,
     baseRentMonat: 18_500,
-    tentYield: 1.12,
+    tentYield: 0.98,
   },
   {
     id: 'empire_farm',
     name: 'Imperiums-Gewächshaus',
     unlockMitglieder: 10_000,
     unlockCost: 950_000,
-    tents: 36,
+    tents: 18,
     baseRentMonat: 32_000,
-    tentYield: 1.22,
+    tentYield: 1.05,
   },
 ]
 
@@ -833,6 +842,12 @@ export function distEmpireMult(cscCount: number): number {
 export const KELLER_SOFTCAP_MEMBERS = 200
 /** Ab wie vielen Imperiums-Mitgliedern Hallen einen Skalierungsbonus bekommen. */
 export const HALL_EMPIRE_SCALE_AT = 400
+
+/** Cluster-Zellen → Ertragsfaktor (weich, nicht ×Zellen). */
+export function clusterYieldFactor(cells: number): number {
+  const c = Math.max(1, Math.floor(cells))
+  return 1 + (c - 1) * RATES.clusterYieldPerExtraCell
+}
 
 export type StaffId = 'grower' | 'ernter' | 'ausgabe' | 'inkasso' | 'anwalt' | 'verteidiger'
 

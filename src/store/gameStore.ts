@@ -39,6 +39,7 @@ import {
   clamp,
   clusterCellCount,
   clusterRentMult,
+  clusterYieldFactor,
   cscPrivatEfficiency,
   cureCatchupFromG,
   dispenseCatchupFromG,
@@ -474,18 +475,23 @@ function harvestRoomYield(
     const halls = s.rooms.filter((r) => r.unlocked && r.id !== 'keller').length
     yieldMult *= 1 + halls * 0.1
   }
-  // Hallen/Cluster
+  // Hallen/Cluster – Zellen weich (nicht ×5 auf den ganzen Bunker)
   const isHall = def.id !== 'keller'
-  let cells = 1
+  let cellFactor = 1
   if (isHall) {
-    const cluster = clusterCellCount(s.shadyOwned)
-    cells = Math.max(1, cluster)
-    if (hasShady(s, 'cluster_1')) yieldMult *= 1.2
-    if (hasShady(s, 'brandschutz_luecke')) yieldMult *= 1.15
-    if (hasShady(s, 'mariana_cluster_ops')) yieldMult *= 1.08
-    // Imperium skaliert nur in echten Hallen
+    const cluster = Math.max(1, clusterCellCount(s.shadyOwned))
+    cellFactor = clusterYieldFactor(cluster)
+    if (hasShady(s, 'cluster_1')) yieldMult *= 1.15
+    if (hasShady(s, 'brandschutz_luecke')) yieldMult *= 1.1
+    if (hasShady(s, 'mariana_cluster_ops')) yieldMult *= 1.06
+    // Imperium skaliert nur in echten Hallen (gedeckelt)
     if (empire > HALL_EMPIRE_SCALE_AT) {
-      yieldMult *= 1 + Math.min(1.35, ((empire - HALL_EMPIRE_SCALE_AT) / 4_500) * (def.tents / 16))
+      yieldMult *=
+        1 +
+        Math.min(
+          RATES.hallEmpireYieldCap,
+          ((empire - HALL_EMPIRE_SCALE_AT) / 5_500) * (def.tents / 18),
+        )
     }
   } else {
     // Keller bricht bei Wachstum ein → Hallen werden Pflicht
@@ -503,9 +509,14 @@ function harvestRoomYield(
     cycles *
     def.tents *
     def.tentYield *
-    cells *
+    cellFactor *
     finanzhaiMult(s) *
     yieldMult
+  // Eine Ernte darf die Pipeline nicht sprengen (Abpacken/Ausgabe)
+  const perCycleCap = RATES.maxHarvestPerRoomCycleG
+  if (yieldG > perCycleCap * Math.max(1, cycles)) {
+    yieldG = perCycleCap * Math.max(1, cycles)
+  }
   let molded = false
   let next = s
   let moldChance =
