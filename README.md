@@ -54,6 +54,7 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Mid/Late: Holding-Marge skaliert mit CSC-Anzahl; Shady-Punkte boosten €/g in die Vereinskasse; Prüfungsrücklage als Privat-Moneysink
 - Meilensteine dauerhaft (Peak-Mitglieder); Imperiums-Termine: Vereinsabend, MV, Behördengang, Netzwerktreffen
 - Struktur-Punkte (SP): bürokratische Reife für CSC-Gründung – Satzung tippen, Audit, Monats-Pflege, Notar-Bot, Meilensteine
+- NPC-Rollen-Caps pro CSC; Auto-Cure Catch-up bei Roh-Stau; Anlagen bis Imperiums-Gewächshaus (10k Mitgl.)
 - Skilltree: GmbH, Büro, Cover, Malta, Leadership, Produktion, Cluster, **Akquise**
 - Skill-Tiers nach Mitgliederzahl (~1000er); Manuell-Scout Tier 0, Passiv ab 1000 Mitgl.
 - CSC-Expansion ab 500 Mitgl.; Hallen skalieren, Keller softcapt

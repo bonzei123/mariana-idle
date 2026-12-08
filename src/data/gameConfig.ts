@@ -1,6 +1,6 @@
 /** Alle Balance-Zahlen und Texte – einzige Quelle der Wahrheit. */
 
-export const SAVE_VERSION = 23
+export const SAVE_VERSION = 24
 export const SAVE_KEY = 'mariana-csc-tycoon-save-v1'
 export const TICK_MS = 100
 export const MONTH_MS = 90_000 // 90s Realzeit = 1 Spielmonat (langsamer)
@@ -96,15 +96,15 @@ export const RATES = {
    * Auto-Trimm/Ausgabe: Basen so, dass Crew+Skills mit Ernte mithalten können.
    * Ohne Personal bleibt Frühspiel klein → manuell tippen.
    */
-  distributionCapacityBase: 72,
-  trimCapacityBase: 62,
+  distributionCapacityBase: 85,
+  trimCapacityBase: 110,
   /** Ohne Crew: Anteil der Basis (manuell bleibt Hauptweg) */
   trimNoCrewMult: 0.12,
   distNoCrewMult: 0.12,
-  trimStaffMult: 0.42,
-  trimNpcMult: 0.5,
-  distStaffMult: 0.4,
-  distNpcMult: 0.52,
+  trimStaffMult: 0.48,
+  trimNpcMult: 0.72,
+  distStaffMult: 0.45,
+  distNpcMult: 0.58,
   /** Skill-Multis Cure/Ausgabe (gestapelt) */
   trimSkillCureRack: 1.55,
   trimSkillSchere: 1.28,
@@ -122,10 +122,15 @@ export const RATES = {
    * (sonst stapelt Offline/AFK Rohkilo).
    */
   rawStockAutoHarvestSoftcapG: 800,
+  /** Auch mit Cure-Crew: Ernte pausiert, bis Roh unter diese Marke fällt */
+  rawStockAutoHarvestHardcapG: 14_000,
+  /** Ab diesem Roh-Stau holt Auto-Cure mit mehreren Batches nach */
+  cureBacklogSoftcapG: 2_000,
+  cureCatchupMaxBatches: 10,
   /** Auto-Loop: Cure/Ausgabe schneller, damit Ernte nicht ewig staut */
   autoHarvestCooldownMs: 24_000,
-  autoCureCooldownMs: 18_000,
-  autoDispenseCooldownMs: 20_000,
+  autoCureCooldownMs: 11_000,
+  autoDispenseCooldownMs: 16_000,
   /** Offline: Ernte-Ertrag zusätzlich dämpfen (Monate = elapsed/MONTH_MS) */
   offlineGrowFullMonths: 1,
   offlineGrowMidMonths: 6,
@@ -714,38 +719,56 @@ export const GROW_ROOMS: GrowRoomDef[] = [
   {
     id: 'halle1',
     name: 'Halle Nord',
-    unlockMitglieder: 220,
-    unlockCost: 7_500,
+    unlockMitglieder: 450,
+    unlockCost: 9_500,
     tents: 3,
-    baseRentMonat: 900,
+    baseRentMonat: 1_050,
     tentYield: 0.72,
   },
   {
     id: 'halle2',
     name: 'Halle Süd',
-    unlockMitglieder: 700,
-    unlockCost: 22_000,
+    unlockMitglieder: 1_400,
+    unlockCost: 28_000,
     tents: 5,
-    baseRentMonat: 1_850,
+    baseRentMonat: 2_200,
     tentYield: 0.88,
   },
   {
     id: 'campus',
     name: 'Campus-Warehouse',
-    unlockMitglieder: 1_800,
-    unlockCost: 62_000,
+    unlockMitglieder: 3_200,
+    unlockCost: 85_000,
     tents: 9,
-    baseRentMonat: 4_600,
+    baseRentMonat: 5_400,
     tentYield: 0.95,
   },
   {
     id: 'bunker',
     name: 'Industrie-Bunker',
-    unlockMitglieder: 3_200,
-    unlockCost: 150_000,
+    unlockMitglieder: 5_500,
+    unlockCost: 190_000,
     tents: 16,
-    baseRentMonat: 9_500,
+    baseRentMonat: 11_000,
     tentYield: 1.05,
+  },
+  {
+    id: 'logistik',
+    name: 'Logistik-Hub Rhein-Main',
+    unlockMitglieder: 7_500,
+    unlockCost: 420_000,
+    tents: 24,
+    baseRentMonat: 18_500,
+    tentYield: 1.12,
+  },
+  {
+    id: 'empire_farm',
+    name: 'Imperiums-Gewächshaus',
+    unlockMitglieder: 10_000,
+    unlockCost: 950_000,
+    tents: 36,
+    baseRentMonat: 32_000,
+    tentYield: 1.22,
   },
 ]
 

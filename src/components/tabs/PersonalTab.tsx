@@ -13,6 +13,7 @@ import {
   isVorstandKandidat,
   isVorstandSuitable,
   roleLabel,
+  roleUsedOnCsc,
   type NpcRole,
 } from '../../data/npcConfig'
 import {
@@ -414,19 +415,28 @@ export function PersonalTab() {
             Bulk → {activeClub?.name} ({idleBulk} Idle ohne Kandidat)
           </h3>
           <p className="mt-1 text-[10px] text-emerald-600">
-            Vorstandskandidaten bleiben Idle. Mit eingesetztem Vorstand läuft Zuweisung oft automatisch.
+            Caps gelten pro CSC. Vorstandskandidaten bleiben Idle. Anderen Club in der Slot-Tabelle
+            fokussieren, um dessen Idle zuzuweisen.
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {NPC_ROLES.filter((r) => r.id !== 'vorstand').map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                className="btn btn-primary text-[10px] px-2 py-1"
-                onClick={() => bulkAssignIdle(r.id as NpcRole)}
-              >
-                Idle → {r.shortLabel}
-              </button>
-            ))}
+            {NPC_ROLES.filter((r) => r.id !== 'vorstand').map((r) => {
+              const used = activeClub
+                ? roleUsedOnCsc(npcs, r.id, activeClub.id)
+                : 0
+              const full = used >= r.maxSlots
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  className="btn btn-primary text-[10px] px-2 py-1"
+                  disabled={full}
+                  title={full ? `${r.label} voll (${r.maxSlots}/CSC)` : undefined}
+                  onClick={() => bulkAssignIdle(r.id as NpcRole)}
+                >
+                  Idle → {r.shortLabel} ({used}/{r.maxSlots})
+                </button>
+              )
+            })}
           </div>
         </div>
       )}

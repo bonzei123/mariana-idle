@@ -79,7 +79,7 @@ export function ErnteTab() {
         <SectionTitle
           as="h2"
           title="Veredeln"
-          help="Pipeline: Roh → Cure → Ausgabe. StA-Tools (Schreddern, Schweigegeld, Audit, Spendenquittung) liegen in der Zentrale beim PR-Büro."
+          help="Pipeline: Roh → Cure → Ausgabe. Bei großem Roh-Stau holt Auto-Cure mit Catch-up-Batches nach; Auto-Ernte pausiert ab Hardcap. StA-Tools liegen in der Zentrale."
         />
       </div>
 

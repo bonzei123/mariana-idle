@@ -14,6 +14,10 @@ export interface NpcRoleDef {
   primary: NpcStat[]
   preferLow?: NpcStat[]
   minLinientreue?: number
+  /**
+   * Max. NPCs dieser Rolle **pro CSC** (nicht global).
+   * Sonst blockieren 10 Cure-Slots das ganze Imperium.
+   */
   maxSlots: number
   /** @deprecated Immer 0 – NPCs sind Ehrenamt */
   wageMult: number
@@ -27,7 +31,7 @@ export const NPC_ROLES: NpcRoleDef[] = [
     description:
       'Ehrenamt. Neuen CSC nur mit Trait „Vorstandskandidat“; bestehende Clubs reichen hohe Linientreue. Linientreue → Privat, Geist → Wachstum.',
     primary: ['linientreue', 'geistig'],
-    maxSlots: 180,
+    maxSlots: 1,
     wageMult: 0,
   },
   {
@@ -35,9 +39,9 @@ export const NPC_ROLES: NpcRoleDef[] = [
     label: 'Anbau / Ernten',
     shortLabel: 'Anbau',
     description:
-      'Körperlich: Zelte, Schimmel – und Auto-Ernte der reifen Pflanzen → Roh-Vorrat.',
+      'Körperlich: Zelte, Schimmel – und Auto-Ernte der reifen Pflanzen → Roh-Vorrat. Cap pro CSC.',
     primary: ['koerperlich'],
-    maxSlots: 12,
+    maxSlots: 8,
     wageMult: 0,
   },
   {
@@ -45,21 +49,34 @@ export const NPC_ROLES: NpcRoleDef[] = [
     label: 'Cure / Trimm',
     shortLabel: 'Cure',
     description:
-      'Körperlich + Intelligenz: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen.',
+      'Körperlich + Intelligenz: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen. Cap pro CSC.',
     primary: ['koerperlich', 'geistig'],
-    maxSlots: 10,
+    maxSlots: 8,
     wageMult: 0,
   },
   {
     id: 'ausgabe',
     label: 'Ausgabe',
     shortLabel: 'Ausgabe',
-    description: 'Intelligenz sehr wichtig – Gramm, Tokens, Wartelisten und „Behördenlogik“ rechnen.',
+    description:
+      'Intelligenz sehr wichtig – Gramm, Tokens, Wartelisten. Cap pro CSC.',
     primary: ['geistig'],
-    maxSlots: 10,
+    maxSlots: 8,
     wageMult: 0,
   },
 ]
+
+/** Belegte Rollen-Slots an einem CSC (Vorstand = 1 Leitung). */
+export function roleUsedOnCsc(
+  npcs: { role: string; assignedCscId: string | null }[],
+  role: string,
+  cscId: string,
+): number {
+  if (role === 'vorstand') {
+    return npcs.filter((n) => n.role === 'vorstand' && n.assignedCscId === cscId).length
+  }
+  return npcs.filter((n) => n.role === role && n.assignedCscId === cscId).length
+}
 
 export const NPC_FIRST_NAMES = [
   'Klaus', 'Helga', 'Detlef', 'Sabine', 'Uwe', 'Birgit', 'Ralf', 'Monika', 'Horst', 'Beate',

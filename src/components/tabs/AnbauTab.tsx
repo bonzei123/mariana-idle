@@ -19,6 +19,7 @@ export function AnbauTab() {
   const rooms = useGameStore((s) => s.rooms)
   const unlockedStrains = useGameStore((s) => s.unlockedStrains)
   const vereinKasse = useGameStore((s) => s.vereinKasse)
+  const cannabisVorrat = useGameStore((s) => s.cannabisVorrat)
   const mitglieder = useGameStore((s) => s.mitglieder)
   const peakMitglieder = useGameStore((s) => s.peakMitglieder)
   const npcs = useGameStore((s) => s.npcs)
@@ -61,7 +62,11 @@ export function AnbauTab() {
             {staff.grower > 0 ? ` · Grower ${staff.grower}` : ''}
           </span>
           <span className={autoHarvest ? 'text-emerald-300' : 'text-amber-300'}>
-            {autoHarvest ? 'Auto-Ernte aktiv' : 'Manuelle Ernte nötig'}
+            {autoHarvest
+              ? cannabisVorrat >= RATES.rawStockAutoHarvestHardcapG
+                ? 'Auto-Ernte pausiert (Roh-Stau – erst curen)'
+                : 'Auto-Ernte aktiv'
+              : 'Manuelle Ernte nötig'}
           </span>
           <span>Imperium {mitglieder.toLocaleString('de-DE')} Mitgl.</span>
           <span className="text-rose-200/80">Cluster-Zellen: {cells}</span>

@@ -60,6 +60,7 @@ import {
   isVorstandSuitable,
   npcFitness,
   randomNpcName,
+  roleUsedOnCsc,
   rollNpcStats,
   type NpcRole,
 } from '../data/npcConfig'
@@ -825,7 +826,7 @@ function autoManageCscStaff(s: GameState): GameState {
       })[0]
       const def = NPC_ROLES.find((r) => r.id === role)
       if (!def) continue
-      const roleUsed = npcs.filter((n) => n.role === role).length
+      const roleUsed = roleUsedOnCsc(npcs, role, c.id)
       if (roleUsed >= def.maxSlots) continue
       npcs = npcs.map((n) =>
         n.id === cand.id ? { ...n, role, assignedCscId: c.id } : n,
@@ -1483,7 +1484,7 @@ function autoCureCooldownMs(s: GameState): number {
   if (hasShady(s, 'cure_rack')) factor *= 0.82
   if (hasShady(s, 'schere_waage')) factor *= 0.9
   if (hasShady(s, 'quality_lab')) factor *= 0.92
-  return Math.max(7_500, Math.floor(RATES.autoCureCooldownMs * Math.max(0.38, factor)))
+  return Math.max(4_200, Math.floor(RATES.autoCureCooldownMs * Math.max(0.32, factor)))
 }
 
 function autoDispenseCooldownMs(s: GameState): number {
@@ -1555,7 +1556,8 @@ function applyDelta(
   const harvestCrew = anbauNpcs.length > 0 || s.staff.grower > 0
   const autoHarvest = harvestCrew
   const rawBlocked =
-    !hasTrimCrew && s.cannabisVorrat >= RATES.rawStockAutoHarvestSoftcapG
+    (!hasTrimCrew && s.cannabisVorrat >= RATES.rawStockAutoHarvestSoftcapG) ||
+    s.cannabisVorrat >= RATES.rawStockAutoHarvestHardcapG
 
   for (const room of s.rooms) {
     if (!canGrow) break
@@ -1615,7 +1617,7 @@ function applyDelta(
     }
   }
 
-  // Cure/Dispense über getrennte Auto-Cooldowns
+  // Cure/Dispense über getrennte Auto-Cooldowns (bei Roh-Stau Catch-up-Batches)
   const trimBatch = computeTrimBatch({
     shadyOwned: s.shadyOwned,
     staffErnter: s.staff.ernter,
@@ -1624,9 +1626,20 @@ function applyDelta(
   if (hasTrimCrew) {
     const nextAt = s.cooldowns.autoCure ?? 0
     if (now >= nextAt && s.cannabisVorrat > 0) {
-      const canTrim = Math.min(s.cannabisVorrat, Math.max(8, trimBatch))
-      s.cannabisVorrat -= canTrim
-      s.trimmedBuffer += canTrim
+      const backlog = s.cannabisVorrat
+      const catchUp =
+        backlog >= RATES.cureBacklogSoftcapG
+          ? Math.min(
+              RATES.cureCatchupMaxBatches,
+              Math.max(2, Math.ceil(backlog / Math.max(trimBatch, 40) / 4)),
+            )
+          : 1
+      for (let i = 0; i < catchUp && s.cannabisVorrat > 0; i++) {
+        const batch = Math.max(8, trimBatch * (1 + i * 0.12))
+        const canTrim = Math.min(s.cannabisVorrat, batch)
+        s.cannabisVorrat -= canTrim
+        s.trimmedBuffer += canTrim
+      }
       s.cooldowns.autoCure = now + autoCureCooldownMs(s)
     }
   }
@@ -4123,14 +4136,6 @@ export const useGameStore = create<Store>((set, get) => ({
     if (!npc) return
     if (role === 'vorstand') return // Vorstand nur über CSC-Zuweisung
 
-    if (role !== 'idle') {
-      const def = NPC_ROLES.find((r) => r.id === role)
-      if (!def) return
-      const used = s.npcs.filter((n) => n.role === role).length
-      const already = npc.role === role ? 1 : 0
-      if (used - already >= def.maxSlots) return
-    }
-
     let cscs = s.cscs
     if (npc.role === 'vorstand' && npc.assignedCscId) {
       cscs = s.cscs.map((c) =>
@@ -4148,6 +4153,25 @@ export const useGameStore = create<Store>((set, get) => ({
         : clubCanOperate(targetClub)
           ? (targetClub?.id ?? null)
           : s.activeCscId
+
+    if (role !== 'idle') {
+      const def = NPC_ROLES.find((r) => r.id === role)
+      if (!def) return
+      if (assignedCscId) {
+        const used = roleUsedOnCsc(s.npcs, role, assignedCscId)
+        const already =
+          npc.role === role && npc.assignedCscId === assignedCscId ? 1 : 0
+        if (used - already >= def.maxSlots) {
+          set({
+            uiToast: makeToast(
+              `${def.label} bei ${targetClub?.name ?? 'CSC'} voll (${def.maxSlots}/CSC).`,
+              'warn',
+            ),
+          })
+          return
+        }
+      }
+    }
 
     if (role !== 'idle' && assignedCscId) {
       const sameSpot =
@@ -4189,10 +4213,13 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     if (role === 'idle' || role === 'vorstand') return
     const club = getActiveClub(s.cscs, s.activeCscId)
-    if (!club || !clubCanOperate(club)) return
+    if (!club || !clubCanOperate(club)) {
+      set({ uiToast: makeToast('Aktiver CSC ohne Leitung – zuerst Fokus setzen.', 'warn') })
+      return
+    }
     const def = NPC_ROLES.find((r) => r.id === role)
     if (!def) return
-    let roleUsed = s.npcs.filter((n) => n.role === role).length
+    let roleUsed = roleUsedOnCsc(s.npcs, role, club.id)
     // Vorstandskandidaten nicht per Bulk verheizen – die braucht Expansion
     const idle = s.npcs
       .filter(
@@ -4205,6 +4232,24 @@ export const useGameStore = create<Store>((set, get) => ({
         (a, b) =>
           npcFitness(b, role) - npcFitness(a, role),
       )
+    if (idle.length === 0) {
+      set({
+        uiToast: makeToast(
+          `Keine Idle-NPCs bei ${club.name} (ohne Kandidat). Anderen CSC fokussieren oder scouten.`,
+          'warn',
+        ),
+      })
+      return
+    }
+    if (roleUsed >= def.maxSlots) {
+      set({
+        uiToast: makeToast(
+          `${def.label} bei ${club.name} schon voll (${def.maxSlots}/CSC). Andere Rolle oder anderen Club.`,
+          'warn',
+        ),
+      })
+      return
+    }
     let npcs = s.npcs
     let placed = 0
     for (const cand of idle) {
@@ -4222,7 +4267,7 @@ export const useGameStore = create<Store>((set, get) => ({
     set({
       npcs,
       uiToast: makeToast(
-        `${placed}× → ${def.label} bei ${club.name}`,
+        `${placed}× → ${def.label} bei ${club.name} (${roleUsed}/${def.maxSlots})`,
         'info',
       ),
       log: pushLog(s, `Bulk: ${placed} Idle → ${def.label} (${club.name}).`, 'info'),
