@@ -121,11 +121,11 @@ export const RATES = {
    * Lager-/Roh-Grenzen: Basis **pro CSC**, skaliert mit Club-Anzahl.
    * (Interne Namen – UI spricht von Kellerdruck / Regalen, nicht von Caps.)
    */
-  rawStockAutoHarvestSoftcapG: 800,
-  rawStockAutoHarvestHardcapG: 12_000,
-  cureBacklogSoftcapG: 1_800,
+  rawStockAutoHarvestSoftcapG: 2_500,
+  rawStockAutoHarvestHardcapG: 22_000,
+  cureBacklogSoftcapG: 4_000,
   cureCatchupMaxBatches: 10,
-  dispenseBacklogFromG: 2_400,
+  dispenseBacklogFromG: 5_000,
   dispenseCatchupMaxBatches: 8,
   /** Auto-Loop: Cure/Ausgabe */
   autoHarvestCooldownMs: 24_000,
@@ -137,8 +137,8 @@ export const RATES = {
   offlineGrowEarlyMult: 0.45,
   offlineGrowMidMult: 0.22,
   offlineGrowLateMult: 0.1,
-  /** Komfortables Lager pro CSC; darüber Miete/Verderb */
-  lagerSoftcapG: 2_800,
+  /** Komfortables Lager pro CSC (10 kg); darüber Miete/Verderb */
+  lagerSoftcapG: 10_000,
   lagerCostPerGramMonat: 0.22,
   lagerSpoilFracMonat: 0.12,
   /**
