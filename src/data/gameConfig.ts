@@ -895,9 +895,32 @@ export type SkillPaySource = 'kasse' | 'privat'
  */
 export const SKILL_PRIVAT_PAY_MULT = 10
 
-export function skillPayCost(baseCost: number, source: SkillPaySource): number {
-  if (source === 'privat') return Math.ceil(baseCost * SKILL_PRIVAT_PAY_MULT)
-  return baseCost
+/**
+ * Ab Tier 3: Listenpreis × GROWTH^(tier−2).
+ * T3 ×4, T4 ×16, T5 ×64, T6 ×256 — sonst kauft ein 10-CSC-Imperium alles sofort.
+ */
+export const SKILL_TIER_COST_GROWTH = 4
+
+export function skillTierCostMult(tier: number): number {
+  if (tier < 3) return 1
+  return Math.pow(SKILL_TIER_COST_GROWTH, Math.floor(tier) - 2)
+}
+
+/** Listenpreis inkl. Tier-Aufschlag (vor Privat-Tunnel). */
+export function skillListedCost(baseCost: number, tier: number): number {
+  const mult = skillTierCostMult(tier)
+  if (mult <= 1) return baseCost
+  return Math.floor(baseCost * mult)
+}
+
+export function skillPayCost(
+  baseCost: number,
+  source: SkillPaySource,
+  tier = 0,
+): number {
+  const listed = skillListedCost(baseCost, tier)
+  if (source === 'privat') return Math.ceil(listed * SKILL_PRIVAT_PAY_MULT)
+  return listed
 }
 
 /** Wohin der Skill vor allem zahlt – UI-Hinweis, keine harte Gate. */

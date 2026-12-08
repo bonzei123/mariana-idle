@@ -3283,7 +3283,7 @@ export const useGameStore = create<Store>((set, get) => ({
     }
 
     const paySource = s.skillPaySource === 'privat' ? 'privat' : 'kasse'
-    const cost = skillPayCost(def.cost, paySource)
+    const cost = skillPayCost(def.cost, paySource, def.tier)
     if (paySource === 'kasse') {
       if (s.vereinKasse < cost) {
         set({

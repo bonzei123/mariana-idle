@@ -4,10 +4,13 @@ import {
   SHADY_UPGRADES,
   SKILL_PAYOUT_LABELS,
   SKILL_PRIVAT_PAY_MULT,
+  SKILL_TIER_COST_GROWTH,
   SKILL_TIER_UNLOCK_AT,
   formatEuro,
+  skillListedCost,
   skillPayCost,
   skillPayoutOf,
+  skillTierCostMult,
   skillTierUnlockAt,
   type ShadyPath,
   type ShadyUpgradeDef,
@@ -339,7 +342,7 @@ export function ShadyTab() {
               const tierNeed = skillTierUnlockAt(up.tier)
               const memberNeed = Math.max(tierNeed, up.unlockAtMitglieder ?? 0)
               const membersOk = progress >= memberNeed
-              const price = skillPayCost(up.cost, skillPaySource)
+              const price = skillPayCost(up.cost, skillPaySource, up.tier)
               const canPay = payPrivat
                 ? privatVermoegen >= price
                 : vereinKasse >= price
@@ -449,7 +452,9 @@ function FocusPanel({
   skillPaySource: 'kasse' | 'privat'
   buyShady: (id: string) => void
 }) {
-  const price = skillPayCost(focus.cost, skillPaySource)
+  const listed = skillListedCost(focus.cost, focus.tier)
+  const tierMult = skillTierCostMult(focus.tier)
+  const price = skillPayCost(focus.cost, skillPaySource, focus.tier)
   const payPrivat = skillPaySource === 'privat'
   const canPay = payPrivat ? privatVermoegen >= price : vereinKasse >= price
   const tierNeed = skillTierUnlockAt(focus.tier)
@@ -475,12 +480,15 @@ function FocusPanel({
           {!membersOk
             ? ` (aktuell ${mitglieder.toLocaleString('de-DE')})`
             : ''}
+          {tierMult > 1
+            ? ` · Preis ×${tierMult} (ab T3 je ×${SKILL_TIER_COST_GROWTH})`
+            : ''}
         </p>
         <p className="mt-1 text-[10px] text-amber-500/80">
           +{focus.shadyPoints} Shady-Punkt{focus.shadyPoints === 1 ? '' : 'e'}
           {!shadyOwned.includes(focus.id)
             ? payPrivat
-              ? ` · Privat getunnelt ×${SKILL_PRIVAT_PAY_MULT} (${formatEuro(focus.cost)} → ${formatEuro(price)})`
+              ? ` · Privat getunnelt ×${SKILL_PRIVAT_PAY_MULT} (${formatEuro(listed)} → ${formatEuro(price)})`
               : ` · Vereinskasse ${formatEuro(price)}`
             : ''}
         </p>
