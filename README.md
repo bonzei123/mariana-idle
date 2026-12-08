@@ -51,7 +51,7 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Prestige mit Start-Boost (Scout/Grow/PR); optionale Sound-Stings
 - Menü: Speichern / Export / Import / Optionen / Prestige / Komplett-Reset (3× Bestätigung)
 - Offline-Nachrechnung mit ausklappbarer Aufschlüsselung (Beiträge/Ausgaben/Privat; Netz-Siphon offline aus, Privat-Zinsen dämpfen bei großem Vermögen)
-- Mid/Late: Holding-Marge skaliert mit CSC-Anzahl; Shady-Punkte boosten €/g in die Vereinskasse; Prüfungsrücklage als Privat-Moneysink
+- Mid/Late: Holding-Marge skaliert mit CSC-Anzahl; Shady-Punkte boosten €/g in die Vereinskasse; Prüfungsrücklage nur vom Monats-Privatgewinn (Bestand sicher)
 - Meilensteine dauerhaft (Peak-Mitglieder); Imperiums-Termine: Vereinsabend, MV, Behördengang, Netzwerktreffen
 - Struktur-Punkte (SP): bürokratische Reife für CSC-Gründung – Satzung tippen, Audit, Monats-Pflege, Notar-Bot, Meilensteine
 - NPC-Rollen-Caps pro CSC; Abpacken/Ausgabe holen bei vollem Lager nach; Anlagen bis Imperiums-Gewächshaus (10k Mitgl.)
