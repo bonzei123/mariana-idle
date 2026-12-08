@@ -416,6 +416,8 @@ interface GameActions {
   /** kandidat = Scout-Trait; ki = teure KI-Leitung ohne Kandidat */
   foundBranch: (mode?: 'kandidat' | 'ki') => void
   hireStrohmann: (cscId: string) => void
+  /** Strohmänner für alle berechtigten CSCs kaufen (so weit Geld reicht) */
+  hireAllStrohmaenner: () => void
   setCscManager: (cscId: string, manager: CscManager, npcId?: string) => void
   dismissNpc: (npcId: string) => void
   assignNpc: (npcId: string, role: NpcRole, cscId?: string) => void
@@ -3580,6 +3582,7 @@ export const useGameStore = create<Store>((set, get) => ({
     const s = get()
     const club = s.cscs.find((c) => c.id === cscId)
     if (!club || club.hasStrohmann) return
+    if (club.manager === 'player') return
     if (s.privatVermoegen < RATES.strohmannCost && s.vereinKasse < RATES.strohmannCost) return
     let privat = s.privatVermoegen
     let kasse = s.vereinKasse
@@ -3590,6 +3593,51 @@ export const useGameStore = create<Store>((set, get) => ({
       vereinKasse: kasse,
       cscs: s.cscs.map((c) => (c.id === cscId ? { ...c, hasStrohmann: true } : c)),
       log: pushLog(s, LOG_TEMPLATES.strohmann(club.name), 'shady'),
+      uiToast: makeToast(`Strohmann: ${club.name}`, 'shady'),
+    })
+  },
+
+  hireAllStrohmaenner: () => {
+    const s = get()
+    if (!hasShady(s, 'strohmann_skill') && !hasShady(s, 'kontovollmacht')) {
+      set({
+        uiToast: makeToast('Strohmann-Netz (Skill) fehlt.', 'warn'),
+      })
+      return
+    }
+    const cost = RATES.strohmannCost
+    let privat = s.privatVermoegen
+    let kasse = s.vereinKasse
+    let bought = 0
+    const cscs = s.cscs.map((c) => {
+      if (c.hasStrohmann || c.manager === 'player') return c
+      if (privat < cost && kasse < cost) return c
+      if (privat >= cost) privat -= cost
+      else kasse -= cost
+      bought += 1
+      return { ...c, hasStrohmann: true }
+    })
+    if (bought === 0) {
+      set({
+        uiToast: makeToast(
+          privat < cost && kasse < cost
+            ? `Zu wenig Geld (${formatEuro(cost)} / Strohmann).`
+            : 'Alle berechtigten CSCs haben schon einen Strohmann.',
+          'warn',
+        ),
+      })
+      return
+    }
+    set({
+      privatVermoegen: privat,
+      vereinKasse: kasse,
+      cscs,
+      log: pushLog(
+        s,
+        `${bought} Strohmänner eingesetzt (−${formatEuro(bought * cost)}).`,
+        'shady',
+      ),
+      uiToast: makeToast(`${bought}× Strohmann gekauft`, 'shady'),
     })
   },
 

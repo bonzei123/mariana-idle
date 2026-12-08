@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react'
 import {
   MAX_MEMBERS_PER_CSC,
   MAX_VEREINE,
@@ -18,6 +19,15 @@ import {
 import { clubCanOperate } from '../../store/vereinLogic'
 import { SectionTitle } from '../SectionTitle'
 
+type ClubFilter = 'all' | 'needs_strohmann' | 'no_lead' | 'active'
+
+function managerLabel(manager: CscManager): string {
+  if (manager === 'player') return 'du'
+  if (manager === 'ki') return 'KI'
+  if (manager === 'loyal') return 'Vorstand'
+  return 'ohne'
+}
+
 export function ExpansionTab() {
   const cscs = useGameStore((s) => s.cscs)
   const npcs = useGameStore((s) => s.npcs)
@@ -28,11 +38,16 @@ export function ExpansionTab() {
   const activeCscId = useGameStore((s) => s.activeCscId)
   const foundBranch = useGameStore((s) => s.foundBranch)
   const hireStrohmann = useGameStore((s) => s.hireStrohmann)
+  const hireAllStrohmaenner = useGameStore((s) => s.hireAllStrohmaenner)
   const setCscManager = useGameStore((s) => s.setCscManager)
   const setActiveCsc = useGameStore((s) => s.setActiveCsc)
   const setTab = useGameStore((s) => s.setTab)
   const rivals = useGameStore((s) => s.rivals)
   const fightRival = useGameStore((s) => s.fightRival)
+
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<ClubFilter>('all')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
 
   const kandidaten = npcs
     .filter((n) => n.role === 'idle' && isVorstandKandidat(n))
@@ -73,6 +88,64 @@ export function ExpansionTab() {
     shadyOwned.includes('strohmann_skill') || shadyOwned.includes('kontovollmacht')
   const kiReady = shadyOwned.includes('lead_ki_core')
 
+  const needsStrohmann = cscs.filter((c) => c.manager !== 'player' && !c.hasStrohmann)
+  const noLead = cscs.filter((c) => !clubCanOperate(c))
+  const withStrohmann = cscs.filter((c) => c.hasStrohmann).length
+  const bulkBudget = privatVermoegen + vereinKasse
+  const bulkAffordable = Math.min(
+    needsStrohmann.length,
+    Math.floor(bulkBudget / RATES.strohmannCost),
+  )
+  const bulkCost = bulkAffordable * RATES.strohmannCost
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return cscs.filter((c) => {
+      if (filter === 'needs_strohmann' && (c.hasStrohmann || c.manager === 'player')) return false
+      if (filter === 'no_lead' && clubCanOperate(c)) return false
+      if (filter === 'active' && c.id !== activeCscId) return false
+      if (!q) return true
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.region.toLowerCase().includes(q) ||
+        c.cityId.toLowerCase().includes(q)
+      )
+    })
+  }, [cscs, filter, query, activeCscId])
+
+  const selected =
+    cscs.find((c) => c.id === (selectedId ?? activeCscId)) ?? filtered[0] ?? cscs[0]
+
+  const assigned = selected
+    ? npcs.find((n) => n.id === selected.managerNpcId)
+    : undefined
+  const operable = selected ? clubCanOperate(selected) : false
+  const localSuitable = selected
+    ? npcs
+        .filter(
+          (n) =>
+            n.role !== 'vorstand' &&
+            isVorstandSuitable(n) &&
+            (n.assignedCscId === selected.id || !n.assignedCscId),
+        )
+        .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))
+    : []
+  const appointCost =
+    selected?.manager === 'player'
+      ? Math.floor(RATES.cscLoyalCost * 0.5)
+      : RATES.cscLoyalCost
+  const canAppoint =
+    !!selected &&
+    (selected.manager === 'player' || selected.manager === 'none') &&
+    localSuitable.length > 0
+
+  const filterBtns: { id: ClubFilter; label: string; count?: number }[] = [
+    { id: 'all', label: 'Alle', count: cscs.length },
+    { id: 'needs_strohmann', label: 'Ohne Strohmann', count: needsStrohmann.length },
+    { id: 'no_lead', label: 'Ohne Leitung', count: noLead.length },
+    { id: 'active', label: 'Fokus' },
+  ]
+
   return (
     <div className="space-y-4">
       <div className="card p-4">
@@ -84,6 +157,9 @@ export function ExpansionTab() {
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-200">
             {cscs.length}/{MAX_VEREINE}
+          </span>
+          <span className="rounded border border-purple-800 px-2 py-1 text-purple-200">
+            Strohmann {withStrohmann}/{cscs.length}
           </span>
           <span className="rounded border border-pink-800 px-2 py-1 text-pink-300">
             Vorstandskandidaten frei: {kandidaten.length}
@@ -141,7 +217,25 @@ export function ExpansionTab() {
             {kandidaten[0].geistig})
           </p>
         )}
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn btn-haze text-xs"
+            disabled={!strohmannReady || bulkAffordable <= 0}
+            onClick={() => hireAllStrohmaenner()}
+            title={
+              !strohmannReady
+                ? 'Skill Strohmann-Netz nötig'
+                : needsStrohmann.length === 0
+                  ? 'Nichts offen'
+                  : `${bulkAffordable} von ${needsStrohmann.length} · ${formatEuro(bulkCost)}`
+            }
+          >
+            Alle Strohmänner
+            {needsStrohmann.length > 0
+              ? ` (${bulkAffordable}/${needsStrohmann.length} · ${formatEuro(bulkCost)})`
+              : ''}
+          </button>
           <button
             type="button"
             className="btn btn-gold text-xs"
@@ -186,142 +280,221 @@ export function ExpansionTab() {
         </div>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-        {cscs.map((c) => {
-          const assigned = npcs.find((n) => n.id === c.managerNpcId)
-          const operable = clubCanOperate(c)
-          const localSuitable = npcs
-            .filter(
-              (n) =>
-                n.role !== 'vorstand' &&
-                isVorstandSuitable(n) &&
-                (n.assignedCscId === c.id || !n.assignedCscId),
-            )
-            .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))
-          const appointCost =
-            c.manager === 'player'
-              ? Math.floor(RATES.cscLoyalCost * 0.5)
-              : RATES.cscLoyalCost
-          const canAppoint =
-            (c.manager === 'player' || c.manager === 'none') && localSuitable.length > 0
-          return (
-            <div
-              key={c.id}
-              className={`card p-3 ${c.id === activeCscId ? 'border-emerald-600/60' : 'border-emerald-900/40'}`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="font-display font-bold text-emerald-100">{c.name}</div>
-                  <div className="text-[10px] text-emerald-600">{c.region}</div>
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.95fr)]">
+        <div className="card flex min-h-0 flex-col p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="CSC suchen…"
+              className="min-w-[10rem] flex-1 rounded border border-emerald-900/50 bg-[#0a1210] px-2.5 py-1.5 text-xs text-emerald-100 outline-none placeholder:text-emerald-700 focus:border-emerald-600"
+            />
+            <span className="text-[10px] text-emerald-600">
+              {filtered.length}/{cscs.length}
+            </span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {filterBtns.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`rounded border px-2 py-1 text-[10px] ${
+                  filter === f.id
+                    ? 'border-emerald-600 bg-emerald-900/40 text-emerald-100'
+                    : 'border-emerald-900/40 text-emerald-400 hover:border-emerald-700'
+                }`}
+                onClick={() => setFilter(f.id)}
+              >
+                {f.label}
+                {f.count != null ? ` · ${f.count}` : ''}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-2 max-h-[min(52vh,28rem)] overflow-y-auto overscroll-contain rounded border border-emerald-950/80">
+            {filtered.length === 0 ? (
+              <p className="p-3 text-xs text-emerald-600">Keine CSCs für diesen Filter.</p>
+            ) : (
+              <ul className="divide-y divide-emerald-950/80">
+                {filtered.map((c) => {
+                  const isSel = selected?.id === c.id
+                  const isFocus = c.id === activeCscId
+                  const locked = !clubCanOperate(c)
+                  return (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(c.id)
+                          setActiveCsc(c.id)
+                        }}
+                        className={`flex w-full items-center gap-2 px-2.5 py-2 text-left text-xs transition ${
+                          isSel
+                            ? 'bg-emerald-900/45 text-emerald-50'
+                            : 'hover:bg-emerald-950/50 text-emerald-200/80'
+                        }`}
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                            locked
+                              ? 'bg-amber-400'
+                              : c.hasStrohmann
+                                ? 'bg-purple-400'
+                                : 'bg-emerald-500'
+                          }`}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="font-display truncate font-bold">{c.name}</span>
+                            {isFocus && (
+                              <span className="shrink-0 text-[9px] uppercase tracking-wide text-lime-300/80">
+                                Fokus
+                              </span>
+                            )}
+                          </span>
+                          <span className="mt-0.5 block truncate text-[10px] text-emerald-500">
+                            {c.region} · {managerLabel(c.manager)}
+                            {c.hasStrohmann ? ' · Strohmann' : ''}
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-mono text-[10px] text-emerald-400/80">
+                          {c.members.toLocaleString('de-DE')}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        {selected && (
+          <div
+            className={`card p-3 ${
+              selected.id === activeCscId ? 'border-emerald-600/60' : 'border-emerald-900/40'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="font-display text-lg font-bold text-emerald-100">
+                  {selected.name}
                 </div>
-                <button
-                  type="button"
-                  className="btn btn-ghost text-[10px] px-2 py-1"
-                  onClick={() => setActiveCsc(c.id)}
-                >
-                  Fokus
-                </button>
+                <div className="text-[10px] text-emerald-600">{selected.region}</div>
               </div>
-              <div className="mt-2 text-xs text-emerald-200/70">
-                Mitglieder: {c.members.toLocaleString('de-DE')}/{MAX_MEMBERS_PER_CSC} · NPCs{' '}
-                {
-                  npcs.filter(
-                    (n) => n.role !== 'vorstand' && n.assignedCscId === c.id,
-                  ).length
-                }
-                /{staffSlotsForMembers(c.members, rosterSkillExtraSlots(shadyOwned))}
-                {c.manager === 'loyal' || c.manager === 'ki'
-                  ? ' · Vorstand managt'
-                  : ''}
-              </div>
-              <div className="mt-1 space-y-0.5 text-xs">
-                {c.manager === 'player' && (
-                  <div className="text-emerald-300">
-                    Leitung: du. Vorstand lohnt: mehr passives Wachstum, Auto-Personal,
-                    Siphon (hohe Linientreue), +Vertrauen/Mon – du tippst Akquise trotzdem.
-                  </div>
-                )}
-                {c.hasStrohmann && <div className="text-purple-300">Strohmann aktiv</div>}
-                {c.manager === 'loyal' && assigned && (
-                  <div className="text-pink-300">
-                    Vorstand: {assigned.name} (L{assigned.linientreue}/I{assigned.geistig})
-                  </div>
-                )}
-                {c.manager === 'ki' && <div className="text-sky-300">KI-Agent</div>}
-                {c.manager === 'none' && (
-                  <div className="text-amber-300">Ohne Leitung – kein Wachstum</div>
-                )}
-                {operable && c.manager !== 'player' && (
-                  <div className="text-emerald-500">Operativ</div>
-                )}
-              </div>
-
-              {canAppoint && (
-                <button
-                  type="button"
-                  className="btn btn-primary mt-3 w-full text-xs"
-                  disabled={
-                    privatVermoegen < appointCost && vereinKasse + 8_000 < appointCost
-                  }
-                  onClick={() => setCscManager(c.id, 'loyal', localSuitable[0].id)}
-                  title={`${localSuitable[0].name} (L${localSuitable[0].linientreue})`}
-                >
-                  Vorstand: {localSuitable[0].name} ({formatEuro(appointCost)})
-                </button>
+              <button
+                type="button"
+                className="btn btn-ghost text-[10px] px-2 py-1"
+                onClick={() => setActiveCsc(selected.id)}
+              >
+                Fokus
+              </button>
+            </div>
+            <div className="mt-2 text-xs text-emerald-200/70">
+              Mitglieder: {selected.members.toLocaleString('de-DE')}/{MAX_MEMBERS_PER_CSC} · NPCs{' '}
+              {
+                npcs.filter(
+                  (n) => n.role !== 'vorstand' && n.assignedCscId === selected.id,
+                ).length
+              }
+              /{staffSlotsForMembers(selected.members, rosterSkillExtraSlots(shadyOwned))}
+              {selected.manager === 'loyal' || selected.manager === 'ki'
+                ? ' · Vorstand managt'
+                : ''}
+            </div>
+            <div className="mt-1 space-y-0.5 text-xs">
+              {selected.manager === 'player' && (
+                <div className="text-emerald-300">
+                  Leitung: du. Vorstand lohnt: mehr passives Wachstum, Auto-Personal,
+                  Siphon (hohe Linientreue), +Vertrauen/Mon – du tippst Akquise trotzdem.
+                </div>
               )}
-              {(c.manager === 'player' || c.manager === 'none') &&
-                localSuitable.length === 0 && (
-                  <p className="mt-2 text-[10px] text-amber-200/80">
-                    Kein geeigneter NPC (Linientreue ≥ {RATES.vorstandMinLinientreue} oder
-                    Kandidat). Scouting → Personal.
-                  </p>
-                )}
-
-              {c.manager === 'loyal' && (
-                <button
-                  type="button"
-                  className="btn btn-ghost mt-2 w-full text-xs"
-                  onClick={() =>
-                    setCscManager(
-                      c.id,
-                      c.id === 'csc-starter' ? ('player' as CscManager) : ('none' as CscManager),
-                    )
-                  }
-                >
-                  {c.id === 'csc-starter' ? 'Leitung selbst übernehmen' : 'Vorstand ablösen'}
-                </button>
+              {selected.hasStrohmann && <div className="text-purple-300">Strohmann aktiv</div>}
+              {selected.manager === 'loyal' && assigned && (
+                <div className="text-pink-300">
+                  Vorstand: {assigned.name} (L{assigned.linientreue}/I{assigned.geistig})
+                </div>
               )}
-
-              {c.manager !== 'player' && !c.hasStrohmann && (
-                <button
-                  type="button"
-                  className="btn btn-haze mt-3 w-full text-xs"
-                  disabled={
-                    !strohmannReady ||
-                    (privatVermoegen < RATES.strohmannCost && vereinKasse < RATES.strohmannCost)
-                  }
-                  onClick={() => hireStrohmann(c.id)}
-                >
-                  Strohmann ({formatEuro(RATES.strohmannCost)})
-                </button>
+              {selected.manager === 'ki' && <div className="text-sky-300">KI-Agent</div>}
+              {selected.manager === 'none' && (
+                <div className="text-amber-300">Ohne Leitung – kein Wachstum</div>
               )}
-
-              {c.manager !== 'loyal' && kiReady && (
-                <button
-                  type="button"
-                  className="btn btn-haze mt-2 w-full text-xs"
-                  disabled={
-                    c.manager === 'ki' ||
-                    (privatVermoegen < RATES.cscKiCost && vereinKasse < RATES.cscKiCost)
-                  }
-                  onClick={() => setCscManager(c.id, 'ki' as CscManager)}
-                >
-                  KI-Fallback ({formatEuro(RATES.cscKiCost)})
-                </button>
+              {operable && selected.manager !== 'player' && (
+                <div className="text-emerald-500">Operativ</div>
               )}
             </div>
-          )
-        })}
+
+            {canAppoint && (
+              <button
+                type="button"
+                className="btn btn-primary mt-3 w-full text-xs"
+                disabled={
+                  privatVermoegen < appointCost && vereinKasse + 8_000 < appointCost
+                }
+                onClick={() => setCscManager(selected.id, 'loyal', localSuitable[0].id)}
+                title={`${localSuitable[0].name} (L${localSuitable[0].linientreue})`}
+              >
+                Vorstand: {localSuitable[0].name} ({formatEuro(appointCost)})
+              </button>
+            )}
+            {(selected.manager === 'player' || selected.manager === 'none') &&
+              localSuitable.length === 0 && (
+                <p className="mt-2 text-[10px] text-amber-200/80">
+                  Kein geeigneter NPC (Linientreue ≥ {RATES.vorstandMinLinientreue} oder
+                  Kandidat). Scouting → Personal.
+                </p>
+              )}
+
+            {selected.manager === 'loyal' && (
+              <button
+                type="button"
+                className="btn btn-ghost mt-2 w-full text-xs"
+                onClick={() =>
+                  setCscManager(
+                    selected.id,
+                    selected.id === 'csc-starter'
+                      ? ('player' as CscManager)
+                      : ('none' as CscManager),
+                  )
+                }
+              >
+                {selected.id === 'csc-starter'
+                  ? 'Leitung selbst übernehmen'
+                  : 'Vorstand ablösen'}
+              </button>
+            )}
+
+            {selected.manager !== 'player' && !selected.hasStrohmann && (
+              <button
+                type="button"
+                className="btn btn-haze mt-3 w-full text-xs"
+                disabled={
+                  !strohmannReady ||
+                  (privatVermoegen < RATES.strohmannCost &&
+                    vereinKasse < RATES.strohmannCost)
+                }
+                onClick={() => hireStrohmann(selected.id)}
+              >
+                Strohmann ({formatEuro(RATES.strohmannCost)})
+              </button>
+            )}
+
+            {selected.manager !== 'loyal' && kiReady && (
+              <button
+                type="button"
+                className="btn btn-haze mt-2 w-full text-xs"
+                disabled={
+                  selected.manager === 'ki' ||
+                  (privatVermoegen < RATES.cscKiCost && vereinKasse < RATES.cscKiCost)
+                }
+                onClick={() => setCscManager(selected.id, 'ki' as CscManager)}
+              >
+                KI-Fallback ({formatEuro(RATES.cscKiCost)})
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )
