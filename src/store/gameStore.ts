@@ -2325,18 +2325,21 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     if (growth > 0.5) privatLines.push({ label: 'Malta-Vault-Zinsen', amount: growth })
   }
 
-  // Mid/Late-Moneysink: „Betriebsprüfungs-Rücklage“ (Privat, satirisch unvermeidbar)
+  // Mid/Late-Moneysink: nur vom Monatsgewinn — Bestand bleibt unangetastet
   {
+    const monthPrivatGain = Math.max(0, s.privatVermoegen - privatBefore)
     let audit = privatAuditSink(s.privatVermoegen)
-    if (offlineDamp) audit *= Math.max(0.15, skimMult)
-    if (audit >= 1) {
-      s.privatVermoegen = Math.max(0, s.privatVermoegen - audit)
+    if (offlineDamp) audit *= Math.max(0.1, skimMult)
+    // Nie mehr als Anteil am Gewinn; bei 0 Gewinn → 0 Rücklage (kein Substanzfraß)
+    audit = Math.min(audit, monthPrivatGain * RATES.privatAuditMaxShareOfGain)
+    if (audit >= 1 && monthPrivatGain > 0) {
+      s.privatVermoegen = Math.max(privatBefore, s.privatVermoegen - audit)
       privatLines.push({ label: 'Betriebsprüfungs-Rücklage', amount: -audit })
-      calcNotes.push('Prüfungsrücklage vom Privatvermögen (Mid/Late-Sink)')
+      calcNotes.push('Prüfungsrücklage nur vom Monats-Privatgewinn (Bestand sicher)')
       if (!offlineDamp) {
         s.log = pushLog(
           s,
-          `Betriebsprüfungs-Rücklage: −${formatEuro(audit)} Privat (Berater: „unverzichtbar“).`,
+          `Betriebsprüfungs-Rücklage: −${formatEuro(audit)} vom Monatsgewinn (Bestand bleibt).`,
           'money',
         )
       }

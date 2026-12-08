@@ -121,8 +121,8 @@ export function ShadyTab() {
         <p className="mt-2 text-[11px] text-emerald-200/60">
           Shady {shadyLevel}: Ausgabe +{(shadyLevel * 100).toFixed(0)} % €/g in die{' '}
           <span className="text-emerald-300">Vereinskasse</span>. Privat-Holding braucht ein CSC-Netz –
-          ein Mega-Club allein lässt die GmbH hungern. Ab ~120k Privat greift die
-          Prüfungsrücklage.
+          ein Mega-Club allein lässt die GmbH hungern. Ab ~250k Privat kann die
+          Prüfungsrücklage einen Teil vom Monatsgewinn abzweigen — nie den Bestand.
         </p>
 
         <div className="mt-3 rounded-xl border border-emerald-900/50 bg-[#07110c] p-3">

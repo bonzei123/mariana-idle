@@ -196,13 +196,15 @@ export const RATES = {
    */
   shadyLevelEuroPerGPct: 0.01,
   /**
-   * Mid/Late-Moneysink: „Betriebsprüfungs-Rücklage“ vom Privatvermögen.
-   * Frühes Spiel unter StartAt unberührt.
+   * Mid/Late-Moneysink: „Betriebsprüfungs-Rücklage“ nur vom Monats-Privatgewinn
+   * (nie Substanz/Bestand). Frühes Spiel unter StartAt unberührt.
    */
-  privatAuditStartAt: 120_000,
-  privatAuditBaseRate: 0.0016,
-  privatAuditPerMillion: 0.0007,
-  privatAuditCapRate: 0.011,
+  privatAuditStartAt: 250_000,
+  privatAuditBaseRate: 0.0008,
+  privatAuditPerMillion: 0.00025,
+  privatAuditCapRate: 0.004,
+  /** Anteil des Monatsgewinns, den die Rücklage max. abzweigen darf */
+  privatAuditMaxShareOfGain: 0.28,
   /** Privat-%-Zinsen: weich, Softcap gegen Overnight-Explosion */
   offshoreGrowthRate: 0.008,
   maltaVaultGrowthRate: 0.005,
@@ -1038,7 +1040,11 @@ export const SKILL_PAYOUT_LABELS: Record<SkillPayout, string> = {
   hybrid: '→ Verein & Privat',
 }
 
-/** Monatliche Prüfungs-Rücklage (Privat-Moneysink). 0 unter StartAt. */
+/**
+ * Monatliche Prüfungs-Rücklage (Zielgröße vor Gain-Cap).
+ * 0 unter StartAt. Wirklich abgezogen wird in settleMonth nur
+ * min(dies, Monatsgewinn × privatAuditMaxShareOfGain) — nie unter Monats-Start.
+ */
 export function privatAuditSink(privat: number): number {
   if (privat < RATES.privatAuditStartAt) return 0
   const millions = Math.max(0, privat / 1_000_000)
