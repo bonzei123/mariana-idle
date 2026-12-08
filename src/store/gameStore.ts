@@ -791,14 +791,14 @@ function resolveAkquiseHit(
   const room = MAX_MEMBERS_PER_CSC - club.members
   const cscN = s.cscs.length
   const fiveChance = akquiseFiveChance(s.shadyOwned, cscN)
-  const critSize = akquiseCriticalSize(cscN)
+  const critSize = akquiseCriticalSize(cscN, s.shadyOwned)
   let n: number
   let critical = false
   if (fiveChance > 0 && Math.random() < fiveChance) {
     n = Math.min(room, critSize)
     critical = n >= Math.min(5, critSize)
   } else {
-    const { min, max } = akquiseMemberRange(cscN, s.finanzhaiLevel)
+    const { min, max } = akquiseMemberRange(cscN, s.finanzhaiLevel, s.shadyOwned)
     n = Math.min(room, min + Math.floor(Math.random() * (max - min + 1)))
   }
   if (n <= 0) return null
@@ -806,9 +806,9 @@ function resolveAkquiseHit(
   return { clubId: club.id, clubName: club.name, n, token, critical }
 }
 
-/** Mehrere Hits über offene Clubs (größeres Empire = mehr parallele Akquise). */
+/** Mehrere Hits nur mit Skill „Flächendeckende Akquise“. */
 function resolveAkquiseWave(s: GameState): AkquiseHit[] {
-  const want = akquiseHitCount(s.cscs.length)
+  const want = akquiseHitCount(s.cscs.length, s.shadyOwned)
   const hits: AkquiseHit[] = []
   const used = new Set<string>()
   for (let i = 0; i < want; i++) {

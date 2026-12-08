@@ -215,12 +215,8 @@ export const RATES = {
   branchFoundCost: 12_000,
   /** SP-Kosten für neuen CSC (mit Vorstandskandidat) */
   branchStrukturCost: 8,
-  /**
-   * KI-Gründung ohne Kandidat: teuer, skaliert mit bestehendem Empire.
-   * Basis × 1,28^(CSC−1), plus SP und StA-Schub.
-   */
-  branchFoundCostKi: 280_000,
-  branchFoundCostKiScale: 1.28,
+  /** KI-Gründung ohne Kandidat: ~1 Mio. Vereinskasse + SP + StA. */
+  branchFoundCostKi: 1_000_000,
   branchStrukturCostKi: 12,
   branchFoundKiVerdacht: 5.5,
   /** Manuell Satzung: +SP */
@@ -675,10 +671,14 @@ export const MILESTONE_ACTIONS = {
   },
 } as const
 
-/** KI-Gründungskosten (Vereinskasse), skaliert mit bestehender CSC-Anzahl. */
-export function branchFoundKiCost(cscCount: number): number {
-  const n = Math.max(1, Math.floor(cscCount))
-  return Math.floor(RATES.branchFoundCostKi * Math.pow(RATES.branchFoundCostKiScale, n - 1))
+/** KI-Gründungskosten (Vereinskasse) – fest ~1 Mio. */
+export function branchFoundKiCost(_cscCount?: number): number {
+  return RATES.branchFoundCostKi
+}
+
+/** End-Tier Akquise: Empire-Wellen (Multi-Club / große Hits). */
+export function hasAkquiseEmpireWave(shadyOwned: string[]): boolean {
+  return shadyOwned.includes('aq_imperium_welle')
 }
 
 /** Peak-Mitglieder für dauerhafte Freischaltungen (Tabs, Skill-Tiers, Meilensteine). */
@@ -2167,6 +2167,19 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     branch: 0,
     unlockAtMitglieder: 4000,
   },
+  {
+    id: 'aq_imperium_welle',
+    path: 'h',
+    name: 'Flächendeckende Akquise',
+    description:
+      'Empire-Welle: mehrere CSCs gleichzeitig, deutlich mehr Beitritte pro Impuls – skaliert mit Club-Anzahl. Ohne diesen Skill bleibt Akquise bei 1–2 Mitgl. pro Klick.',
+    cost: 2_400_000,
+    requires: ['aq_mariana_funnel'],
+    shadyPoints: 6,
+    tier: 5,
+    branch: 0,
+    unlockAtMitglieder: 5000,
+  },
 ]
 
 export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string; color: string }> = {
@@ -2180,7 +2193,7 @@ export const SHADY_PATH_LABELS: Record<ShadyPath, { title: string; short: string
   h: { title: 'Akquise-Funnel', short: 'Akquise', color: '#fdba74' },
 }
 
-/** Akquise-Cooldown-Multiplikator (Skills + Empire etwas schneller). */
+/** Akquise-Cooldown-Multiplikator (Skills; Empire-CD nur mit Flächendeckend). */
 export function akquiseCooldownMult(shadyOwned: string[], cscCount = 1): number {
   let m = 1
   if (shadyOwned.includes('click_desk')) m *= 0.75
@@ -2189,8 +2202,10 @@ export function akquiseCooldownMult(shadyOwned: string[], cscCount = 1): number 
   if (shadyOwned.includes('aq_schnell')) m *= 0.85
   if (shadyOwned.includes('aq_cd3')) m *= 0.82
   if (shadyOwned.includes('aq_mariana_funnel')) m *= 0.9
-  const extra = Math.max(0, Math.floor(cscCount) - 1)
-  m *= Math.max(0.65, 1 - extra * RATES.akquiseCooldownPerExtraCsc)
+  if (hasAkquiseEmpireWave(shadyOwned)) {
+    const extra = Math.max(0, Math.floor(cscCount) - 1)
+    m *= Math.max(0.65, 1 - extra * RATES.akquiseCooldownPerExtraCsc)
+  }
   return Math.max(0.28, m)
 }
 
@@ -2204,22 +2219,26 @@ export function akquiseTokenMult(shadyOwned: string[]): number {
   return m
 }
 
-/** Chance auf großen Akquise-Hit (Skill + Empire). */
+/** Chance auf großen Akquise-Hit (Skill; Empire-Bonus nur mit Flächendeckend). */
 export function akquiseFiveChance(shadyOwned: string[], cscCount = 1): number {
   let c = 0
   if (shadyOwned.includes('aq_fuenfer')) c += 0.12
   if (shadyOwned.includes('aq_fuenfer2')) c += 0.18
   if (shadyOwned.includes('aq_mariana_funnel')) c += 0.08
-  c += Math.max(0, Math.floor(cscCount) - 1) * RATES.akquiseFivePerExtraCsc
+  if (hasAkquiseEmpireWave(shadyOwned)) {
+    c += Math.max(0, Math.floor(cscCount) - 1) * RATES.akquiseFivePerExtraCsc
+  }
   return Math.min(RATES.akquiseFiveChanceCap, c)
 }
 
-/** Mitglieder-Spanne pro Akquise-Hit (wächst mit CSCs). */
+/** Mitglieder-Spanne pro Hit – Empire-Bonus nur mit Flächendeckend. */
 export function akquiseMemberRange(
   cscCount: number,
   finanzhaiLevel: number,
+  shadyOwned: string[] = [],
 ): { min: number; max: number } {
-  const extra = Math.max(0, Math.floor(cscCount) - 1)
+  const empire = hasAkquiseEmpireWave(shadyOwned)
+  const extra = empire ? Math.max(0, Math.floor(cscCount) - 1) : 0
   const bonus = Math.floor(extra * RATES.akquiseMembersPerExtraCsc)
   const min = RATES.clickMitgliederMin + Math.floor(bonus / 2)
   const max =
@@ -2227,13 +2246,15 @@ export function akquiseMemberRange(
   return { min: Math.max(1, min), max: Math.max(min, max) }
 }
 
-/** Größe des „Kritischen“ Hits (Basis 5, wächst langsam mit Empire). */
-export function akquiseCriticalSize(cscCount: number): number {
+/** Kritischer Hit: Basis 5; wächst nur mit Flächendeckend. */
+export function akquiseCriticalSize(cscCount: number, shadyOwned: string[] = []): number {
+  if (!hasAkquiseEmpireWave(shadyOwned)) return 5
   return Math.min(12, 5 + Math.floor(Math.max(0, Math.floor(cscCount) - 1) / 3))
 }
 
-/** Wie viele Clubs ein Akquise-Impuls gleichzeitig füttert. */
-export function akquiseHitCount(cscCount: number): number {
+/** Multi-Club-Hits nur mit Flächendeckend; sonst immer 1. */
+export function akquiseHitCount(cscCount: number, shadyOwned: string[] = []): number {
+  if (!hasAkquiseEmpireWave(shadyOwned)) return 1
   return 1 + Math.floor(Math.max(0, Math.floor(cscCount) - 1) / RATES.akquiseHitEveryNCscs)
 }
 
