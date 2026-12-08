@@ -46,7 +46,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   {
     id: 'kilo_lager',
     title: 'Kilokeller Deluxe',
-    description: 'Mindestens 1 kg Gesamtbestand (Roh + getrimmt).',
+    description: 'Mindestens 1 kg Gesamtbestand (Roh + abgepackt).',
     category: 'lager',
     check: (s) => s.lagerGram >= 1_000,
   },
@@ -290,8 +290,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'trimmed_ready',
-    title: 'Cure-Puffer voll',
-    description: 'Mindestens 2 kg getrimmt bereit zur Ausgabe.',
+    title: 'Abpack-Puffer voll',
+    description: 'Mindestens 2 kg abgepackt bereit zur Ausgabe.',
     category: 'misc',
     check: (s) => s.trimmedBuffer >= 2_000,
   },

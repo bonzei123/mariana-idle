@@ -16,7 +16,7 @@ export interface NpcRoleDef {
   minLinientreue?: number
   /**
    * Max. NPCs dieser Rolle **pro CSC** (nicht global).
-   * Sonst blockieren 10 Cure-Slots das ganze Imperium.
+   * Sonst blockieren 10 Abpacken-Slots das ganze Imperium.
    */
   maxSlots: number
   /** @deprecated Immer 0 – NPCs sind Ehrenamt */
@@ -46,10 +46,10 @@ export const NPC_ROLES: NpcRoleDef[] = [
   },
   {
     id: 'ernte',
-    label: 'Cure / Trimm',
-    shortLabel: 'Cure',
+    label: 'Abpacken',
+    shortLabel: 'Packen',
     description:
-      'Körperlich + Intelligenz: Roh → getrimmt. Das ist Curen, nicht das Abernten der Pflanzen. Pro Club begrenzt.',
+      'Körperlich + Intelligenz: Roh → abgepackt. Das ist Abpacken, nicht das Abernten der Pflanzen. Pro Club begrenzt.',
     primary: ['koerperlich', 'geistig'],
     maxSlots: 8,
     wageMult: 0,

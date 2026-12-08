@@ -61,7 +61,7 @@ export function AnbauTab() {
         <SectionTitle
           as="h2"
           title="Anbau · Gesamtverein"
-          help={`Grower/Anbau-NPCs lassen Pflanzen reifen und ernten automatisch → Roh-Vorrat. Curen macht der Cure/Trimm-Posten. Hallen skalieren den Ertrag. Zu teuer? Halle abmieten — Miete stoppt, Neu-Anmieten nach ${(ROOM_RELINQUISH_COOLDOWN_MS / 60_000).toFixed(0)} Min. zum Freischalt-Preis.`}
+          help={`Grower/Anbau-NPCs lassen Pflanzen reifen und ernten automatisch → Roh-Vorrat. Abpacken macht der Abpacken-Posten. Hallen skalieren den Ertrag. Zu teuer? Halle abmieten — Miete stoppt, Neu-Anmieten nach ${(ROOM_RELINQUISH_COOLDOWN_MS / 60_000).toFixed(0)} Min. zum Freischalt-Preis.`}
         />
         <div className="mt-2 flex flex-wrap gap-2 text-[11px] text-emerald-400/80">
           <span>
@@ -76,8 +76,8 @@ export function AnbauTab() {
             {autoHarvest
               ? rawWaiting
                 ? hasTrimCrew
-                  ? 'Auto-Ernte wartet – erst curen, Regale voll'
-                  : 'Auto-Ernte wartet – Cure-Crew fehlt, Regale voll'
+                  ? 'Auto-Ernte wartet – erst abpacken, Regale voll'
+                  : 'Auto-Ernte wartet – Abpacken-Crew fehlt, Regale voll'
                 : 'Auto-Ernte aktiv'
               : 'Manuelle Ernte nötig'}
           </span>
@@ -203,7 +203,7 @@ export function AnbauTab() {
                           <span>
                             {room.progress >= 1
                               ? rawWaiting
-                                ? 'reif · wartet auf Cure'
+                                ? 'reif · wartet auf Abpacken'
                                 : 'reif'
                               : `${(room.progress * 100).toFixed(0)}%`}
                           </span>

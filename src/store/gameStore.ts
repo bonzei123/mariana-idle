@@ -1394,7 +1394,7 @@ function simulateOffline(state: GameState, elapsedMs: number): GameState {
   }
   if (cannabisDelta > 200) {
     notes.push(
-      'Ernte offline gedämpft – ohne Cure-Crew warten die Regale auf Personal',
+      'Ernte offline gedämpft – ohne Abpacken-Crew warten die Regale auf Personal',
     )
   }
   if (clubDeltas.some((c) => c.membersDelta > 0)) notes.push('CSCs haben passiv Mitglieder gewonnen')
@@ -1452,8 +1452,8 @@ function completePipelineJob(s: GameState, now: number): GameState {
       cannabisVorrat: Math.max(0, s.cannabisVorrat),
       trimmedBuffer: s.trimmedBuffer + job.grams,
       pipelineJob: null,
-      log: pushLog(s, `Cure fertig: ${job.grams.toFixed(0)} g getrimmt.`, 'info'),
-      ...withToast(s, `Cure fertig · ${job.grams.toFixed(0)} g`, 'info'),
+      log: pushLog(s, `Abpacken fertig: ${job.grams.toFixed(0)} g bereit.`, 'info'),
+      ...withToast(s, `Abpacken fertig · ${job.grams.toFixed(0)} g`, 'info'),
     }
   }
   const sale = job.grams * saleEuroPerGram(s)
@@ -3023,15 +3023,15 @@ export const useGameStore = create<Store>((set, get) => ({
       set({
         uiToast: makeToast(
           cur.pipelineJob.kind === 'cure'
-            ? 'Cure läuft noch – eine Station gleichzeitig.'
-            : 'Ausgabe-Schicht läuft – erst fertig, dann curen.',
+            ? 'Abpacken läuft noch – eine Station gleichzeitig.'
+            : 'Ausgabe-Schicht läuft – erst fertig, dann abpacken.',
           'warn',
         ),
       })
       return
     }
     if (cur.cannabisVorrat < 1) {
-      set({ uiToast: makeToast('Kein Roh-Vorrat zum Curen.', 'warn') })
+      set({ uiToast: makeToast('Kein Roh-Vorrat zum Abpacken.', 'warn') })
       return
     }
     const ernteNpcs = cur.npcs.filter((n) => n.role === 'ernte')
@@ -3055,10 +3055,10 @@ export const useGameStore = create<Store>((set, get) => ({
       },
       log: pushLog(
         cur,
-        `Cure angesetzt: ${amount.toFixed(0)} g · ${(duration / 1000).toFixed(0)}s Station.`,
+        `Abpacken angesetzt: ${amount.toFixed(0)} g · ${(duration / 1000).toFixed(0)}s Station.`,
         'info',
       ),
-      uiToast: makeToast(`Cure läuft · ${amount.toFixed(0)} g`, 'info'),
+      uiToast: makeToast(`Abpacken läuft · ${amount.toFixed(0)} g`, 'info'),
     })
   },
 
@@ -3073,14 +3073,14 @@ export const useGameStore = create<Store>((set, get) => ({
         uiToast: makeToast(
           cur.pipelineJob.kind === 'dispense'
             ? 'Ausgabe läuft noch – eine Station gleichzeitig.'
-            : 'Cure läuft – erst fertig, dann ausgeben.',
+            : 'Abpacken läuft – erst fertig, dann ausgeben.',
           'warn',
         ),
       })
       return
     }
     if (cur.trimmedBuffer < 1) {
-      set({ uiToast: makeToast('Kein getrimmter Vorrat – erst curen.', 'warn') })
+      set({ uiToast: makeToast('Kein abgepackter Vorrat – erst abpacken.', 'warn') })
       return
     }
     const ausgabeNpcs = cur.npcs.filter((n) => n.role === 'ausgabe')

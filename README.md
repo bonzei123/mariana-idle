@@ -44,7 +44,7 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Ziel: **1 Mrd. € Privatvermögen**
 - **Gesamtverein** = Zentrale (Skills global); Start mit **1 CSC**
 - Weitere CSCs nur mit seltenem Trait **Vorstandskandidat**
-- Manuelle Pipeline früh: Ernten, Curen, Ausgeben – Auto erst mit Personal
+- Manuelle Pipeline früh: Ernten, Abpacken, Ausgeben – Auto erst mit Personal
 - Mitglieder-Akquise-Klick + PR im Zentrale-Tab
 - Stammtisch-Flavor als Toast; Krisen modal; Rivalen-Events entscheidbar
 - Monatsreport, Tutorial bis CSC #2, Aktenordner-Lore, Scout-Historie
@@ -54,12 +54,12 @@ Der Container baut die App intern und serviert sie mit nginx auf Port **4200**. 
 - Mid/Late: Holding-Marge skaliert mit CSC-Anzahl; Shady-Punkte boosten €/g in die Vereinskasse; Prüfungsrücklage als Privat-Moneysink
 - Meilensteine dauerhaft (Peak-Mitglieder); Imperiums-Termine: Vereinsabend, MV, Behördengang, Netzwerktreffen
 - Struktur-Punkte (SP): bürokratische Reife für CSC-Gründung – Satzung tippen, Audit, Monats-Pflege, Notar-Bot, Meilensteine
-- NPC-Rollen-Caps pro CSC; Cure/Ausgabe holen bei vollem Lager nach; Anlagen bis Imperiums-Gewächshaus (10k Mitgl.)
+- NPC-Rollen-Caps pro CSC; Abpacken/Ausgabe holen bei vollem Lager nach; Anlagen bis Imperiums-Gewächshaus (10k Mitgl.)
 - Lager-/Roh-Grenzen und Kellerdruck skalieren mit CSC-Anzahl
 - Skilltree: GmbH, Büro, Cover, Malta, Leadership, Produktion, Cluster, **Akquise**
 - Skill-Tiers nach Mitgliederzahl (~1000er); Manuell-Scout Tier 0, Passiv ab 1000 Mitgl.
 - CSC-Expansion ab 500 Mitgl.; Hallen skalieren, Keller wird bei großem Imperium eng
-- NPCs/Staff skalieren Grow, Trimm und Ausgabe spürbar; Hallen & Sorten lohnen sich
+- NPCs/Staff skalieren Grow, Abpacken und Ausgabe spürbar; Hallen & Sorten lohnen sich
 - Siphon mit Kassen-Reserve (Verein kann große Upgrades ansparen)
 - Schwarzmarkt, Krisen, Auto-Save, Prestige
 

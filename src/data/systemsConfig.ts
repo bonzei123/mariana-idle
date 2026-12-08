@@ -110,7 +110,7 @@ export const BLACKBOX_RATES = {
   reactivationCost: 25_000,
 } as const
 
-/** Schwarzmarkt (Veredeln): Ware. Compliance/Quittung sitzen in der Zentrale. */
+/** Schwarzmarkt (Abpacken & Ausgabe): Ware. Compliance/Quittung sitzen in der Zentrale. */
 export const STREET_SALE = {
   /** € Privat pro Gramm */
   euroPerGram: 11,
@@ -168,7 +168,7 @@ export const TUTORIAL_TIPS = [
   },
   {
     id: 'tip_grow',
-    text: 'Anbau ab 25 Mitgl.: Pflanzen reifen, Ernte → Roh. Veredeln curen und gibt aus.',
+    text: 'Anbau ab 25 Mitgl.: Pflanzen reifen, Ernte → Roh. Abpacken & Ausgabe: abpacken und ausgeben.',
   },
   {
     id: 'tip_skills',

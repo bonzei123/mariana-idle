@@ -49,7 +49,7 @@ export function computeTabAlerts(s: AlertState): Partial<Record<TabId, true>> {
     if (harvestReady) out.anbau = true
   }
 
-  // Veredeln: Cure oder Ausgabe bereit
+  // Abpacken & Ausgabe: Station bereit
   if (tabUnlocked('ernte', progress)) {
     const busy = !!s.pipelineJob
     if ((s.cannabisVorrat >= 1 && !busy) || (s.trimmedBuffer >= 1 && !busy)) {

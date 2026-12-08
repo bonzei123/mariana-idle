@@ -38,18 +38,18 @@ export function ErnteTab() {
     return () => clearInterval(id)
   }, [pipelineJob])
 
-  const ernteNpcs = npcs.filter((n) => n.role === 'ernte')
+  const packNpcs = npcs.filter((n) => n.role === 'ernte')
   const ausgabeNpcs = npcs.filter((n) => n.role === 'ausgabe')
-  const ernteStat =
-    ernteNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
-    Math.max(1, ernteNpcs.length)
+  const packStat =
+    packNpcs.reduce((a, n) => a + (n.koerperlich * 0.6 + n.geistig * 0.4), 0) /
+    Math.max(1, packNpcs.length)
 
-  const hasTrimCrew = ernteNpcs.length > 0 || staff.ernter > 0
+  const hasPackCrew = packNpcs.length > 0 || staff.ernter > 0
   const hasDistCrew = ausgabeNpcs.length > 0 || staff.ausgabe > 0
   const trimCap = computeTrimBatch({
     shadyOwned,
     staffErnter: staff.ernter,
-    ernteNpcs,
+    ernteNpcs: packNpcs,
   })
   const distCap = computeDistBatch({
     shadyOwned,
@@ -83,14 +83,14 @@ export function ErnteTab() {
       <div className="card p-4">
         <SectionTitle
           as="h2"
-          title="Veredeln"
-          help="Pipeline: Roh → Cure → Ausgabe. Volle Regale: Cure und Ausgabe ziehen mehrere Schichten nach; ohne Platz wartet die Ernte. StA-Tools liegen in der Zentrale."
+          title="Abpacken & Ausgabe"
+          help="Pipeline: Roh → Abpacken → Ausgabe an Mitglieder. Volle Regale: Abpacken und Ausgabe ziehen mehrere Schichten nach; ohne Platz wartet die Ernte. StA-Tools liegen in der Zentrale."
         />
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Metric label="Roh-Vorrat" value={formatGrams(cannabisVorrat)} />
-        <Metric label="Getrimmt (Puffer)" value={formatGrams(trimmedBuffer)} />
+        <Metric label="Abgepackt" value={formatGrams(trimmedBuffer)} />
         <Metric label="Vereinskasse" value={`${vereinKasse.toFixed(0)} €`} />
       </div>
 
@@ -102,7 +102,7 @@ export function ErnteTab() {
         {stationBusy && (
           <p className="mt-2 text-[11px] text-lime-200/80">
             Aktiv:{' '}
-            {job!.kind === 'cure' ? 'Cure-Regale' : 'Ausgabe-Schalter'} ·{' '}
+            {job!.kind === 'cure' ? 'Abpack-Tisch' : 'Ausgabe-Schalter'} ·{' '}
             {job!.grams.toFixed(0)} g · noch {jobLeft.toFixed(1)}s
           </p>
         )}
@@ -111,14 +111,14 @@ export function ErnteTab() {
             tone="cure"
             title={
               job?.kind === 'cure'
-                ? `Curen ${jobLeft.toFixed(1)}s`
+                ? `Abpacken ${jobLeft.toFixed(1)}s`
                 : stationBusy
                   ? 'Wartet auf Station'
-                  : 'Cure ansetzen'
+                  : 'Abpacken starten'
             }
             subtitle={
               job?.kind === 'cure'
-                ? `${job.grams.toFixed(0)} g in den Regalen`
+                ? `${job.grams.toFixed(0)} g am Tisch`
                 : cannabisVorrat < 1
                   ? 'Kein Roh-Vorrat'
                   : `Charge ~${RATES.manualTrimBaseG} g+ · ${(RATES.manualCureDurationMs / 1000).toFixed(0)}s`
@@ -143,7 +143,7 @@ export function ErnteTab() {
               job?.kind === 'dispense'
                 ? `${job.grams.toFixed(0)} g am Schalter`
                 : trimmedBuffer < 1
-                  ? 'Erst curen'
+                  ? 'Erst abpacken'
                   : `Schicht ~${RATES.manualDispenseBaseG} g+ → € · ${(RATES.manualDispenseDurationMs / 1000).toFixed(0)}s`
             }
             icon={<DispenseIcon size={26} />}
@@ -163,66 +163,74 @@ export function ErnteTab() {
         </div>
       )}
 
-      <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Cure-Station (Auto)</h3>
-        <p className="mt-1 text-xs text-emerald-200/50">
-          Kapazität: ~{trimCap.toFixed(0)} g/Schicht · {ernteNpcs.length} Cure-NPC
-          {staff.ernter > 0 ? ` · Staff ${staff.ernter}` : ''}
-          {ernteNpcs.length > 0 ? ` · Ø-Fit ${ernteStat.toFixed(0)}` : ''}
-          {!hasTrimCrew ? ' · ohne Personal kaum Durchsatz' : ''}
-        </p>
-        {ernteNpcs.length === 0 ? (
-          <p className="mt-2 text-xs text-amber-300/80">
-            Niemand zugewiesen – manuell curen oder NPCs auf „Cure / Trimm“ setzen.
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="card p-3">
+          <h3 className="font-display text-sm font-bold text-emerald-100">
+            Abpacken (Auto)
+          </h3>
+          <p className="mt-0.5 text-[10px] leading-snug text-emerald-200/50">
+            ~{trimCap.toFixed(0)} g/Schicht · {packNpcs.length} NPC
+            {staff.ernter > 0 ? ` · Staff ${staff.ernter}` : ''}
+            {packNpcs.length > 0 ? ` · Ø-Fit ${packStat.toFixed(0)}` : ''}
+            {!hasPackCrew ? ' · ohne Personal kaum Durchsatz' : ''}
           </p>
-        ) : (
-          <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
-            {ernteNpcs.map((n) => (
-              <li key={n.id}>
-                {n.name} · K{n.koerperlich} / I{n.geistig}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="progress-track mt-3">
-          <div
-            className="progress-fill"
-            style={{ width: `${Math.min(100, (trimmedBuffer / Math.max(1, trimCap)) * 100)}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">Ausgabestelle (Auto)</h3>
-        <p className="mt-1 text-xs text-emerald-200/50">
-          Ausgabekapazität: ~{distCap.toFixed(0)} g/Schicht · {ausgabeNpcs.length} Ausgabe-NPC
-          {staff.ausgabe > 0 ? ` · Staff ${staff.ausgabe}` : ''} · Bedarf ~
-          {demand.toFixed(0)} g/Monat
-          {!hasDistCrew ? ' · ohne Personal kaum Durchsatz' : ''}
-        </p>
-        {ausgabeNpcs.length === 0 ? (
-          <p className="mt-2 text-xs text-amber-300/80">
-            Niemand an der Ausgabe – manuell ausgeben oder NPCs zuweisen (Geistig wichtig).
-          </p>
-        ) : (
-          <ul className="mt-2 space-y-1 text-xs text-emerald-200/70">
-            {ausgabeNpcs.map((n) => (
-              <li key={n.id}>
-                {n.name} · Intelligenz {n.geistig}
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="mt-3">
-          <div className="mb-1 flex justify-between text-[10px] text-emerald-500">
-            <span>Versorgungsgrad</span>
-            <span>{coverage.toFixed(0)}%</span>
-          </div>
-          <div className="progress-track">
+          {packNpcs.length === 0 ? (
+            <p className="mt-1.5 text-[10px] text-amber-300/80">
+              Niemand zugewiesen – manuell abpacken oder NPCs auf „Abpacken“ setzen.
+            </p>
+          ) : (
+            <ul className="mt-1.5 max-h-20 space-y-0.5 overflow-y-auto overscroll-contain pr-1 text-[10px] leading-tight text-emerald-200/70">
+              {packNpcs.map((n) => (
+                <li key={n.id} className="truncate">
+                  {n.name} · K{n.koerperlich} / I{n.geistig}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="progress-track mt-2 h-1.5">
             <div
-              className={coverage < 40 ? 'progress-fill warn' : 'progress-fill'}
-              style={{ width: `${coverage}%` }}
+              className="progress-fill"
+              style={{
+                width: `${Math.min(100, (trimmedBuffer / Math.max(1, trimCap)) * 100)}%`,
+              }}
             />
+          </div>
+        </div>
+
+        <div className="card p-3">
+          <h3 className="font-display text-sm font-bold text-emerald-100">
+            Ausgabe (Auto)
+          </h3>
+          <p className="mt-0.5 text-[10px] leading-snug text-emerald-200/50">
+            ~{distCap.toFixed(0)} g/Schicht · {ausgabeNpcs.length} NPC
+            {staff.ausgabe > 0 ? ` · Staff ${staff.ausgabe}` : ''} · Bedarf ~
+            {demand.toFixed(0)} g/Mo
+            {!hasDistCrew ? ' · ohne Personal kaum Durchsatz' : ''}
+          </p>
+          {ausgabeNpcs.length === 0 ? (
+            <p className="mt-1.5 text-[10px] text-amber-300/80">
+              Niemand am Schalter – manuell ausgeben oder NPCs zuweisen (Geistig).
+            </p>
+          ) : (
+            <ul className="mt-1.5 max-h-20 space-y-0.5 overflow-y-auto overscroll-contain pr-1 text-[10px] leading-tight text-emerald-200/70">
+              {ausgabeNpcs.map((n) => (
+                <li key={n.id} className="truncate">
+                  {n.name} · Intelligenz {n.geistig}
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mt-2">
+            <div className="mb-0.5 flex justify-between text-[9px] text-emerald-500">
+              <span>Versorgung</span>
+              <span>{coverage.toFixed(0)}%</span>
+            </div>
+            <div className="progress-track h-1.5">
+              <div
+                className={coverage < 40 ? 'progress-fill warn' : 'progress-fill'}
+                style={{ width: `${coverage}%` }}
+              />
+            </div>
           </div>
         </div>
       </div>

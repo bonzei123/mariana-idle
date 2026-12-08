@@ -396,7 +396,7 @@ export const TABS: {
 }[] = [
   { id: 'vorstand', label: 'Zentrale', short: 'Zentrale', unlockAtMitglieder: 0 },
   { id: 'anbau', label: 'Anbau', short: 'Anbau', unlockAtMitglieder: 25 },
-  { id: 'ernte', label: 'Veredeln', short: 'Veredeln', unlockAtMitglieder: 40 },
+  { id: 'ernte', label: 'Abpacken · Ausgabe', short: 'Packen', unlockAtMitglieder: 40 },
   { id: 'personal', label: 'Team', short: 'Team', unlockAtMitglieder: 80 },
   /** Scouting erst später per Skill; Tab öffnet den Tree */
   { id: 'shady', label: 'Skills', short: 'Skills', unlockAtMitglieder: 120 },
@@ -480,7 +480,7 @@ export const MILESTONES: MilestoneDef[] = [
   {
     id: 'm40',
     atMitglieder: 40,
-    label: 'Veredeln freigeschaltet',
+    label: 'Abpacken & Ausgabe freigeschaltet',
     reward: 'harvest',
     buffLabel: '+2 % Beiträge',
     incomeBonus: 0.02,
@@ -837,8 +837,8 @@ export const STAFF: StaffDef[] = [
   },
   {
     id: 'ernter',
-    name: 'Curer / Trimmer',
-    description: 'Stärkt Auto-Cure-Menge (Roh → getrimmt).',
+    name: 'Abpacker',
+    description: 'Stärkt Auto-Abpacken (Roh → abgepackt).',
     baseCost: 1_000,
     costScale: 1.32,
     max: 10,
@@ -1685,9 +1685,9 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
   {
     id: 'cure_rack',
     path: 'f',
-    name: 'Cure-Regale',
+    name: 'Abpack-Tische',
     description:
-      '+55 % Cure-/Trimm-Menge (Auto + manuell). Trocknet schneller als die Transparenz.',
+      '+55 % Abpacken-Menge (Auto + manuell). Foliert schneller als die Transparenz.',
     cost: 14_000,
     shadyPoints: 1,
     tier: 0,
@@ -1709,7 +1709,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: 'Schere & Waage',
     description:
-      '+28 % Cure und +15 % Ausgabe (Auto + manuell). Frühspiel-Pipeline: tippen lohnt sich.',
+      '+28 % Abpacken und +15 % Ausgabe (Auto + manuell). Frühspiel-Pipeline: tippen lohnt sich.',
     cost: 7_500,
     shadyPoints: 1,
     tier: 0,
@@ -1755,7 +1755,7 @@ export const SHADY_UPGRADES: ShadyUpgradeDef[] = [
     path: 'f',
     name: 'Qualitätslabor',
     description:
-      'Qualität steigt; Token-€/g +0,8; +18 % Cure-Menge. Shady-Punkte boosten zusätzlich alle €/g in die Vereinskasse (+1 %/Punkt).',
+      'Qualität steigt; Token-€/g +0,8; +18 % Abpacken-Menge. Shady-Punkte boosten zusätzlich alle €/g in die Vereinskasse (+1 %/Punkt).',
     cost: 45_000,
     requires: ['grow_nutes', 'cure_rack'],
     shadyPoints: 2,

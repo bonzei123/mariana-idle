@@ -125,7 +125,7 @@ export function VorstandTab() {
           as="h2"
           className="text-lg text-emerald-100"
           title={`${UI_COPY.vereinName} · Zentrale`}
-          help="Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Vertrauen: Stammtisch. StA: PR + Compliance darunter. Schwarzmarkt-Ware bleibt unter Veredeln."
+          help="Mitglieder-Akquise tippen – landet zufällig bei einem CSC. Vertrauen: Stammtisch. StA: PR + Compliance darunter. Schwarzmarkt-Ware bleibt unter Abpacken."
         />
         <div className="mt-2 flex flex-wrap gap-2 text-xs text-emerald-400/80">
           <span>Imperium: {empire.toLocaleString('de-DE')} Mitgl.</span>
@@ -273,11 +273,11 @@ export function VorstandTab() {
       <div className="card border-sky-900/40 p-4">
         <SectionTitle
           title={<span className="text-sky-100">StA & Büro-Tricks</span>}
-          help="Compliance und Buchhaltung – nicht Veredeln. Anwalt/Verteidiger bleiben Scheinverträge unter Team."
+          help="Compliance und Buchhaltung – nicht Abpacken & Ausgabe. Anwalt/Verteidiger bleiben Scheinverträge unter Team."
         />
         <p className="mt-1 text-xs text-emerald-200/60">
           StA aktuell {verdacht.toFixed(0)} %. Ware-Deals (Illegal verkaufen / Vernichten) bleiben unter
-          Veredeln.
+          Abpacken.
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
           <div className="rounded-lg border border-emerald-800/50 bg-[#0a1210] p-3">

@@ -183,7 +183,7 @@ export function Sidebar({ variant = 'side' }: { variant?: 'side' | 'bottom' }) {
                 <Icon size={16} className={active ? 'text-emerald-400' : ''} />
                 <AlertDot show={alert} />
               </span>
-              <span className="font-display font-semibold leading-tight">{tab.short}</span>
+              <span className="font-display font-semibold leading-tight">{tab.label}</span>
             </span>
             {locked && (
               <span className="pl-6 text-[9px] leading-tight text-emerald-800">
