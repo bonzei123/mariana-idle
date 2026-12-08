@@ -379,23 +379,34 @@ export function VorstandTab() {
       </div>
 
       <div className="card p-4">
-        <h3 className="font-display font-bold text-emerald-100">CSCs im Imperium</h3>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          {cscs.map((c) => (
-            <div key={c.id} className="rounded border border-emerald-900/40 bg-[#0a1210] px-3 py-2 text-xs">
-              <div className="font-display font-semibold text-emerald-100">{c.name}</div>
-              <div className="text-emerald-500">
-                {c.members.toLocaleString('de-DE')} Mitgl. ·{' '}
-                {c.manager === 'player'
-                  ? 'du'
-                  : c.manager === 'loyal'
-                    ? 'Vorstand'
-                    : c.manager === 'ki'
-                      ? 'KI'
-                      : 'ohne Leitung'}
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="font-display font-bold text-emerald-100">CSCs im Imperium</h3>
+          <span className="text-[10px] text-emerald-600">{cscs.length}</span>
+        </div>
+        <div className="mt-2 max-h-[min(40vh,18rem)] overflow-y-auto overscroll-contain rounded border border-emerald-950/80">
+          <div className="grid gap-1.5 p-1.5 sm:grid-cols-2">
+            {cscs.map((c) => (
+              <div
+                key={c.id}
+                className="rounded border border-emerald-900/40 bg-[#0a1210] px-2.5 py-1.5 text-xs"
+              >
+                <div className="font-display truncate font-semibold text-emerald-100">
+                  {c.name}
+                </div>
+                <div className="truncate text-[10px] text-emerald-500">
+                  {c.members.toLocaleString('de-DE')} Mitgl. ·{' '}
+                  {c.manager === 'player'
+                    ? 'du'
+                    : c.manager === 'loyal'
+                      ? 'Vorstand'
+                      : c.manager === 'ki'
+                        ? 'KI'
+                        : 'ohne Leitung'}
+                  {c.hasStrohmann ? ' · S' : ''}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
       </div>
 
