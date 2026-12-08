@@ -39,6 +39,7 @@ import {
   akquiseHitCount,
   akquiseMemberRange,
   akquiseTokenMult,
+  branchFoundKiCost,
   clamp,
   clusterCellCount,
   clusterRentMult,
@@ -412,7 +413,8 @@ interface GameActions {
   fireStaff: (id: StaffId) => void
   buyShady: (id: string) => void
   setSkillPaySource: (source: SkillPaySource) => void
-  foundBranch: () => void
+  /** kandidat = Scout-Trait; ki = teure KI-Leitung ohne Kandidat */
+  foundBranch: (mode?: 'kandidat' | 'ki') => void
   hireStrohmann: (cscId: string) => void
   setCscManager: (cscId: string, manager: CscManager, npcId?: string) => void
   dismissNpc: (npcId: string) => void
@@ -3459,8 +3461,9 @@ export const useGameStore = create<Store>((set, get) => ({
     })
   },
 
-  foundBranch: () => {
+  foundBranch: (mode = 'kandidat') => {
     const s = get()
+    const useKi = mode === 'ki'
     const expansionAt =
       TABS.find((t) => t.id === 'expansion')?.unlockAtMitglieder ?? 500
     const progress = progressMitglieder({
@@ -3480,35 +3483,45 @@ export const useGameStore = create<Store>((set, get) => ({
       set({ uiToast: makeToast(`Maximum ${MAX_VEREINE} CSCs erreicht.`, 'warn') })
       return
     }
-    if (s.vereinKasse < RATES.branchFoundCost) {
+
+    const kasseCost = useKi
+      ? branchFoundKiCost(s.cscs.length)
+      : RATES.branchFoundCost
+    const spCost = useKi ? RATES.branchStrukturCostKi : RATES.branchStrukturCost
+
+    if (s.vereinKasse < kasseCost) {
       set({
         uiToast: makeToast(
-          `Gründung kostet ${formatEuro(RATES.branchFoundCost)} Vereinskasse.`,
+          `${useKi ? 'KI-Gründung' : 'Gründung'} kostet ${formatEuro(kasseCost)} Vereinskasse.`,
           'warn',
         ),
       })
       return
     }
-    if (s.strukturPunkte < RATES.branchStrukturCost) {
+    if (s.strukturPunkte < spCost) {
       set({
         uiToast: makeToast(
-          `Noch ${RATES.branchStrukturCost - s.strukturPunkte} Struktur-Punkte fehlen.`,
+          `Noch ${spCost - s.strukturPunkte} Struktur-Punkte fehlen.`,
           'warn',
         ),
       })
       return
     }
-    const candidate = s.npcs
-      .filter((n) => n.role === 'idle' && isVorstandKandidat(n))
-      .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))[0]
-    if (!candidate) {
-      set({
-        uiToast: makeToast(
-          'Kein freier Vorstandskandidat. „Als Vorstand einsetzen“ reicht nicht – Trait beim Scouten nötig (~selten).',
-          'warn',
-        ),
-      })
-      return
+
+    let candidate: (typeof s.npcs)[0] | undefined
+    if (!useKi) {
+      candidate = s.npcs
+        .filter((n) => n.role === 'idle' && isVorstandKandidat(n))
+        .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))[0]
+      if (!candidate) {
+        set({
+          uiToast: makeToast(
+            'Kein freier Vorstandskandidat – oder teure KI-Gründung ohne Kandidat nutzen.',
+            'warn',
+          ),
+        })
+        return
+      }
     }
 
     const slot = getBranchSlot(s.cscs.length)
@@ -3518,28 +3531,47 @@ export const useGameStore = create<Store>((set, get) => ({
       name: `CSC ${slot.name}`,
       region: slot.region,
       members: RATES.branchStartMembers,
-      manager: 'loyal',
-      managerNpcId: candidate.id,
+      manager: useKi ? 'ki' : 'loyal',
+      managerNpcId: useKi ? null : candidate!.id,
       hasStrohmann: false,
       isHq: false,
     }
-    const npcs = s.npcs.map((n) =>
-      n.id === candidate.id
-        ? { ...n, role: 'vorstand' as NpcRole, assignedCscId: club.id, vorstandKandidat: false }
-        : n,
-    )
+    const npcs = useKi
+      ? s.npcs
+      : s.npcs.map((n) =>
+          n.id === candidate!.id
+            ? {
+                ...n,
+                role: 'vorstand' as NpcRole,
+                assignedCscId: club.id,
+                vorstandKandidat: false,
+              }
+            : n,
+        )
     const cscs = [...s.cscs, club]
+    const leadNote = useKi
+      ? 'Leitung: KI-Agent (ohne Vorstandskandidat).'
+      : `Vorstand: ${candidate!.name} (Vorstandskandidat).`
     set({
-      vereinKasse: s.vereinKasse - RATES.branchFoundCost,
-      strukturPunkte: s.strukturPunkte - RATES.branchStrukturCost,
+      vereinKasse: s.vereinKasse - kasseCost,
+      strukturPunkte: s.strukturPunkte - spCost,
+      verdacht: useKi
+        ? clamp(s.verdacht + RATES.branchFoundKiVerdacht, 0, 100)
+        : s.verdacht,
       cscs,
       npcs,
       mitglieder: syncMitgliederFromClubs(cscs),
       activeCscId: club.id,
       log: pushLog(
         s,
-        `${LOG_TEMPLATES.branch(club.name)} Vorstand: ${candidate.name} (Vorstandskandidat).`,
-        'money',
+        `${LOG_TEMPLATES.branch(club.name)} ${leadNote} −${formatEuro(kasseCost)} · −${spCost} SP${
+          useKi ? ` · StA +${RATES.branchFoundKiVerdacht}` : ''
+        }.`,
+        useKi ? 'shady' : 'money',
+      ),
+      uiToast: makeToast(
+        useKi ? `KI-CSC: ${club.name}` : `Neuer CSC: ${club.name}`,
+        useKi ? 'shady' : 'info',
       ),
     })
   },

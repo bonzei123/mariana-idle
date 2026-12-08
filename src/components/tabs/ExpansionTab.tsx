@@ -3,6 +3,7 @@ import {
   MAX_VEREINE,
   RATES,
   UI_COPY,
+  branchFoundKiCost,
   formatEuro,
   type CscManager,
 } from '../../data/gameConfig'
@@ -37,22 +38,36 @@ export function ExpansionTab() {
     .filter((n) => n.role === 'idle' && isVorstandKandidat(n))
     .sort((a, b) => npcFitness(b, 'vorstand') - npcFitness(a, 'vorstand'))
 
-  const canFound =
+  const kiCost = branchFoundKiCost(cscs.length)
+  const canFoundKandidat =
     cscs.length < MAX_VEREINE &&
     vereinKasse >= RATES.branchFoundCost &&
     strukturPunkte >= RATES.branchStrukturCost &&
     kandidaten.length > 0
+  const canFoundKi =
+    cscs.length < MAX_VEREINE &&
+    vereinKasse >= kiCost &&
+    strukturPunkte >= RATES.branchStrukturCostKi
 
   const foundBlockReason =
-    kandidaten.length === 0
-      ? 'Kein freier Vorstandskandidat (seltenes Scout-Trait) – „Vorstand einsetzen“ an bestehendem CSC reicht nicht'
-      : vereinKasse < RATES.branchFoundCost
-        ? `Kasse zu knapp (braucht ${formatEuro(RATES.branchFoundCost)})`
-        : strukturPunkte < RATES.branchStrukturCost
-          ? `Struktur-Punkte fehlen (${strukturPunkte}/${RATES.branchStrukturCost})`
-          : cscs.length >= MAX_VEREINE
-            ? 'Maximum erreicht'
+    cscs.length >= MAX_VEREINE
+      ? 'Maximum erreicht'
+      : kandidaten.length === 0
+        ? 'Kein freier Vorstandskandidat – alternativ KI-Gründung (teuer)'
+        : vereinKasse < RATES.branchFoundCost
+          ? `Kasse zu knapp (braucht ${formatEuro(RATES.branchFoundCost)})`
+          : strukturPunkte < RATES.branchStrukturCost
+            ? `Struktur-Punkte fehlen (${strukturPunkte}/${RATES.branchStrukturCost})`
             : undefined
+
+  const kiBlockReason =
+    cscs.length >= MAX_VEREINE
+      ? 'Maximum erreicht'
+      : vereinKasse < kiCost
+        ? `Kasse zu knapp (braucht ${formatEuro(kiCost)})`
+        : strukturPunkte < RATES.branchStrukturCostKi
+          ? `SP fehlen (${strukturPunkte}/${RATES.branchStrukturCostKi})`
+          : undefined
 
   const strohmannReady =
     shadyOwned.includes('strohmann_skill') || shadyOwned.includes('kontovollmacht')
@@ -64,7 +79,7 @@ export function ExpansionTab() {
         <SectionTitle
           as="h2"
           title={`CSCs · bis ${MAX_VEREINE}`}
-          help={`${UI_COPY.strukturHelp} Neuen CSC gründen: freier Vorstandskandidat (~9 % Scout) + Kasse + ${RATES.branchStrukturCost} SP. „Vorstand einsetzen“ an bestehendem Club ≠ neuer CSC.`}
+          help={`${UI_COPY.strukturHelp} Gründung mit Vorstandskandidat (günstig) oder teurer KI-Filiale ohne Kandidat. „Vorstand einsetzen“ an bestehendem Club ≠ neuer CSC.`}
         />
         <div className="mt-3 flex flex-wrap gap-2 text-xs">
           <span className="rounded border border-emerald-800 px-2 py-1 text-emerald-200">
@@ -79,23 +94,46 @@ export function ExpansionTab() {
             </LabelWithHelp>
           </span>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary mt-3 text-sm"
-          disabled={!canFound}
-          onClick={() => foundBranch()}
-          title={foundBlockReason}
-        >
-          Neuen CSC gründen ({formatEuro(RATES.branchFoundCost)} + {RATES.branchStrukturCost} SP)
-        </button>
-        {foundBlockReason && (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            className="btn btn-primary flex min-h-[4.5rem] flex-col items-stretch gap-1 px-3 py-3 text-left"
+            disabled={!canFoundKandidat}
+            onClick={() => foundBranch('kandidat')}
+            title={foundBlockReason}
+          >
+            <span className="font-display text-sm font-bold">Mit Vorstandskandidat</span>
+            <span className="text-[10px] leading-snug text-emerald-100/80">
+              {formatEuro(RATES.branchFoundCost)} Kasse · {RATES.branchStrukturCost} SP
+            </span>
+            <span className="text-[10px] font-semibold text-lime-200">
+              {canFoundKandidat ? '▶ CSC gründen' : 'Nicht bereit'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="btn flex min-h-[4.5rem] flex-col items-stretch gap-1 border border-sky-700/60 bg-sky-950/40 px-3 py-3 text-left text-sky-100 hover:bg-sky-900/50"
+            disabled={!canFoundKi}
+            onClick={() => foundBranch('ki')}
+            title={kiBlockReason}
+          >
+            <span className="font-display text-sm font-bold text-sky-100">
+              KI-Filiale (ohne Kandidat)
+            </span>
+            <span className="text-[10px] leading-snug text-sky-200/75">
+              {formatEuro(kiCost)} Kasse · {RATES.branchStrukturCostKi} SP · StA +
+              {RATES.branchFoundKiVerdacht}
+            </span>
+            <span className="text-[10px] font-semibold text-sky-200">
+              {canFoundKi ? '▶ Teuer gründen' : 'Nicht bereit'}
+            </span>
+          </button>
+        </div>
+        {foundBlockReason && !canFoundKandidat && (
           <p className="mt-2 text-[11px] text-amber-200/80">{foundBlockReason}</p>
         )}
-        {kandidaten.length === 0 && (
-          <p className="mt-2 text-[11px] text-emerald-200/65">
-            Weiter scouten (Personal / Skilltree Büro). Normale NPCs mit genug Linientreue können
-            nur bestehende CSCs leiten – nicht neu gründen.
-          </p>
+        {kiBlockReason && !canFoundKi && (
+          <p className="mt-1 text-[11px] text-sky-200/70">{kiBlockReason}</p>
         )}
         {kandidaten.length > 0 && (
           <p className="mt-2 text-[11px] text-pink-200/70">

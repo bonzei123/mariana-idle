@@ -213,8 +213,16 @@ export const RATES = {
   lawyerCostPerMonth: 1_800,
   defenseLawyerCost: 15_000,
   branchFoundCost: 12_000,
-  /** SP-Kosten für neuen CSC */
+  /** SP-Kosten für neuen CSC (mit Vorstandskandidat) */
   branchStrukturCost: 8,
+  /**
+   * KI-Gründung ohne Kandidat: teuer, skaliert mit bestehendem Empire.
+   * Basis × 1,28^(CSC−1), plus SP und StA-Schub.
+   */
+  branchFoundCostKi: 280_000,
+  branchFoundCostKiScale: 1.28,
+  branchStrukturCostKi: 12,
+  branchFoundKiVerdacht: 5.5,
   /** Manuell Satzung: +SP */
   satzungStrukturGain: 1,
   /** Bonus-SP beim Claim eines Meilensteins */
@@ -631,37 +639,47 @@ export const MILESTONE_ACTIONS = {
     id: 'vereinsabend',
     milestoneId: 'm60',
     label: 'Vereinsabend',
-    blurb: 'Kasse zahlt Buffet, Vertrauen + Mitgl. + 1 SP – Mikrofon bleibt aus.',
-    cooldownMs: 48_000,
-    costKasse: 220,
+    blurb: 'Buffet aus der Kasse: Vertrauen, ein paar Mitglieder, +1 SP.',
+    cta: 'Abend starten',
+    cooldownMs: 5 * 60_000,
+    costKasse: 2_800,
   },
   mitgliederversammlung: {
     id: 'mitgliederversammlung',
     milestoneId: 'm200',
     label: 'Mitgliederversammlung',
-    blurb: 'Zufalls-Ausgang: Applaus, Skandal oder stille Abschöpfung. Satzung sagt „demokratisch“.',
-    cooldownMs: 95_000,
-    costKasse: 650,
+    blurb: 'Zufalls-Ausgang: Applaus, Skandal oder stille Abschöpfung.',
+    cta: 'MV einberufen',
+    cooldownMs: 8 * 60_000,
+    costKasse: 9_500,
   },
   behoerdentermin: {
     id: 'behoerdentermin',
     milestoneId: 'm750',
     label: 'Behördengang',
-    blurb: 'Privat zahlt den Anwalts-Espresso – Verdacht sinkt. Unverzichtbar, sagt der Berater.',
-    cooldownMs: 125_000,
-    costPrivat: 2_800,
+    blurb: 'Privat zahlt den Anwalts-Espresso – Verdacht sinkt spürbar.',
+    cta: 'Termin wahrnehmen',
+    cooldownMs: 12 * 60_000,
+    costPrivat: 22_000,
     verdachtCut: 7,
   },
   netzwerktreffen: {
     id: 'netzwerktreffen',
     milestoneId: 'm1500',
     label: 'Netzwerktreffen',
-    blurb: 'Ab 2 CSCs: Filialen werben sich gegenseitig Mitglieder zu. Namensschilder inklusive.',
-    cooldownMs: 160_000,
-    costKasse: 3_500,
+    blurb: 'Ab 2 CSCs: Filialen werben sich gegenseitig Mitglieder zu.',
+    cta: 'Netzwerk aktivieren',
+    cooldownMs: 15 * 60_000,
+    costKasse: 28_000,
     minCscs: 2,
   },
 } as const
+
+/** KI-Gründungskosten (Vereinskasse), skaliert mit bestehender CSC-Anzahl. */
+export function branchFoundKiCost(cscCount: number): number {
+  const n = Math.max(1, Math.floor(cscCount))
+  return Math.floor(RATES.branchFoundCostKi * Math.pow(RATES.branchFoundCostKiScale, n - 1))
+}
 
 /** Peak-Mitglieder für dauerhafte Freischaltungen (Tabs, Skill-Tiers, Meilensteine). */
 export function progressMitglieder(s: {

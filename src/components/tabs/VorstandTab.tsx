@@ -439,18 +439,23 @@ export function VorstandTab() {
         claimedMilestones.includes('m200') ||
         claimedMilestones.includes('m750') ||
         claimedMilestones.includes('m1500')) && (
-        <div className="card p-4">
+        <div className="card border-amber-800/40 p-4">
           <SectionTitle
             title="Imperiums-Termine"
-            help="Neue Gameplay-Aktionen aus Meilensteinen. Bleiben nach Freischaltung verfügbar."
+            help="Große Aktions-Buttons aus Meilensteinen. Tippen startet die Aktion – langer Cooldown, spürbare Kosten."
           />
-          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          <p className="mt-1 text-[11px] text-amber-200/70">
+            Tippen = Aktion starten. Jeder Termin kostet und hat lange Pause.
+          </p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {claimedMilestones.includes(MILESTONE_ACTIONS.vereinsabend.milestoneId) && (
               <MilestoneActionButton
                 label={MILESTONE_ACTIONS.vereinsabend.label}
                 blurb={MILESTONE_ACTIONS.vereinsabend.blurb}
+                cta={MILESTONE_ACTIONS.vereinsabend.cta}
                 cost={`−${formatEuro(MILESTONE_ACTIONS.vereinsabend.costKasse)} Kasse`}
                 cdLeft={Math.max(0, (cooldowns.vereinsabend ?? 0) - now)}
+                cdTotal={MILESTONE_ACTIONS.vereinsabend.cooldownMs}
                 onClick={runVereinsabend}
               />
             )}
@@ -460,8 +465,10 @@ export function VorstandTab() {
               <MilestoneActionButton
                 label={MILESTONE_ACTIONS.mitgliederversammlung.label}
                 blurb={MILESTONE_ACTIONS.mitgliederversammlung.blurb}
+                cta={MILESTONE_ACTIONS.mitgliederversammlung.cta}
                 cost={`−${formatEuro(MILESTONE_ACTIONS.mitgliederversammlung.costKasse)} Kasse`}
                 cdLeft={Math.max(0, (cooldowns.mv ?? 0) - now)}
+                cdTotal={MILESTONE_ACTIONS.mitgliederversammlung.cooldownMs}
                 onClick={runMitgliederversammlung}
               />
             )}
@@ -469,8 +476,10 @@ export function VorstandTab() {
               <MilestoneActionButton
                 label={MILESTONE_ACTIONS.behoerdentermin.label}
                 blurb={MILESTONE_ACTIONS.behoerdentermin.blurb}
+                cta={MILESTONE_ACTIONS.behoerdentermin.cta}
                 cost={`−${formatEuro(MILESTONE_ACTIONS.behoerdentermin.costPrivat)} Privat`}
                 cdLeft={Math.max(0, (cooldowns.behoerde ?? 0) - now)}
+                cdTotal={MILESTONE_ACTIONS.behoerdentermin.cooldownMs}
                 onClick={runBehoerdentermin}
               />
             )}
@@ -478,8 +487,10 @@ export function VorstandTab() {
               <MilestoneActionButton
                 label={MILESTONE_ACTIONS.netzwerktreffen.label}
                 blurb={MILESTONE_ACTIONS.netzwerktreffen.blurb}
+                cta={MILESTONE_ACTIONS.netzwerktreffen.cta}
                 cost={`−${formatEuro(MILESTONE_ACTIONS.netzwerktreffen.costKasse)} Kasse · ≥${MILESTONE_ACTIONS.netzwerktreffen.minCscs} CSCs`}
                 cdLeft={Math.max(0, (cooldowns.netzwerk ?? 0) - now)}
+                cdTotal={MILESTONE_ACTIONS.netzwerktreffen.cooldownMs}
                 onClick={runNetzwerktreffen}
               />
             )}
@@ -494,29 +505,60 @@ export function VorstandTab() {
 function MilestoneActionButton({
   label,
   blurb,
+  cta,
   cost,
   cdLeft,
+  cdTotal,
   onClick,
 }: {
   label: string
   blurb: string
+  cta: string
   cost: string
   cdLeft: number
+  cdTotal: number
   onClick: () => void
 }) {
   const busy = cdLeft > 0
+  const frac = busy ? Math.min(1, cdLeft / Math.max(1, cdTotal)) : 0
   return (
     <button
       type="button"
-      className="btn w-full flex-col items-start gap-1 px-3 py-2 text-left"
+      className={`relative w-full overflow-hidden rounded-xl border px-4 py-3.5 text-left transition ${
+        busy
+          ? 'cursor-not-allowed border-emerald-950/80 bg-[#0a1210] opacity-70'
+          : 'border-amber-600/55 bg-gradient-to-br from-amber-900/45 to-[#120e08] shadow-[0_0_18px_rgba(245,158,11,0.12)] hover:-translate-y-0.5 hover:border-amber-400/70'
+      }`}
       disabled={busy}
       onClick={onClick}
     >
-      <span className="font-display text-sm font-bold text-emerald-100">
-        {busy ? `${(cdLeft / 1000).toFixed(0)}s` : label}
-      </span>
-      <span className="text-[10px] leading-snug text-emerald-200/65">{blurb}</span>
-      <span className="text-[10px] text-amber-400/80">{cost}</span>
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-display text-base font-bold text-amber-100">{label}</span>
+        <span
+          className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+            busy ? 'bg-emerald-950 text-emerald-500' : 'bg-amber-500/90 text-amber-950'
+          }`}
+        >
+          {busy ? `${Math.ceil(cdLeft / 1000)}s` : 'Aktion'}
+        </span>
+      </div>
+      <p className="mt-1.5 text-[11px] leading-snug text-emerald-100/70">{blurb}</p>
+      <p className="mt-2 text-[11px] font-semibold text-amber-300/90">{cost}</p>
+      <p
+        className={`mt-2 font-display text-sm font-bold ${
+          busy ? 'text-emerald-700' : 'text-lime-300'
+        }`}
+      >
+        {busy ? 'Abklingzeit…' : `▶ ${cta}`}
+      </p>
+      {busy && (
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-emerald-950">
+          <div
+            className="h-full bg-amber-600/70 transition-[width]"
+            style={{ width: `${(1 - frac) * 100}%` }}
+          />
+        </div>
+      )}
     </button>
   )
 }
