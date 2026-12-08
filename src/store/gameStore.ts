@@ -1578,8 +1578,11 @@ function applyDelta(
       ? Math.min(1, room.moldRiskVisual + monthFrac * 0.25)
       : Math.max(0, room.moldRiskVisual - monthFrac * 0.4)
 
+    // Manuell: bei 100 % stehen. Auto: max. 3 Zyklen stauen (kein 2000 %-Balken)
     if (!autoHarvest && room.progress > 1) {
       room.progress = 1
+    } else if (autoHarvest && room.progress > 3) {
+      room.progress = 3
     }
   }
 

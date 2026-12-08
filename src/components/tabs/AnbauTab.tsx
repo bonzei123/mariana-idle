@@ -200,7 +200,13 @@ export function AnbauTab() {
                       <div className="min-w-0 flex-1 pb-1">
                         <div className="mb-1 flex justify-between text-[10px] text-emerald-500">
                           <span>Zyklus</span>
-                          <span>{(room.progress * 100).toFixed(0)}%</span>
+                          <span>
+                            {room.progress >= 1
+                              ? rawWaiting
+                                ? 'reif · wartet auf Cure'
+                                : 'reif'
+                              : `${(room.progress * 100).toFixed(0)}%`}
+                          </span>
                         </div>
                         <div className="progress-track">
                           <div
