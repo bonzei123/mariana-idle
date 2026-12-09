@@ -48,8 +48,11 @@ export const RATES = {
    * Echte Kohle kommt aus Ausgabe/Produktion.
    */
   mitgliedsbeitragMonat: 8,
-  /** Volle Beitragssätze nur bis Softcap-Mitglieder, danach abnehmend */
+  /** Softcap-Basis (1 CSC); skaliert über feeSoftcapMembersFor(cscCount) */
   feeSoftcapMembers: 48,
+  /** Je weiterem CSC: +Volltarif-Plätze */
+  feeSoftcapPerExtraCsc: 120,
+  feeSoftcapMax: 30_000,
   feeOvercapMult: 0.28,
   tokenVorauszahlungProMitglied: 4,
   clickMitgliederMin: 1,
@@ -1011,6 +1014,15 @@ export interface ShadyUpgradeDef {
   unlockAtMitglieder?: number
   /** Explizit: Vereinskasse / Privat / beides (sonst aus Pfad abgeleitet) */
   payout?: SkillPayout
+}
+
+/** Volltarif-Mitglieder-Softcap – wächst mit CSC-Netz. */
+export function feeSoftcapMembersFor(cscCount: number): number {
+  const n = Math.max(1, Math.floor(cscCount))
+  return Math.min(
+    RATES.feeSoftcapMax,
+    RATES.feeSoftcapMembers + (n - 1) * RATES.feeSoftcapPerExtraCsc,
+  )
 }
 
 /**
@@ -2915,8 +2927,8 @@ export const LOG_TEMPLATES = {
       : `Auto-Akquise: +${n} für ${club}, Token +${token.toFixed(0)} €. StA +${heat.toFixed(1)}.`,
   clickStammtisch: (v: number) => `Video-Stammtisch: Vertrauen +${v.toFixed(0)} %. Mikrofon aus, Applaus an.`,
   clickSatzung: (p: number) => `Satzungsparagraph umformuliert: +${p} Struktur-Punkt(e).`,
-  monthIncome: (fee: number, members: number) =>
-    `Monatsbeiträge: ${members} zahlende Mitgl. → +${fee.toFixed(0)} € Kasse (Volltarif nur bis ${RATES.feeSoftcapMembers}).`,
+  monthIncome: (fee: number, members: number, softcap?: number) =>
+    `Monatsbeiträge: ${members} zahlende Mitgl. → +${fee.toFixed(0)} € Kasse (Volltarif nur bis ${softcap ?? RATES.feeSoftcapMembers}).`,
   siphon: (amount: number, via: string) =>
     `Abschöpfung via ${via}: +${amount.toFixed(0)} € Privatvermögen (Vereinskasse −).`,
   mold: (lost: number) => `Schimmel! ${lost.toFixed(0)} g Charge unbrauchbar. Lüftung war „optimiert“.`,

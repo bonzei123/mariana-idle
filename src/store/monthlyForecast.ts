@@ -7,6 +7,7 @@ import {
   STAFF,
   clusterCellCount,
   clusterRentMult,
+  feeSoftcapMembersFor,
   lagerComfortLimitG,
   type StaffId,
 } from '../data/gameConfig'
@@ -75,7 +76,7 @@ function feeIncome(state: ForecastState): number {
   const empire = totalEmpireMembers(state.cscs)
   const paying = Math.floor(empire * (1 - RATES.unpaidMemberFraction))
   const rate = RATES.mitgliedsbeitragMonat
-  const soft = RATES.feeSoftcapMembers
+  const soft = feeSoftcapMembersFor(state.cscs.length)
   const full = Math.min(paying, soft)
   const over = Math.max(0, paying - soft)
   const raw = full * rate + over * rate * RATES.feeOvercapMult

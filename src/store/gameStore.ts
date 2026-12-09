@@ -45,6 +45,7 @@ import {
   clusterRentMult,
   clusterYieldFactor,
   cscPrivatEfficiency,
+  feeSoftcapMembersFor,
   cureCatchupFromG,
   dispenseCatchupFromG,
   formatEuro,
@@ -959,10 +960,10 @@ function contributionMultiplier(state: GameState): number {
   return m * finanzhaiMult(state)
 }
 
-/** Beiträge: Softcap, damit reine Mitgliederzahl nicht die Idle-Kasse sprengt. */
+/** Beiträge: Softcap skaliert mit CSC-Netz, damit Imperien nicht bei Peanuts hängen. */
 function membershipFeeIncome(payingMembers: number, state: GameState, feeMult: number): number {
   const rate = RATES.mitgliedsbeitragMonat
-  const soft = RATES.feeSoftcapMembers
+  const soft = feeSoftcapMembersFor(state.cscs.length)
   const full = Math.min(payingMembers, soft)
   const over = Math.max(0, payingMembers - soft)
   const raw = full * rate + over * rate * RATES.feeOvercapMult
@@ -1975,7 +1976,7 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
   }
 
   {
-    const soft = RATES.feeSoftcapMembers
+    const soft = feeSoftcapMembersFor(s.cscs.length)
     const rate = RATES.mitgliedsbeitragMonat
     const full = Math.min(payingMembers, soft)
     const over = Math.max(0, payingMembers - soft)
@@ -2009,7 +2010,11 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
 
   s.vereinKasse += fee
   if (offlineDamp) {
-    s.log = pushLog(s, LOG_TEMPLATES.monthIncome(fee, payingMembers), 'money')
+    s.log = pushLog(
+      s,
+      LOG_TEMPLATES.monthIncome(fee, payingMembers, feeSoftcapMembersFor(s.cscs.length)),
+      'money',
+    )
   }
 
   // Lagerdruck bei Überbestand (Grenze skaliert mit CSC-Anzahl)
@@ -2250,14 +2255,34 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
   const rate = siphonRate(s)
   let reserve = RATES.kasseSiphonReserve
   if (hasShady(s, 'kasse_lock')) reserve += 8_000
-  // Offline: kein Extra-Siphon – sonst wandert die Kasse nach Privat und Fees fehlen
-  if (!offlineDamp && rate > 0 && s.vereinKasse > reserve) {
-    const skim = (s.vereinKasse - reserve) * rate
-    s.vereinKasse -= skim
-    s.privatVermoegen += skim
-    s.totalPrivatEver += skim
-    privatLines.push({ label: 'Berater-/Vorstand-/Strohmann-Netz', amount: skim })
-    monthHighlights.push('Netz-Siphon')
+  // Offline/AFK: gedämpfter Netz-Siphon (Imperium sonst ohne Haupt-Privatkanal)
+  if (rate > 0 && s.vereinKasse > reserve) {
+    let skim = (s.vereinKasse - reserve) * rate
+    if (offlineDamp) {
+      skim *= Math.max(0.14, skimMult * 0.55)
+      calcNotes.push(
+        `AFK-Netz-Siphon ×${Math.max(0.14, skimMult * 0.55).toFixed(2)} (Tab/Offline)`,
+      )
+    }
+    if (skim >= 1) {
+      s.vereinKasse -= skim
+      s.privatVermoegen += skim
+      s.totalPrivatEver += skim
+      privatLines.push({
+        label: offlineDamp
+          ? 'Berater-/Vorstand-/Strohmann-Netz (AFK)'
+          : 'Berater-/Vorstand-/Strohmann-Netz',
+        amount: skim,
+      })
+      if (!offlineDamp) monthHighlights.push('Netz-Siphon')
+      else if (offlineDamp) {
+        s.log = pushLog(
+          s,
+          LOG_TEMPLATES.siphon(skim, 'Netz-Siphon (AFK/Tab)'),
+          'shady',
+        )
+      }
+    }
   }
 
   // Inkasso (Netz-Effizienz: ein Club ohne Filialen = schwaches Inkasso-Imperium)
@@ -2724,8 +2749,8 @@ export const useGameStore = create<Store>((set, get) => ({
     const state = get()
     const now = Date.now()
     const elapsed = now - state.lastTick
-    // Langer Hintergrund: voller Offline-Catch-up statt 5s-Tick
-    if (elapsed > 15_000) {
+    // Langer Hintergrund: Offline-Catch-up (Browser drosselt Tabs oft >15–30s)
+    if (elapsed > 45_000) {
       get().resumeCatchUp()
       return
     }
