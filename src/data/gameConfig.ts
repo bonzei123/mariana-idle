@@ -352,7 +352,11 @@ export const UI_COPY = {
   goalLabel: 'Ziel: Privatvermögen',
   cscLabel: 'CSC-Imperium',
   victoryTitle: 'Imperium erreicht',
-  victoryBody: '1 Milliarde Privatvermögen. Das Firmengeflecht ist flächendeckend.',
+  victoryBody:
+    '1 Milliarde Privatvermögen. Offiziell „gemeinnützig“, inoffiziell flächendeckend. Das Firmengeflecht hat das Ziel geschafft.',
+  completionistTitle: 'Alle Pokale',
+  completionistBody:
+    'Jedes Achievement ist drin. Von Kilokeller bis Imperium – die Vitrine ist voll, die Folie sagt „weiter skalieren“.',
 } as const
 
 export const SUBTITLE_POOL = [

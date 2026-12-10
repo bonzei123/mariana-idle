@@ -15,6 +15,7 @@ import {
   type ShadyPath,
   type ShadyUpgradeDef,
 } from '../../data/gameConfig'
+import { skillEffectOf } from '../../data/skillEffects'
 import { BLACKBOX_RATES } from '../../data/systemsConfig'
 import { getSiphonPreview, useGameStore } from '../../store/gameStore'
 import { GmbHBriefcase } from '../CannabisIcons'
@@ -387,10 +388,10 @@ export function ShadyTab() {
                   >
                     {up.name}
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-emerald-200/55">
+                  <p className="mt-1 line-clamp-2 text-[9px] leading-snug text-lime-200/75">
                     {!membersOk
                       ? `Gesperrt · ab ${memberNeed.toLocaleString('de-DE')} Mitgl.`
-                      : up.description}
+                      : (skillEffectOf(up.id) ?? up.description)}
                   </p>
                   <div className="absolute bottom-1.5 left-2.5 right-2.5 flex items-center justify-between text-[9px]">
                     <span className="text-emerald-600">T{up.tier}</span>
@@ -466,7 +467,12 @@ function FocusPanel({
       <div className="min-w-0 flex-1">
         <div className="font-display text-sm font-bold text-emerald-100">{focus.name}</div>
         <p className="mt-1 text-[10px] text-sky-300/85">{SKILL_PAYOUT_LABELS[skillPayoutOf(focus)]}</p>
-        <p className="mt-1 text-xs text-emerald-200/65">{focus.description}</p>
+        {skillEffectOf(focus.id) && (
+          <p className="mt-2 rounded border border-lime-900/50 bg-lime-950/30 px-2.5 py-1.5 text-xs font-medium leading-snug text-lime-100">
+            Effekt: {skillEffectOf(focus.id)}
+          </p>
+        )}
+        <p className="mt-1.5 text-xs text-emerald-200/55">{focus.description}</p>
         {focus.requires && focus.requires.length > 0 && (
           <p className="mt-1 text-[10px] text-emerald-700">
             Braucht:{' '}

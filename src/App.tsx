@@ -8,6 +8,7 @@ import { MonthlyReportModal } from './components/MonthlyReportModal'
 import { CrisisModal } from './components/CrisisModal'
 import { RivalEventModal } from './components/RivalEventModal'
 import { PrestigeModal } from './components/PrestigeModal'
+import { VictoryModal } from './components/VictoryModal'
 import { ShareModal } from './components/ShareModal'
 import { TutorialRail } from './components/TutorialRail'
 import { Toast } from './components/Toast'
@@ -106,6 +107,7 @@ export default function App() {
       <CrisisModal />
       <RivalEventModal />
       <PrestigeModal />
+      <VictoryModal />
       <ShareModal />
       <Toast />
     </div>

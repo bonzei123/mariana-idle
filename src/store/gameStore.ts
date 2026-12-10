@@ -96,6 +96,7 @@ import {
   saveWeekly,
 } from '../data/systemsConfig'
 import {
+  ACHIEVEMENTS,
   mergeAchievementIds,
   newlyUnlockedAchievements,
   type AchievementSnapshot,
@@ -343,6 +344,10 @@ export interface GameState {
   offlineReport: OfflineReport | null
   prestigeOpen: boolean
   victoryReached: boolean
+  /** Alle Achievements freigeschaltet (einmalig) */
+  completionistReached: boolean
+  /** Ephemeral: Sieg-/Completionist-Modal */
+  victoryModal: null | 'billion' | 'completionist'
   clickPulse: number
   trimmedBuffer: number
   /** Manuelle Pipeline: Cure ODER Ausgabe, nie parallel spambar */
@@ -452,6 +457,7 @@ interface GameActions {
   resumeCatchUp: () => void
   openPrestige: () => void
   closePrestige: () => void
+  closeVictoryModal: () => void
   doPrestige: (boost: PrestigeBoost) => void
   save: () => void
   exportSave: () => string
@@ -635,6 +641,8 @@ export function createInitialState(overrides: Partial<GameState> = {}): GameStat
     offlineReport: null,
     prestigeOpen: false,
     victoryReached: false,
+    completionistReached: false,
+    victoryModal: null,
     clickPulse: 0,
     trimmedBuffer: 0,
     pipelineJob: null,
@@ -1084,6 +1092,8 @@ function migrateSave(raw: unknown): GameState | null {
     offlineReport: null,
     prestigeOpen: false,
     victoryReached: data.victoryReached ?? false,
+    completionistReached: data.completionistReached ?? false,
+    victoryModal: null,
     activeCrisis: data.activeCrisis ?? null,
     startedAtReal: data.startedAtReal ?? data.tutorialStartAt ?? Date.now(),
     totalSimulatedMs:
@@ -1224,6 +1234,13 @@ function migrateSave(raw: unknown): GameState | null {
     merged.privatVermoegen = PRIVAT_SANITY_CAP
     merged.victoryReached =
       merged.victoryReached || merged.privatVermoegen >= GOAL_PRIVAT
+    if (
+      !merged.completionistReached &&
+      (merged.unlockedAchievements?.length ?? 0) >= ACHIEVEMENTS.length &&
+      ACHIEVEMENTS.every((a) => merged.unlockedAchievements.includes(a.id))
+    ) {
+      merged.completionistReached = true
+    }
     merged.log = pushLog(
       merged,
       `Save-Sanierung: Privatvermögen ${before.toExponential(2)} → ${formatEuro(PRIVAT_SANITY_CAP)} (Compound-Bug).`,
@@ -1938,6 +1955,20 @@ function syncUnlockedAchievements(state: GameState, opts?: { silent?: boolean })
   s.uiToast = toast.uiToast
   s.toastQueue = toast.toastQueue
   playSting('achievement', s.settings.soundEnabled)
+  // Completionist: alle Achievements
+  if (
+    !s.completionistReached &&
+    unlockedAchievements.length >= ACHIEVEMENTS.length &&
+    ACHIEVEMENTS.every((a) => unlockedAchievements.includes(a.id))
+  ) {
+    s.completionistReached = true
+    s.victoryModal = 'completionist'
+    s.log = pushLog(s, 'Completionist: alle Achievements freigeschaltet.', 'shady')
+    playSting('victory', s.settings.soundEnabled)
+    const done = withToast(s, '🏆 Alle Achievements – Vitrine voll!', 'shady')
+    s.uiToast = done.uiToast
+    s.toastQueue = done.toastQueue
+  }
   return s
 }
 
@@ -2586,11 +2617,15 @@ function settleMonth(state: GameState, feeMult = 1, offline = false): GameState 
     })
   }
 
-  // Victory check
+  // Victory check · 1 Mrd Privat
   if (!s.victoryReached && s.privatVermoegen >= GOAL_PRIVAT) {
     s.victoryReached = true
+    s.victoryModal = 'billion'
     s.log = pushLog(s, LOG_TEMPLATES.victory(), 'shady')
     playSting('victory', s.settings.soundEnabled)
+    const toast = withToast(s, '🏆 1 Mrd. Privatvermögen – Imperium erreicht!', 'shady')
+    s.uiToast = toast.uiToast
+    s.toastQueue = toast.toastQueue
   }
 
   s = trackPeakVerdacht(s)
@@ -2644,6 +2679,7 @@ function persist(state: GameState) {
       floating,
       offlineReport,
       prestigeOpen,
+      victoryModal,
       clickPulse,
       uiToast,
       toastQueue,
@@ -2655,6 +2691,7 @@ function persist(state: GameState) {
     void floating
     void offlineReport
     void prestigeOpen
+    void victoryModal
     void clickPulse
     void uiToast
     void toastQueue
@@ -2872,6 +2909,17 @@ export const useGameStore = create<Store>((set, get) => ({
     }
 
     s = trackPeakVerdacht(s)
+
+    // 1-Mrd-Sieg auch zwischen Monatsabschlüssen (z. B. Straßenverkauf)
+    if (!s.victoryReached && s.privatVermoegen >= GOAL_PRIVAT) {
+      s.victoryReached = true
+      s.victoryModal = 'billion'
+      s.log = pushLog(s, LOG_TEMPLATES.victory(), 'shady')
+      playSting('victory', s.settings.soundEnabled)
+      const toast = withToast(s, '🏆 1 Mrd. Privatvermögen – Imperium erreicht!', 'shady')
+      s.uiToast = toast.uiToast
+      s.toastQueue = toast.toastQueue
+    }
 
     // Achievements gedrosselt (nicht jeden Tick)
     const lastAch = s.cooldowns.achievementSyncAt ?? 0
@@ -4730,6 +4778,7 @@ export const useGameStore = create<Store>((set, get) => ({
 
   openPrestige: () => set({ prestigeOpen: true }),
   closePrestige: () => set({ prestigeOpen: false }),
+  closeVictoryModal: () => set({ victoryModal: null }),
 
   doPrestige: (boost) => {
     const s = get()
@@ -4789,6 +4838,7 @@ export const useGameStore = create<Store>((set, get) => ({
       floating,
       offlineReport,
       prestigeOpen,
+      victoryModal,
       clickPulse,
       uiToast,
       toastQueue,
@@ -4800,6 +4850,7 @@ export const useGameStore = create<Store>((set, get) => ({
     void floating
     void offlineReport
     void prestigeOpen
+    void victoryModal
     void clickPulse
     void uiToast
     void toastQueue
